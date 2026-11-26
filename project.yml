@@ -1,0 +1,49 @@
+# Generates Case.xcodeproj. Run `xcodegen` after changing this file; don't edit the .xcodeproj by hand.
+name: Case
+options:
+  bundleIdPrefix: com.manav
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    DEVELOPMENT_TEAM: K375AUT99U
+    CODE_SIGN_STYLE: Automatic
+
+packages:
+  CaseKit:
+    path: Packages/CaseKit
+
+targets:
+  Case:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    dependencies:
+      - package: CaseKit
+        product: CaseKit
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Case Next
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.productivity
+        NSMicrophoneUsageDescription: Case listens while you hold ⌥⌘, and turns your voice into text on this Mac.
+        NSSpeechRecognitionUsageDescription: Case turns what you say into text on this Mac.
+    entitlements:
+      path: App/Case.entitlements
+      properties:
+        com.apple.security.device.audio-input: true
+    settings:
+      base:
+        PRODUCT_NAME: Case Next
+        PRODUCT_BUNDLE_IDENTIFIER: com.manav.case.next
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: NO

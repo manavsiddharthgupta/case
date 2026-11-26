@@ -1,0 +1,46 @@
+import CaseCore
+import Foundation
+
+/// The MCP side of the tool server: JSON-RPC in, JSON-RPC out. No networking, so it's easy to test.
+struct MCPHandler: Sendable {
+    let tools: [Tool]
+
+    /// The reply to send back, or nil for a notification, which gets none.
+    func reply(to body: Data) async -> JSON? {
+        guard let message = try? JSON(data: body), let method = message["method"]?.string else {
+            return Self.error(id: .null, code: -32700, "Parse error")
+        }
+        guard let id = message["id"] else { return nil }
+        let params = message["params"] ?? [:]
+
+        switch method {
+        case "initialize":
+            return Self.result(id: id, [
+                "protocolVersion": params["protocolVersion"] ?? "2025-06-18",
+                "capabilities": ["tools": [:]],
+                "serverInfo": ["name": "case", "version": "1"],
+            ])
+        case "ping":
+            return Self.result(id: id, [:])
+        case "tools/list":
+            let list = tools.map { JSON.object(["name": .string($0.name), "description": .string($0.description), "inputSchema": $0.schema]) }
+            return Self.result(id: id, ["tools": .array(list)])
+        case "tools/call":
+            guard let name = params["name"]?.string, let tool = tools.first(where: { $0.name == name }) else {
+                return Self.error(id: id, code: -32602, "Unknown tool")
+            }
+            let result = await tool.run(params["arguments"] ?? [:])
+            return Self.result(id: id, ["content": [["type": "text", "text": .string(result.text)]], "isError": .bool(result.isError)])
+        default:
+            return Self.error(id: id, code: -32601, "Method not found")
+        }
+    }
+
+    private static func result(id: JSON, _ result: JSON) -> JSON {
+        ["jsonrpc": "2.0", "id": id, "result": result]
+    }
+
+    private static func error(id: JSON, code: Int, _ message: String) -> JSON {
+        ["jsonrpc": "2.0", "id": id, "error": ["code": .number(Double(code)), "message": .string(message)]]
+    }
+}
