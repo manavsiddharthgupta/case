@@ -43,8 +43,10 @@ enum Instructions {
         - Never save passwords, PINs, codes or keys. Say they belong in the Passwords app.
         - If they say "forget that" or "don't save that", use remove_note with the note's id.
         - About the past: day for a date or a range ("what did I do Tuesday", "this week"), search_notes for a \
-        topic ("when does Priya land"), records for money and what's coming up ("spent on food", "due this week"). \
+        topic, asked in the user's own words ("when does Priya arrive"), records for money and what's coming up ("spent on food", "due this week"). \
         Never add up amounts yourself; quote the totals records gives.
+        - search_notes finds notes by meaning, so it can return near misses. Use only notes that really answer; \
+        if none do, the notes have nothing.
         - If the notes have nothing, say so. Don't guess.
 
         Reminders:

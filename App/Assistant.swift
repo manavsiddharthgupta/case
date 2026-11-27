@@ -1,6 +1,7 @@
 import AppKit
 import Brain
 import CaseCore
+import Embeddings
 import Hands
 import Input
 import Notes
@@ -17,7 +18,9 @@ final class Assistant {
     private static let log = Logger(subsystem: "com.manav.case", category: "assistant")
 
     private let model = NotchModel()
-    private let notes = try? NotesStore()
+    /// Downloads itself on first launch; until then notes are searched by their words alone.
+    private let embedder = QwenEmbedder()
+    private lazy var notes = try? NotesStore(embedder: embedder)
     private let reminders = ReminderBook(hasReplied: Messages.hasReplied, downloads: Assistant.downloads)
     /// Reminder cards that are due, waiting behind the one showing.
     private var reminderCards: [ReminderCard] = []
@@ -56,6 +59,7 @@ final class Assistant {
         await waitForClaude()
         await startAgent()
         startEndOfDay()
+        startMeaningSearch()
     }
 
     func placePanel() {
@@ -311,6 +315,28 @@ final class Assistant {
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { _ in
             Task { await run() }
+        }
+    }
+
+    /// Gets the model onto the Mac in the background, then fingerprints every note that doesn't have one yet.
+    /// A download that failed, like while offline, is tried again each time the Mac wakes.
+    private func startMeaningSearch() {
+        catchUpMeaningSearch()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.catchUpMeaningSearch() }
+        }
+    }
+
+    private func catchUpMeaningSearch() {
+        Task { [embedder, notes] in
+            if await !embedder.isDownloaded {
+                let start = ContinuousClock.now
+                let ready = await embedder.prepare()
+                ActivityLog.record("meaning search", ["ready": .bool(ready), "seconds": .number((ContinuousClock.now - start) / .seconds(1))])
+                guard ready else { return }
+            }
+            // Notes typed by hand, or summaries written while Case was closed, get theirs too.
+            await notes?.embedMissing()
         }
     }
 

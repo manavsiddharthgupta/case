@@ -5,8 +5,9 @@ A native Mac assistant that lives in the notch. It runs on your own Claude Code.
 ## Build
 
 1. `brew install xcodegen`
-2. `xcodegen` to create `Case.xcodeproj` from `project.yml`
-3. Open `Case.xcodeproj` and press ⌘R
+2. `xcodebuild -downloadComponent MetalToolchain`, once, for MLX's GPU code
+3. `xcodegen` to create `Case.xcodeproj` from `project.yml`
+4. Open `Case.xcodeproj` and press ⌘R
 
 While it's being rebuilt, the bundle ID is `com.manav.case.next` and data lives in `Application Support/Case Next`,
 so it never mixes with the old Case's permissions or data.
@@ -23,7 +24,7 @@ so it never mixes with the old Case's permissions or data.
 | `Brain` | Claude Code session, Haiku calls, tool server |
 | `Notes` | Daily notes, SQLite records, keyword and meaning search |
 | `Reminders` | Smart reminders and the rules for when they go off |
-| `Embeddings` | Qwen3-Embedding-0.6B on the Mac |
+| `Embeddings` | Qwen3-Embedding-0.6B on the Mac, through MLX |
 | `Capture` | Downloads watcher and text extraction |
 | `Connections` | Gmail, Git, GitHub |
 | `Meetings` | Recording, transcription, speakers, notes |
@@ -35,6 +36,9 @@ so it never mixes with the old Case's permissions or data.
 `cd Packages/CaseKit && swift test` runs the tests without launching the app.
 `CASE_LIVE=1 swift test` also runs them against your real Claude Code (uses your plan) and this Mac's files.
 `CASE_RENDER=<folder> swift test --filter RenderExport` draws the logo and notch views to PNGs.
+`TEST_RUNNER_CASE_LIVE=1 xcodebuild test -scheme CaseKit -destination platform=macOS -only-testing:EmbeddingsTests`
+runs the real embedding model, its download, and the search scores. `swift test` skips those: only Xcode builds
+MLX's Metal shaders into something that runs.
 
 The look follows the Case brand system (Darkroom): colours, buttons and the mark live in `NotchUI/Theme.swift`
 and `NotchUI/CaseMark.swift`. Fonts stay the Mac's own. The app icon is `App/AppIcon.icon` (Icon Composer, vector);
@@ -75,6 +79,13 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   `records`), and takes it out on request (`remove_note`). Totals are added up in Swift, per currency.
 - Temporary notes live in `for-now.md` and are cleared at 11 pm. At 11 pm (or on the next launch or wake) Haiku
   writes `2026-11-27.summary.md` for each finished day that needs one.
+- **Search by meaning:** each note and each day summary gets a fingerprint from Qwen3-Embedding-0.6B (4-bit, 335 MB),
+  run on the Mac with MLX. It downloads from Hugging Face on first launch, pinned to one build, into
+  `Case Next/models/`; until it's there, search goes by words. `search_notes` merges notes with all the question's
+  words (or all its numbers) and notes closest in meaning (reciprocal rank fusion), so "when does Priya arrive"
+  finds "Priya's flight lands at 6:30" and Hinglish works both ways. Meaning is ranked after taking out what all
+  fingerprints have in common, so ordinary notes close to everything don't crowd out the answer. Fingerprints live in `notes.sqlite`, keyed by the text, so they
+  survive reindexing and are rebuilt if the model changes. The model leaves memory after 5 quiet minutes.
 - Passwords and keys are hidden before a note is saved, and in the questions and answers kept in the activity log.
 - Each question goes to Claude with the date and time it was asked.
 

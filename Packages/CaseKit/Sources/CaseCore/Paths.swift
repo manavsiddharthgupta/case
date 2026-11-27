@@ -12,4 +12,6 @@ public enum Paths {
     public static let notesIndex = support.appending(path: "notes.sqlite")
     /// Smart reminders waiting in Case. Plain ones live in Apple's Reminders.
     public static let reminders = support.appending(path: "reminders.json")
+    /// Downloaded AI models, one folder each.
+    public static let models = support.appending(path: "models", directoryHint: .isDirectory)
 }

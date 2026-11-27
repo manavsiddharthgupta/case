@@ -16,13 +16,21 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", from: "7.12.0"),
+        .package(url: "https://github.com/ml-explore/mlx-swift-lm", .upToNextMinor(from: "3.33.0"), traits: []),
+        .package(url: "https://github.com/huggingface/swift-transformers", from: "1.4.0"),
     ],
     targets: [
         .target(name: "CaseCore"),
         .target(name: "Safety", dependencies: ["CaseCore"]),
         .target(name: "Brain", dependencies: ["CaseCore"]),
-        .target(name: "Embeddings", dependencies: ["CaseCore"]),
-        .target(name: "Notes", dependencies: ["CaseCore", "Embeddings", "Safety", .product(name: "GRDB", package: "GRDB.swift")]),
+        // Only the app uses Embeddings, so nothing else has to build MLX.
+        .target(name: "Embeddings", dependencies: [
+            "CaseCore",
+            .product(name: "MLXEmbedders", package: "mlx-swift-lm"),
+            .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
+            .product(name: "Tokenizers", package: "swift-transformers"),
+        ]),
+        .target(name: "Notes", dependencies: ["CaseCore", "Safety", .product(name: "GRDB", package: "GRDB.swift")]),
         .target(name: "Capture", dependencies: ["CaseCore", "Safety"]),
         .target(name: "Connections", dependencies: ["CaseCore", "Safety"]),
         .target(name: "Meetings", dependencies: ["CaseCore"]),
@@ -38,7 +46,8 @@ let package = Package(
         .testTarget(name: "SafetyTests", dependencies: ["Safety"]),
         .testTarget(name: "HandsTests", dependencies: ["Hands", "CaseCore"]),
         .testTarget(name: "InputTests", dependencies: ["Input"]),
-        .testTarget(name: "NotesTests", dependencies: ["Notes"]),
+        .testTarget(name: "NotesTests", dependencies: ["Notes", "CaseCore"]),
+        .testTarget(name: "EmbeddingsTests", dependencies: ["Embeddings", "CaseCore", "Notes"]),
         .testTarget(name: "RemindersTests", dependencies: ["Reminders"]),
         .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands", "Notes", "Reminders"]),
         .testTarget(name: "NotchUITests", dependencies: ["NotchUI"], swiftSettings: mainActor),

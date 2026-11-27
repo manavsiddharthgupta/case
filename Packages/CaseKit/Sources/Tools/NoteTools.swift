@@ -73,15 +73,16 @@ enum NoteTools {
     private static func search(_ notes: NotesStore) -> Tool {
         Tool(
             name: "search_notes",
-            description: "Finds notes by keywords, best matches first, optionally between two dates. Use the distinctive "
-                + "words, like names, places and order numbers.",
+            description: "Finds notes by meaning and by words, best matches first, optionally between two dates. Pass the "
+                + "question in natural words, like \"when does Priya arrive\"; it finds notes that say it differently, "
+                + "in English or Hinglish. Day summaries come back too, marked as such; they overlap with that day's notes.",
             schema: Toolbox.schema(["query": ["type": "string"], "from": dateInput, "to": dateInput], optional: ["from", "to"])
         ) { input in
             do {
                 let (from, to) = try dates(input)
                 let found = try await notes.search(input["query"]?.string ?? "", from: from, to: to)
                 guard !found.isEmpty else { return Tool.Result("Nothing in the notes matches.") }
-                return Tool.Result(header + found.map { line($0, withDay: true, calendar: notes.calendar) }.joined(separator: "\n"))
+                return Tool.Result(header + found.map { line($0, calendar: notes.calendar) }.joined(separator: "\n"))
             } catch {
                 return .error(error.localizedDescription)
             }
@@ -160,6 +161,14 @@ enum NoteTools {
         }
         if entry.isTemporary { details.append("· for now") }
         return (["[\(entry.id)] \(entry.at.formatted(style)) · \(entry.text)"] + details).joined(separator: " ")
+    }
+
+    /// A note as above, or "Fri 27 Nov · day summary: Worked on the launch…" on one line.
+    static func line(_ found: Found, calendar: Calendar) -> String {
+        switch found {
+        case .note(let entry): line(entry, withDay: true, calendar: calendar)
+        case .summary(let day, let text): "\(day.heading(in: calendar)) · day summary: \(text.split(whereSeparator: \.isNewline).joined(separator: " "))"
+        }
     }
 
     /// The records, then totals per currency (and per group), all added up in Swift.
