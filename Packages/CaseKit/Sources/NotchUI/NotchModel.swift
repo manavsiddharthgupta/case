@@ -21,6 +21,8 @@ public final class NotchModel {
     public var draft = ""
     /// The conversation so far, oldest first.
     public var exchanges: [Exchange] = []
+    /// A reminder that's due. It shows above whatever else is in the notch, so it's never held back.
+    public var reminder: ReminderCard?
     public var notchSize = CGSize(width: 180, height: 32)
     /// False on screens without a notch, where Case stays hidden at rest.
     public var hasNotch = true
@@ -28,6 +30,8 @@ public final class NotchModel {
     public var onSubmit: (String) -> Void = { _ in }
     public var onClose: () -> Void = {}
     public var onSetupAction: () -> Void = {}
+    public var onReminderDone: (String) -> Void = { _ in }
+    public var onReminderSnooze: (String) -> Void = { _ in }
     /// Turns a path Claude wrote into a file the user may open, or nil if it isn't one.
     public var lookUpFile: (String) -> FileRef? = { _ in nil }
     public var onOpenFile: (URL) -> Void = { _ in }
@@ -77,6 +81,21 @@ public struct Notice: Equatable {
     }
 
     public static let sample = Notice(title: "IndiGo BLR → DEL, 12 Dec", detail: "₹6,240 · from Downloads")
+}
+
+public struct ReminderCard: Equatable {
+    public var id: String
+    public var title: String
+    /// Why it's showing now, like "You opened Slack".
+    public var detail: String
+
+    public init(id: String, title: String, detail: String) {
+        self.id = id
+        self.title = title
+        self.detail = detail
+    }
+
+    public static let sample = ReminderCard(id: "sample", title: "Reply to Priya", detail: "You opened Slack")
 }
 
 public struct Meeting: Equatable {

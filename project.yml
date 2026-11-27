@@ -41,6 +41,7 @@ targets:
         NSDownloadsFolderUsageDescription: Case finds, opens and reads your downloads when you ask it to.
         NSRemovableVolumesUsageDescription: Case finds, opens and reads files on external drives when you ask it to.
         NSNetworkVolumesUsageDescription: Case finds, opens and reads files on network drives when you ask it to.
+        NSRemindersFullAccessUsageDescription: Case adds, lists and completes reminders you ask it to.
         NSContactsUsageDescription: Case shows your contacts' names in Messages and finds who to text when you ask.
         NSAppleEventsUsageDescription: Case lists, shows and closes your Chrome tabs, and sends iMessages you ask it to.
         NSFileProviderDomainUsageDescription: Case finds, opens and reads files in iCloud Drive and cloud folders when you ask it to.
@@ -50,6 +51,7 @@ targets:
         com.apple.security.automation.apple-events: true
         com.apple.security.device.audio-input: true
         com.apple.security.personal-information.addressbook: true
+        com.apple.security.personal-information.calendars: true
     settings:
       base:
         PRODUCT_NAME: Case

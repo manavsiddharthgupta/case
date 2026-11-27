@@ -102,6 +102,17 @@ public enum Messages {
         return (name, messages.reversed())
     }
 
+    /// Whether they've sent anything since `date`, in a one-to-one chat. Nil when Messages can't be read.
+    public static func hasReplied(_ address: String, since date: Date) async -> Bool? {
+        do {
+            return try await conversation(with: address, count: 30).messages.contains { $0.sender != "You" && $0.date > date }
+        } catch Failure.nobody {
+            return false
+        } catch {
+            return nil
+        }
+    }
+
     /// Columns from `start`: text, attributedBody, is_from_me, date, cache_has_attachments, handle id.
     private static func message(_ row: MessagesDatabase.Row, from start: Int32, people: People?) -> Message {
         let body = (words(row, from: start) ?? (row.int(start + 4) != 0 ? "[a photo or file]" : "")).replacing("\u{FFFC}", with: "")

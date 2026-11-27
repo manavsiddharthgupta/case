@@ -10,4 +10,6 @@ public enum Paths {
     /// The daily notes, one Markdown file a day. The index next to it is rebuilt from them.
     public static let notes = support.appending(path: "notes", directoryHint: .isDirectory)
     public static let notesIndex = support.appending(path: "notes.sqlite")
+    /// Smart reminders waiting in Case. Plain ones live in Apple's Reminders.
+    public static let reminders = support.appending(path: "reminders.json")
 }

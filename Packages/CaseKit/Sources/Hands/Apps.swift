@@ -45,6 +45,13 @@ public enum Apps {
         return app.localizedName ?? url.deletingPathExtension().lastPathComponent
     }
 
+    /// An installed app's bundle ID and its name as the Mac shows it, for watching when it opens.
+    public static func identity(of name: String) -> (bundleID: String, name: String)? {
+        guard let url = find(name), let bundleID = Bundle(url: url)?.bundleIdentifier else { return nil }
+        let name = FileManager.default.displayName(atPath: url.path)
+        return (bundleID, name.hasSuffix(".app") ? String(name.dropLast(4)) : name)
+    }
+
     /// The same as Quit in the app's menu, so it can still ask to save.
     public static func quit(_ app: NSRunningApplication) async -> Quit {
         let name = app.localizedName ?? "The app"

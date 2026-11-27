@@ -22,6 +22,7 @@ so it never mixes with the old Case's permissions or data.
 | `Safety` | Rules for searching, opening, reading and sending |
 | `Brain` | Claude Code session, Haiku calls, tool server |
 | `Notes` | Daily notes, SQLite records, keyword and meaning search |
+| `Reminders` | Smart reminders and the rules for when they go off |
 | `Embeddings` | Qwen3-Embedding-0.6B on the Mac |
 | `Capture` | Downloads watcher and text extraction |
 | `Connections` | Gmail, Git, GitHub |
@@ -77,7 +78,22 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 - Passwords and keys are hidden before a note is saved, and in the questions and answers kept in the activity log.
 - Each question goes to Claude with the date and time it was asked.
 
-Every question, tool call (with its input and the start of its reply, except screen, message and note text) and answer is written to
+## Reminders
+
+- **At a time** (`add_reminder`): saved in Apple's Reminders, in your default list, with an alarm, so it goes off
+  with the Mac asleep and shows on the iPhone and Watch. A day with no time means 9:00. It can repeat.
+- **Smart** (`add_smart_reminder`): kept in `reminders.json` and shown in the notch. It goes off when an app opens,
+  when a file whose name has the given words lands in Downloads (unfinished downloads don't count), or at a time
+  if someone hasn't replied in a one-to-one Messages chat. Case only reads Messages for this and never sends.
+- Case checks every 15 seconds, on wake and on every app switch. Anything missed while the Mac slept shows as
+  "Missed at 9:00 PM". Each fires once and is dropped after 30 days if it never does.
+- The card shows above whatever is in the notch and stays until **Done** or **Snooze 10 min**, even after a restart.
+  Esc doesn't close it.
+- From 9 am (or the first wake after), one "Due today" card lists the bills, tasks and bookings in your notes for today.
+- `list_reminders` shows both kinds; `finish_reminder` marks one done or deletes it. Deleting from Reminders asks first.
+- The activity log keeps only a reminder's id when it goes off, never its text.
+
+Every question, tool call (with its input and the start of its reply, except screen, message, note and reminder text) and answer is written to
 `~/Library/Application Support/Case Next/activity.jsonl`, on this Mac only, so you can always see what Case did.
 
 The secret lists come from [shhgit's signatures](https://github.com/eth0izzle/shhgit/blob/master/config.yaml),

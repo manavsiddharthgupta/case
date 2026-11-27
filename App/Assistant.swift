@@ -6,6 +6,7 @@ import Input
 import Notes
 import NotchUI
 import os
+import Reminders
 import Safety
 import Tools
 
@@ -17,6 +18,9 @@ final class Assistant {
 
     private let model = NotchModel()
     private let notes = try? NotesStore()
+    private let reminders = ReminderBook(hasReplied: Messages.hasReplied, downloads: Assistant.downloads)
+    /// Reminder cards that are due, waiting behind the one showing.
+    private var reminderCards: [ReminderCard] = []
     private let confirmations = Confirmations()
     private let keyboard = Keyboard()
     private let speech = SpeechInput()
@@ -36,6 +40,8 @@ final class Assistant {
         model.onClose = { [weak self] in self?.forget() }
         model.lookUpFile = Self.lookUpFile
         model.onOpenFile = Self.openFile
+        model.onReminderDone = { [weak self] id in self?.finishReminder(id, snooze: false) }
+        model.onReminderSnooze = { [weak self] id in self?.finishReminder(id, snooze: true) }
         keyboard.onHotkey = { [weak self] in self?.hotkey($0) }
         keyboard.onEscape = { [weak self] in self?.escape() ?? false }
         keyboard.onReturn = { [weak self] in self?.confirmWithReturn() ?? false }
@@ -45,6 +51,8 @@ final class Assistant {
         Task { await prepareSpeech() }
         await waitForAccessibility()
         keyboard.start()
+        // Reminders don't need Claude, so they run even while it's being set up.
+        await startReminders()
         await waitForClaude()
         await startAgent()
         startEndOfDay()
@@ -58,6 +66,10 @@ final class Assistant {
 
     func showSample(_ mode: NotchModel.Mode) {
         model.mode = mode
+    }
+
+    func showSampleReminder() {
+        model.reminder = .sample
     }
 
     func confirm(_ confirmation: Confirmation) async -> Bool {
@@ -136,7 +148,7 @@ final class Assistant {
     }
 
     private func startAgent() async {
-        let tools = Toolbox.tools(notes: notes) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
+        let tools = Toolbox.tools(notes: notes, reminders: reminders) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
         let server = try? ToolServer(tools: tools)
         let config = try? await server?.start()
         toolServer = server
@@ -218,6 +230,7 @@ final class Assistant {
         case .typing: model.exchanges.isEmpty ? endInput() : forget()
         case .conversation where model.exchanges.last?.status == .working: Task { await agent?.interrupt() }
         case .conversation, .notice, .meeting, .hint: forget()
+        // Reminder cards only close from their buttons: Esc pressed in another app shouldn't dismiss one.
         case .resting, .setup: return false
         }
         return true
@@ -298,6 +311,85 @@ final class Assistant {
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { _ in
             Task { await run() }
+        }
+    }
+
+    // MARK: Reminders
+
+    /// Checks every 15 seconds and on waking, and watches app switches. Cards left showing at the last quit come back.
+    private func startReminders() async {
+        show(await reminders.unfinished())
+        Task {
+            while true {
+                await checkReminders()
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.checkReminders() }
+        }
+        center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard let bundleID = app?.bundleIdentifier, app != .current else { return }
+            Task { await self?.appOpened(bundleID) }
+        }
+    }
+
+    private func checkReminders() async {
+        await addMorningList()
+        show(await reminders.check())
+        // A reminder finished some other way, like Claude marking it done, takes its card with it.
+        let live = Set(await reminders.reminders.map(\.id))
+        reminderCards.removeAll { !live.contains($0.id) }
+        if let card = model.reminder, !live.contains(card.id) { model.reminder = nil }
+        showNextReminder()
+    }
+
+    private func appOpened(_ bundleID: String) async {
+        show(await reminders.appOpened(bundleID))
+    }
+
+    /// From 9 am, once a day: tasks, bills, payments and bookings from the notes that are due today.
+    private func addMorningList() async {
+        guard let notes, await reminders.startMorning() else { return }
+        let today = await notes.today
+        let due = ((try? await notes.records(RecordFilter(from: today, to: today, byHappening: true))) ?? [])
+            .filter { $0.record?.happens == today && $0.record?.kind != "purchase" }
+        guard !due.isEmpty else { return }
+        _ = try? await reminders.add("Due today", when: .at(.now, detail: due.map(\.text).joined(separator: "\n")))
+    }
+
+    private func show(_ alerts: [ReminderAlert]) {
+        for alert in alerts where model.reminder?.id != alert.id && !reminderCards.contains(where: { $0.id == alert.id }) {
+            reminderCards.append(ReminderCard(id: alert.id, title: alert.text, detail: alert.detail))
+            ActivityLog.record("reminder", ["id": .string(alert.id)])
+        }
+        showNextReminder()
+    }
+
+    /// One card at a time; the next one shows when it's done or snoozed.
+    private func showNextReminder() {
+        guard model.reminder == nil, !reminderCards.isEmpty else { return }
+        model.reminder = reminderCards.removeFirst()
+    }
+
+    private func finishReminder(_ id: String, snooze: Bool) {
+        Task {
+            if snooze { await reminders.snooze(id) } else { await reminders.remove(id) }
+        }
+        reminderCards.removeAll { $0.id == id }
+        if model.reminder?.id == id { model.reminder = nil }
+        showNextReminder()
+    }
+
+    /// Files in Downloads and when each arrived there.
+    nonisolated private static func downloads() -> [ArrivedFile] {
+        let keys: Set<URLResourceKey> = [.addedToDirectoryDateKey, .creationDateKey]
+        let urls = (try? FileManager.default.contentsOfDirectory(at: .downloadsDirectory, includingPropertiesForKeys: Array(keys))) ?? []
+        return urls.compactMap { url in
+            let values = try? url.resourceValues(forKeys: keys)
+            return (values?.addedToDirectoryDate ?? values?.creationDate).map { ArrivedFile(name: url.lastPathComponent, created: $0) }
         }
     }
 

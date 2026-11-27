@@ -62,6 +62,59 @@ struct RenderExport {
         }, "done")
         try save(notch { model, _ in model.mode = .notice(.sample) }, "notice")
         try save(notch { model, _ in model.mode = .meeting(.sample) }, "meeting")
+    }
+
+    /// A reminder over everything else the notch can show.
+    @Test func reminders() async throws {
+        func notch(_ confirmations: Confirmations = Confirmations(), _ setup: (NotchModel, Confirmations) -> Void) -> some View {
+            let model = NotchModel()
+            model.notchSize = CGSize(width: 180, height: 32)
+            model.reminder = .sample
+            setup(model, confirmations)
+            return NotchView(model: model, confirmations: confirmations) { _ in }
+                .frame(width: 480, height: 420)
+                .background(Color(white: 0.85))
+        }
+        func exchange(_ status: Exchange.Status, step: String? = nil) -> [Exchange] {
+            var exchange = Exchange(question: "What's the weather in Delhi?")
+            exchange.status = status
+            exchange.step = step
+            return [exchange]
+        }
+        try save(notch { _, _ in }, "reminder-1-alone")
+        try save(notch { model, _ in
+            model.exchanges = exchange(.working, step: "Searching the web")
+            model.mode = .conversation
+        }, "reminder-2-while-answering")
+        try save(notch { model, _ in
+            model.exchanges = exchange(.done)
+            model.mode = .conversation
+        }, "reminder-3-over-answer")
+        try save(notch { model, _ in model.mode = .typing }, "reminder-4-while-typing")
+        try save(notch { model, _ in
+            model.heard = "remind me at six to call mom"
+            model.level = 0.6
+            model.mode = .listening
+        }, "reminder-5-while-talking")
+        let asking = Confirmations()
+        Task { _ = await asking.ask(Confirmation(title: "Send to Priya?", detail: "“On my way”", action: "Send")) }
+        try await Task.sleep(for: .milliseconds(50))
+        try save(notch(asking) { model, _ in
+            model.exchanges = exchange(.working, step: "Sending to Priya")
+            model.mode = .conversation
+        }, "reminder-6-with-confirmation")
+        try save(notch { model, _ in
+            model.reminder = ReminderCard(id: "m", title: "Due today", detail: "Pay Airtel bill\nSend Priya the deck\nFlight to Delhi, 6:30 PM")
+        }, "reminder-7-morning-list")
+        try save(notch { model, _ in
+            model.reminder = ReminderCard(id: "n", title: "Follow up with Priya about the flat", detail: "Missed at Fri, 9:00 PM · Priya hasn't replied")
+        }, "reminder-8-missed")
+        try save(notch { model, _ in
+            model.reminder = ReminderCard(id: "f", title: "Pay the Airtel bill before the due date on the invoice", detail: "Airtel_Invoice-November-2026-account-1234567890.pdf arrived in Downloads")
+        }, "reminder-9-long")
+        try save(notch { model, _ in
+            model.mode = .setup(Setup(title: "Sign in to Claude Code", detail: "Run claude auth login in Terminal", action: "Open Terminal"))
+        }, "reminder-10-during-setup")
         try save(notch { model, _ in
             model.mode = .setup(Setup(title: "Case needs Accessibility", detail: "So ⌥⌘ works from any app", action: "Allow"))
         }, "setup")

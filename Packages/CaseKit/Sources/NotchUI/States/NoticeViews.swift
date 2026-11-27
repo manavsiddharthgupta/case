@@ -19,6 +19,29 @@ struct NoticeView: View {
     }
 }
 
+struct ReminderView: View {
+    var card: ReminderCard
+    var onSnooze: () -> Void
+    var onDone: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                StatusDot(color: Theme.accent, pulsing: false)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(card.title).font(Theme.title).foregroundStyle(Theme.ink).lineLimit(3)
+                    Text(card.detail).font(Theme.detail).foregroundStyle(Theme.muted).lineLimit(4)
+                }
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Snooze 10 min", action: onSnooze).buttonStyle(.ghost)
+                Button("Done", action: onDone).buttonStyle(.primary)
+            }
+        }
+    }
+}
+
 struct MeetingView: View {
     var meeting: Meeting
     var onEnd: () -> Void

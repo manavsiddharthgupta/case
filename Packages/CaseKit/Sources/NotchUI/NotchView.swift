@@ -6,7 +6,7 @@ struct NotchView: View {
     let confirmations: Confirmations
     var onSize: (CGSize) -> Void
 
-    private var isResting: Bool { model.mode == .resting && confirmations.current == nil }
+    private var isResting: Bool { model.mode == .resting && confirmations.current == nil && model.reminder == nil }
     /// Without a notch to sit in, a resting Case would just be a black bar, so it hides.
     private var isHidden: Bool { isResting && !model.hasNotch }
 
@@ -29,12 +29,17 @@ struct NotchView: View {
         .onGeometryChange(for: CGSize.self, of: \.size, action: onSize)
         .animation(Theme.motion, value: model.mode)
         .animation(Theme.motion, value: confirmations.current)
+        .animation(Theme.motion, value: model.reminder)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
     }
 
     @ViewBuilder private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let card = model.reminder {
+                ReminderView(card: card, onSnooze: { model.onReminderSnooze(card.id) }, onDone: { model.onReminderDone(card.id) })
+                if model.mode != .resting || confirmations.current != nil { Divider().overlay(Theme.line) }
+            }
             switch model.mode {
             case .resting: EmptyView()
             case .listening, .typing, .conversation: ChatCard(model: model)

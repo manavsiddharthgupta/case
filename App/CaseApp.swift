@@ -13,6 +13,7 @@ struct CaseApp: App {
             Menu("Show sample") {
                 Button("Saved notice") { appDelegate.assistant.showSample(.notice(.sample)) }
                 Button("Meeting") { appDelegate.assistant.showSample(.meeting(.sample)) }
+                Button("Reminder") { appDelegate.assistant.showSampleReminder() }
                 Button("Confirmation") {
                     Task { _ = await appDelegate.assistant.confirm(Confirmation(title: "Quit Safari?", detail: "2 windows open", action: "Quit")) }
                 }

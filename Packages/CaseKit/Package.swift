@@ -11,7 +11,7 @@ let package = Package(
     products: [
         .library(name: "CaseKit", targets: [
             "CaseCore", "Safety", "Brain", "Notes", "Embeddings", "Capture",
-            "Connections", "Meetings", "Hands", "Tools", "Input", "NotchUI",
+            "Connections", "Meetings", "Hands", "Reminders", "Tools", "Input", "NotchUI",
         ]),
     ],
     dependencies: [
@@ -26,9 +26,10 @@ let package = Package(
         .target(name: "Capture", dependencies: ["CaseCore", "Safety"]),
         .target(name: "Connections", dependencies: ["CaseCore", "Safety"]),
         .target(name: "Meetings", dependencies: ["CaseCore"]),
+        .target(name: "Reminders", dependencies: ["CaseCore"]),
         .target(name: "Hands", dependencies: ["CaseCore", "Safety"]),
         .target(name: "Tools", dependencies: [
-            "CaseCore", "Brain", "Notes", "Capture", "Connections", "Meetings", "Hands", "Safety",
+            "CaseCore", "Brain", "Notes", "Capture", "Connections", "Meetings", "Hands", "Reminders", "Safety",
         ]),
         .target(name: "Input", dependencies: ["CaseCore"], swiftSettings: mainActor),
         .target(name: "NotchUI", dependencies: ["CaseCore"], swiftSettings: mainActor),
@@ -38,7 +39,8 @@ let package = Package(
         .testTarget(name: "HandsTests", dependencies: ["Hands", "CaseCore"]),
         .testTarget(name: "InputTests", dependencies: ["Input"]),
         .testTarget(name: "NotesTests", dependencies: ["Notes"]),
-        .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands", "Notes"]),
+        .testTarget(name: "RemindersTests", dependencies: ["Reminders"]),
+        .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands", "Notes", "Reminders"]),
         .testTarget(name: "NotchUITests", dependencies: ["NotchUI"], swiftSettings: mainActor),
     ]
 )

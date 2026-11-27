@@ -2,17 +2,23 @@ import Brain
 import CaseCore
 import Foundation
 import Notes
+import Reminders
 
 /// Every tool Claude can call, and how each call is shown as a step in the notch.
 public enum Toolbox {
-    public static func tools(notes: NotesStore?, confirm: @escaping Confirm) -> [Tool] {
+    public static func tools(notes: NotesStore?, reminders: ReminderBook?, confirm: @escaping Confirm) -> [Tool] {
         let tools = [AppTools.all, FileTools.all, BrowserTools.all, ScreenTools.all, MessageTools.all].flatMap { $0(confirm) }
-        return (tools + (notes.map(NoteTools.all) ?? [])).map(recorded)
+        let memory = (notes.map(NoteTools.all) ?? []) + ReminderTools.all(book: reminders, confirm: confirm)
+        return (tools + memory).map(recorded)
     }
 
     /// What's on the user's screen, in their messages and in their notes stays out of the log; only its length is kept.
-    private static let unloggedReplies: Set = ["read_page", "read_messages", "list_controls", "search_notes", "day", "records", "remove_note"]
-    private static let unloggedInputs = ["send_message": "text", "type_text": "text", "add_note": "text"]
+    private static let unloggedReplies: Set = [
+        "read_page", "read_messages", "list_controls", "search_notes", "day", "records", "remove_note", "list_reminders", "finish_reminder",
+    ]
+    private static let unloggedInputs = [
+        "send_message": "text", "type_text": "text", "add_note": "text", "add_reminder": "text", "add_smart_reminder": "text",
+    ]
 
     /// Each call goes into the activity log with its input and the start of its reply.
     private static func recorded(_ tool: Tool) -> Tool {
@@ -58,6 +64,9 @@ public enum Toolbox {
         case "search_notes": "Searching your notes"
         case "day": "Reading your notes"
         case "records": "Checking your records"
+        case "add_reminder", "add_smart_reminder": "Setting a reminder"
+        case "list_reminders": "Checking your reminders"
+        case "finish_reminder": "Updating a reminder"
         default: "Working"
         }
     }
