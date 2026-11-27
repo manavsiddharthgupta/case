@@ -4,7 +4,7 @@ import CaseCore
 import SwiftUI
 import Testing
 
-/// Draws the mark, app icon and notch views to PNGs for a visual check. Run with CASE_RENDER=<folder>.
+/// Draws the mark and notch views to PNGs for a visual check. Run with CASE_RENDER=<folder>.
 @MainActor
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_RENDER"] != nil))
 struct RenderExport {
@@ -18,18 +18,21 @@ struct RenderExport {
         try data.write(to: folder.appending(path: name + ".png"))
     }
 
-    @Test func appIcon() throws {
-        let icon = ZStack {
-            Theme.raised
-            CaseMark().frame(width: 560, height: 560)
-        }
-        .frame(width: 1024, height: 1024)
-        try save(icon, "AppIcon-1024", scale: 1)
-    }
-
     @Test func marks() throws {
         try save(CaseMark().frame(width: 256, height: 256).padding(40).background(.black), "mark-large")
         try save(CaseMark().frame(width: 12, height: 12).padding(8).background(.black), "mark-notch", scale: 8)
+    }
+
+    @Test func fileCard() throws {
+        let file = FileRef(url: URL(filePath: NSHomeDirectory() + "/Developer/case/README.md"), folder: "Developer › case")
+        let view = VStack(alignment: .leading, spacing: 8) {
+            Text("Found it: your resume is a PDF from 25 Nov. Want me to open it?").font(Theme.body).foregroundStyle(Theme.ink)
+            FileCard(file: file) { _ in }
+        }
+        .padding(16)
+        .frame(width: 400)
+        .background(.black)
+        try save(view, "file-card")
     }
 
     @Test func states() throws {
@@ -44,7 +47,7 @@ struct RenderExport {
         try save(notch { model, _ in model.mode = .resting }, "resting")
         try save(notch { model, _ in
             var exchange = Exchange(question: "What's the weather in Delhi?")
-            exchange.steps = ["Searching the web", "Checking your Mac"]
+            exchange.step = "Searching the web"
             exchange.answer = "It's **24°C** and clear in Delhi right now, from weather.com."
             exchange.status = .working
             model.exchanges = [exchange]
@@ -52,7 +55,6 @@ struct RenderExport {
         }, "working")
         try save(notch { model, _ in
             var exchange = Exchange(question: "What's the weather in Delhi?")
-            exchange.steps = ["Searching the web"]
             exchange.answer = "It's **24°C** and clear in Delhi right now, from weather.com."
             exchange.status = .done
             model.exchanges = [exchange]

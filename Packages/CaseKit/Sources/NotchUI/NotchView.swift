@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// The black shape hanging from the notch. It rests notch-sized and grows to fit what it shows.
+/// The black shape hanging from the notch. At rest it's just the notch; it grows to fit what it shows.
 struct NotchView: View {
     let model: NotchModel
     let confirmations: Confirmations
     var onSize: (CGSize) -> Void
 
     private var isResting: Bool { model.mode == .resting && confirmations.current == nil }
+    /// Without a notch to sit in, a resting Case would just be a black bar, so it hides.
+    private var isHidden: Bool { isResting && !model.hasNotch }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -19,16 +21,8 @@ struct NotchView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
             }
         }
-        .frame(minWidth: model.notchSize.width + Theme.ear * 2)
-        .overlay(alignment: .topTrailing) {
-            if isResting {
-                CaseMark()
-                    .frame(width: 12, height: 12)
-                    .frame(height: model.notchSize.height)
-                    .padding(.trailing, 13)
-            }
-        }
-        .background(Theme.surface, in: UnevenRoundedRectangle(
+        .frame(minWidth: model.notchSize.width)
+        .background(isHidden ? .clear : Theme.surface, in: UnevenRoundedRectangle(
             bottomLeadingRadius: isResting ? Theme.restingCorner : Theme.corner,
             bottomTrailingRadius: isResting ? Theme.restingCorner : Theme.corner))
         .fixedSize()

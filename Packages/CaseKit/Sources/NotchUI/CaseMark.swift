@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The Case mark: a heavy round-capped C open to the right, one 45° cut at its lower left,
-/// and the safelight dot in its mouth. Built on the brand grid: radius 18, stroke 14, dot radius 5.5.
+/// and the safelight dot in its mouth. Same grid as the brand SVG and `App/AppIcon.icon`:
+/// ring radius 18, stroke 14, cut 4.5, dot radius 5.5 at 16.5 right of centre.
 /// Below 16pt the cut is dropped, as the brand system asks.
 public struct CaseMark: View {
     var ink: Color
@@ -19,10 +20,10 @@ public struct CaseMark: View {
         .aspectRatio(1, contentMode: .fit)
     }
 
-    /// The mark spans 47 units wide (ring left edge to dot right edge), centred in the box.
+    /// The mark is 50 units tall and 47 wide (ring's left edge to the dot's right edge), centred in the box.
     static func draw(in context: inout GraphicsContext, size: CGSize, ink: Color, dot: Color) {
         let unit = min(size.width, size.height) / 50
-        let center = CGPoint(x: size.width / 2 + 1.55 * unit, y: size.height / 2)
+        let center = CGPoint(x: size.width / 2 + 1.5 * unit, y: size.height / 2)
 
         var ring = Path()
         ring.addArc(center: center, radius: 18 * unit, startAngle: .degrees(45), endAngle: .degrees(315), clockwise: false)
@@ -33,11 +34,11 @@ public struct CaseMark: View {
             cut.blendMode = .clear
             cut.translateBy(x: center.x, y: center.y)
             cut.rotate(by: .degrees(135))
-            cut.fill(Path(CGRect(x: 8 * unit, y: -2.25 * unit, width: 20 * unit, height: 4.5 * unit)), with: .color(.black))
+            cut.fill(Path(CGRect(x: 10 * unit, y: -2.25 * unit, width: 16 * unit, height: 4.5 * unit)), with: .color(.black))
         }
 
         let dotRadius = 5.5 * unit
-        let dotCenter = CGPoint(x: center.x + 16.4 * unit, y: center.y)
+        let dotCenter = CGPoint(x: center.x + 16.5 * unit, y: center.y)
         context.fill(Path(ellipseIn: CGRect(x: dotCenter.x - dotRadius, y: dotCenter.y - dotRadius, width: dotRadius * 2, height: dotRadius * 2)),
                      with: .color(dot))
     }

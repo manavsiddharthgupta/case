@@ -26,8 +26,10 @@ public final class NotchPanel: NSPanel {
     }
 
     public func show(on screen: NSScreen) {
-        notch = NotchGeometry(screen: screen).notch
+        let geometry = NotchGeometry(screen: screen)
+        notch = geometry.notch
         model.notchSize = notch.size
+        model.hasNotch = geometry.hasNotch
         fit(frame.size)
         orderFrontRegardless()
     }
@@ -48,7 +50,7 @@ public final class NotchPanel: NSPanel {
     /// Grows at once; shrinks after the content's own animation, so nothing gets clipped mid-way.
     private func fit(_ size: CGSize) {
         guard notch != .zero else { return }
-        let width = max(size.width, notch.width + Theme.ear * 2)
+        let width = max(size.width, notch.width)
         let height = max(size.height, notch.height)
         let target = CGRect(x: notch.midX - width / 2, y: notch.maxY - height, width: width, height: height)
 

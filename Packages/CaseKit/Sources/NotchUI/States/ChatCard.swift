@@ -16,7 +16,7 @@ struct ChatCard: View {
                         closeButton
                     }
                     ScrollView {
-                        AnswerView(exchange: latest)
+                        AnswerView(exchange: latest, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile)
                             .padding(.leading, Theme.dot + 10)
                             .padding(.trailing, 18)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -93,34 +93,47 @@ struct ChatCard: View {
     }
 }
 
-/// Everything under the question: steps, the answer, and how it ended.
+/// Everything under the question: what Claude is doing, the answer with its files, and how it ended.
 private struct AnswerView: View {
     var exchange: Exchange
+    var lookUpFile: (String) -> FileRef?
+    var onOpenFile: (URL) -> Void
+    @State private var showsAllFiles = false
+    /// More cards than this fold into a "7 more files" row, so a long list never takes over the card.
+    private let cardLimit = 3
 
     var body: some View {
+        let mentions = FileMentions(exchange.answer, lookUp: lookUpFile)
         VStack(alignment: .leading, spacing: 8) {
-            if !exchange.steps.isEmpty {
-                FlowLayout {
-                    ForEach(exchange.steps.indices, id: \.self) { index in
-                        let isCurrent = exchange.status == .working && index == exchange.steps.count - 1
-                        SourceTag(text: exchange.steps[index], color: isCurrent ? Theme.accent : Theme.muted)
-                    }
-                }
-            }
-            if !exchange.answer.isEmpty {
-                Text(Self.markdown(exchange.answer))
+            if !mentions.text.isEmpty {
+                Text(Self.markdown(mentions.text))
                     .font(Theme.body)
                     .foregroundStyle(Theme.ink)
                     .textSelection(.enabled)
             }
+            let shown = showsAllFiles ? mentions.files : Array(mentions.files.prefix(cardLimit))
+            ForEach(shown, id: \.self) { file in
+                FileCard(file: file, onOpen: onOpenFile)
+            }
+            if mentions.files.count > shown.count {
+                MoreFilesButton(count: mentions.files.count - shown.count) { showsAllFiles = true }
+            }
             status
         }
+        .animation(.easeOut(duration: 0.25), value: exchange.step)
     }
 
+    /// One line that swaps as Claude works: "Thinking…", then each tool. It hides while Claude writes.
     @ViewBuilder private var status: some View {
         switch exchange.status {
-        case .working where exchange.answer.isEmpty && exchange.steps.isEmpty:
-            Text("Thinking…").font(Theme.detail).foregroundStyle(Theme.faint)
+        case .working where exchange.answer.isEmpty || exchange.step != nil:
+            Text(exchange.step ?? "Thinking…")
+                .lineLimit(1)
+                .font(Theme.detail)
+                .tracking(Theme.detailTracking)
+                .foregroundStyle(Theme.muted)
+                .id(exchange.step)
+                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .opacity))
         case .stopped:
             Text("Stopped").font(Theme.detail).foregroundStyle(Theme.muted)
         case .failed(let message):

@@ -23,7 +23,6 @@ enum Theme {
     static let padding: CGFloat = 16
     static let corner: CGFloat = 28
     static let restingCorner: CGFloat = 10
-    static let ear: CGFloat = 36
     static let dot: CGFloat = 7
     static let lineHeight: CGFloat = 18
     static let longestAnswer: CGFloat = 360
@@ -104,61 +103,5 @@ struct Kbd: View {
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.line))
-    }
-}
-
-/// Where something came from or what Case did, like "Searching the web".
-struct SourceTag: View {
-    var text: String
-    var color = Theme.muted
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 4, height: 4)
-            Text(text)
-                .font(Theme.detail)
-                .tracking(Theme.detailTracking)
-                .foregroundStyle(Theme.muted)
-        }
-    }
-}
-
-/// Lays views out in rows, wrapping to the next row when one is full.
-struct FlowLayout: Layout {
-    var spacing: CGFloat = 12
-    var rowSpacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = rows(width: proposal.width ?? .infinity, subviews: subviews)
-        let height = rows.map(\.height).reduce(0, +) + rowSpacing * CGFloat(max(rows.count - 1, 0))
-        return CGSize(width: rows.map(\.width).max() ?? 0, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in rows(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
-            for index in row.indices {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: y), proposal: .unspecified)
-                x += size.width + spacing
-            }
-            y += row.height + rowSpacing
-        }
-    }
-
-    private func rows(width: CGFloat, subviews: Subviews) -> [(indices: [Int], width: CGFloat, height: CGFloat)] {
-        var rows: [(indices: [Int], width: CGFloat, height: CGFloat)] = []
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
-            if let last = rows.last, last.width + spacing + size.width <= width {
-                rows[rows.count - 1].indices.append(index)
-                rows[rows.count - 1].width += spacing + size.width
-                rows[rows.count - 1].height = max(last.height, size.height)
-            } else {
-                rows.append(([index], size.width, size.height))
-            }
-        }
-        return rows
     }
 }

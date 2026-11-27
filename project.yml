@@ -29,21 +29,28 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Case Next
+        CFBundleDisplayName: Case
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.productivity
         NSMicrophoneUsageDescription: Case listens while you hold ⌥⌘, and turns your voice into text on this Mac.
         NSSpeechRecognitionUsageDescription: Case turns what you say into text on this Mac.
+        NSDesktopFolderUsageDescription: Case finds, opens and reads files on your Desktop when you ask it to.
+        NSDocumentsFolderUsageDescription: Case finds, opens and reads your documents when you ask it to.
+        NSDownloadsFolderUsageDescription: Case finds, opens and reads your downloads when you ask it to.
+        NSRemovableVolumesUsageDescription: Case finds, opens and reads files on external drives when you ask it to.
+        NSNetworkVolumesUsageDescription: Case finds, opens and reads files on network drives when you ask it to.
+        NSFileProviderDomainUsageDescription: Case finds, opens and reads files in iCloud Drive and cloud folders when you ask it to.
     entitlements:
       path: App/Case.entitlements
       properties:
         com.apple.security.device.audio-input: true
     settings:
       base:
-        PRODUCT_NAME: Case Next
+        PRODUCT_NAME: Case
         PRODUCT_BUNDLE_IDENTIFIER: com.manav.case.next
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_APP_SANDBOX: NO

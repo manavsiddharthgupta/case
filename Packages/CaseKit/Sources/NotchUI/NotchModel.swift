@@ -22,10 +22,15 @@ public final class NotchModel {
     /// The conversation so far, oldest first.
     public var exchanges: [Exchange] = []
     public var notchSize = CGSize(width: 180, height: 32)
+    /// False on screens without a notch, where Case stays hidden at rest.
+    public var hasNotch = true
 
     public var onSubmit: (String) -> Void = { _ in }
     public var onClose: () -> Void = {}
     public var onSetupAction: () -> Void = {}
+    /// Turns a path Claude wrote into a file the user may open, or nil if it isn't one.
+    public var lookUpFile: (String) -> FileRef? = { _ in nil }
+    public var onOpenFile: (URL) -> Void = { _ in }
 
     public init() {}
 }
@@ -38,12 +43,27 @@ public struct Exchange: Equatable, Identifiable {
 
     public let id = UUID()
     public var question: String
+    /// Every tool Claude used, like "Searching your files".
     public var steps: [String] = []
+    /// The tool running right now; cleared when Claude goes back to writing.
+    public var step: String?
     public var answer = ""
     public var status = Status.working
 
     public init(question: String) {
         self.question = question
+    }
+}
+
+/// A file mentioned in an answer, shown as a card the user can click.
+public struct FileRef: Equatable, Hashable {
+    public var url: URL
+    /// Where it lives, like "Downloads › personal-docs".
+    public var folder: String
+
+    public init(url: URL, folder: String) {
+        self.url = url
+        self.folder = folder
     }
 }
 

@@ -1,14 +1,16 @@
 import AppKit
 import Brain
 import CaseCore
+import Hands
 import Input
 import NotchUI
 import os
+import Safety
 import Tools
 
 /// Connects the hotkey, voice, notch and Claude.
 final class Assistant {
-    private static let autoHide = Duration.seconds(45)
+    private static let hideAfter = Duration.seconds(30)
     private static let forgetAfter = Duration.seconds(20 * 60)
     private static let log = Logger(subsystem: "com.manav.case", category: "assistant")
 
@@ -20,7 +22,7 @@ final class Assistant {
     private var agent: ClaudeAgent?
     private var toolServer: ToolServer?
     private var answering: Task<Void, Never>?
-    private var autoHiding: Task<Void, Never>?
+    private let autoHide = AutoHide(after: hideAfter)
     /// What to go back to when typing or listening ends without a question.
     private var modeBeforeInput = NotchModel.Mode.resting
     private var lastActive = ContinuousClock.now
@@ -30,6 +32,8 @@ final class Assistant {
         placePanel()
         model.onSubmit = { [weak self] in self?.ask($0) }
         model.onClose = { [weak self] in self?.forget() }
+        model.lookUpFile = Self.lookUpFile
+        model.onOpenFile = Self.openFile
         keyboard.onHotkey = { [weak self] in self?.hotkey($0) }
         keyboard.onEscape = { [weak self] in self?.escape() ?? false }
         keyboard.onReturn = { [weak self] in self?.confirmWithReturn() ?? false }
@@ -151,10 +155,11 @@ final class Assistant {
     }
 
     private func beginInput(_ mode: NotchModel.Mode) {
-        autoHiding?.cancel()
         forgetIfQuiet()
         if model.mode != .typing, model.mode != .listening { modeBeforeInput = model.mode }
         model.mode = mode
+        // Bringing back a finished answer starts its quiet clock again, so it still tucks away if left alone.
+        if let last = model.exchanges.last, last.status != .working { hideLater(last.id) }
     }
 
     private func endInput() {
@@ -225,34 +230,78 @@ final class Assistant {
 
     private func ask(_ question: String) {
         guard let agent else { return showHint("Case is still starting. Try again in a moment.") }
-        autoHiding?.cancel()
+        autoHide.cancel()
         confirmations.denyAll()
         forgetIfQuiet()
         lastActive = .now
         let exchange = Exchange(question: question)
         model.exchanges.append(exchange)
         model.mode = .conversation
+        ActivityLog.record("asked", ["question": .string(question)])
 
         answering = Task {
             do {
                 for try await event in agent.send(question) {
                     switch event {
-                    case .text(let piece): update(exchange.id) { $0.answer += piece }
-                    case .tool(let name, let input): update(exchange.id) { $0.steps.append(Toolbox.label(for: name, input: input)) }
+                    case .text(let piece):
+                        update(exchange.id) {
+                            $0.answer += piece
+                            $0.step = nil
+                        }
+                    case .tool(let name, let input):
+                        let label = Toolbox.label(for: name, input: input)
+                        update(exchange.id) {
+                            $0.steps.append(label)
+                            $0.step = label
+                        }
                     }
                 }
                 update(exchange.id) { $0.status = .done }
+                record(exchange.id, "answered")
                 // Typed questions keep the keyboard, so the follow-up box is ready to type into.
                 if panel.isKeyWindow, model.mode == .conversation { beginInput(.typing) }
                 hideLater(exchange.id)
             } catch AgentError.cancelled {
                 update(exchange.id) { $0.status = .stopped }
+                record(exchange.id, "stopped")
+                hideLater(exchange.id)
             } catch {
                 update(exchange.id) { $0.status = .failed(error.localizedDescription) }
+                record(exchange.id, "failed", error: error.localizedDescription)
+                hideLater(exchange.id)
                 await checkClaude()
             }
             lastActive = .now
         }
+    }
+
+    // MARK: Files in answers
+
+    /// A path Claude wrote in an answer, if it's a file Case may show: "~/…", "iCloud Drive/…" or a full path.
+    private static func lookUpFile(_ path: String) -> FileRef? {
+        guard ["~/", "/", "iCloud Drive/"].contains(where: path.hasPrefix) else { return nil }
+        let policy = FilePolicy.standard
+        let url = policy.resolve(path)
+        guard policy.check(url) == .allowed, FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let folder = policy.shortPath(url.deletingLastPathComponent())
+        let trail = folder.hasPrefix("~/") ? String(folder.dropFirst(2)) : folder == "~" ? "Home" : folder
+        return FileRef(url: url, folder: trail.split(separator: "/").joined(separator: " › "))
+    }
+
+    /// The user clicked a file card. Files Case won't open (scripts, installers) are shown in Finder instead.
+    private static func openFile(_ url: URL) {
+        ActivityLog.record("clicked", ["path": .string(FilePolicy.standard.shortPath(url))])
+        guard Files.openVerdict(for: url) == .open else {
+            return NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+        Task { try? await Files.open(url) }
+    }
+
+    private func record(_ id: UUID, _ event: String, error: String? = nil) {
+        guard let exchange = model.exchanges.first(where: { $0.id == id }) else { return }
+        var details: [String: JSON] = ["answer": .string(exchange.answer), "steps": .array(exchange.steps.map(JSON.string))]
+        if let error { details["error"] = .string(error) }
+        ActivityLog.record(event, details)
     }
 
     private func update(_ id: UUID, _ change: (inout Exchange) -> Void) {
@@ -271,7 +320,7 @@ final class Assistant {
 
     /// Esc, ✕, or 20 quiet minutes: the conversation ends and the next question starts fresh.
     private func forget() {
-        autoHiding?.cancel()
+        autoHide.cancel()
         model.exchanges = []
         model.mode = .resting
         if confirmations.current == nil { panel.releaseKeyboard() }
@@ -285,20 +334,15 @@ final class Assistant {
         Task { await agent?.reset() }
     }
 
-    /// Tucks a finished answer away after a while, but keeps the conversation going.
+    /// Tucks a finished answer away after a quiet while, but keeps the conversation going.
     private func hideLater(_ id: UUID) {
-        autoHiding?.cancel()
-        autoHiding = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: Self.autoHide)
-                let isIdle = model.mode == .conversation || (model.mode == .typing && model.draft.isEmpty)
-                guard !Task.isCancelled, model.exchanges.last?.id == id, isIdle else { return }
-                if !panel.frame.contains(NSEvent.mouseLocation) {
-                    model.mode = .resting
-                    if confirmations.current == nil { panel.releaseKeyboard() }
-                    return
-                }
-            }
+        autoHide.start { [weak self] in
+            guard let self else { return false }
+            return model.isQuiet(showing: id) && !panel.frame.contains(NSEvent.mouseLocation)
+        } hide: { [weak self] in
+            guard let self else { return }
+            model.mode = .resting
+            if confirmations.current == nil { panel.releaseKeyboard() }
         }
     }
 }
