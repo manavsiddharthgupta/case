@@ -1,0 +1,207 @@
+import Foundation
+@testable import Notes
+import Testing
+
+/// A store in a fresh folder with a clock the test moves by hand.
+private final class Setup: @unchecked Sendable {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "notes-\(UUID().uuidString)")
+    var calendar = Calendar(identifier: .gregorian)
+    var now: Date
+    lazy var store = try! NotesStore(folder: folder, index: nil, calendar: calendar) { [unowned self] in now }
+
+    init(_ day: String = "2026-11-27", hour: Int = 14) {
+        calendar.timeZone = TimeZone(identifier: "Asia/Kolkata")!
+        now = Day(day)!.at(hour: hour, minute: 5, in: calendar)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    func file(_ name: String) -> String? {
+        try? String(contentsOf: folder.appending(path: name), encoding: .utf8)
+    }
+
+    func move(to day: String, hour: Int) {
+        now = Day(day)!.at(hour: hour, in: calendar)
+    }
+}
+
+struct NoteLineTests {
+    private let calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Kolkata")!
+        return calendar
+    }()
+
+    @Test(arguments: [false, true])
+    func readsBackWhatItWrites(temporary: Bool) {
+        let entry = Entry(
+            id: "a1b2c3d4", at: Day("2026-11-27")!.at(hour: 14, minute: 5, in: calendar), text: "Bought IndiGo BLR → DEL · ₹6,240",
+            record: Record(kind: "purchase", happens: Day("2026-12-12"), amount: Decimal(string: "6240.50"), currency: "INR", merchant: "IndiGo"),
+            source: "Chrome — IndiGo", isTemporary: temporary
+        )
+        let line = NoteLine.text(of: entry, in: calendar)
+        #expect(line.hasPrefix(temporary ? "- 2026-11-27 14:05 · Bought" : "- 14:05 · Bought"))
+        #expect(NoteLine.entries(in: line, day: temporary ? nil : Day("2026-11-27"), name: "x.md", calendar: calendar) == [entry])
+    }
+
+    @Test func handTypedLinesAreNotesToo() {
+        let file = "# Friday\n\n- called the bank\nPick up keys\n- 09:30 · Standup moved to 10"
+        let entries = NoteLine.entries(in: file, day: Day("2026-11-27"), name: "2026-11-27.md", calendar: calendar)
+        #expect(entries.map(\.text) == ["called the bank", "Pick up keys", "Standup moved to 10"])
+        #expect(entries.map(\.id) == ["2026-11-27.md-3", "2026-11-27.md-4", "2026-11-27.md-5"])
+    }
+}
+
+struct NotesStoreTests {
+    @Test func savesToTodaysFile() async throws {
+        let setup = Setup()
+        try await setup.store.add("Priya lands Sunday 6:30 pm, terminal 2")
+        let file = try #require(setup.file("2026-11-27.md"))
+        #expect(file.hasPrefix("# Friday, 27 November 2026\n\n- 14:05 · Priya lands Sunday 6:30 pm, terminal 2 <!-- case "))
+    }
+
+    @Test func passwordsAreHiddenBeforeSaving() async throws {
+        let setup = Setup()
+        let entry = try await setup.store.add("Office wifi password: hunter22\nfloor 3")
+        #expect(entry.text == "Office wifi password: [hidden by Case] floor 3")
+        #expect(setup.file("2026-11-27.md")?.contains("hunter22") == false)
+    }
+
+    @Test func searchesWithAnyPunctuation() async throws {
+        let setup = Setup()
+        try await setup.store.add("Flight BLR-DEL on 12 Dec, PNR 4XK9QZ")
+        try await setup.store.add("Lunch with Priya")
+        for query in ["BLR-DEL", "\"pnr\"", "4xk9", "flight AND OR", "priya's"] {
+            #expect(try await setup.store.search(query).count == 1, "\(query)")
+        }
+        #expect(try await setup.store.search("—").isEmpty)
+    }
+
+    @Test func searchFallsBackToAnyWord() async throws {
+        let setup = Setup()
+        try await setup.store.add("Priya lands Sunday")
+        #expect(try await setup.store.search("when does priya land").map(\.text) == ["Priya lands Sunday"])
+    }
+
+    @Test func searchStaysInTheDates() async throws {
+        let setup = Setup()
+        try await setup.store.add("Paid rent")
+        setup.move(to: "2026-11-30", hour: 10)
+        try await setup.store.add("Paid electricity")
+        #expect(try await setup.store.search("paid", from: Day("2026-11-28")).map(\.text) == ["Paid electricity"])
+    }
+
+    @Test func removesTheLine() async throws {
+        let setup = Setup()
+        let kept = try await setup.store.add("Keep this")
+        let gone = try await setup.store.add("Remove this")
+        #expect(try await setup.store.remove(gone.id)?.text == "Remove this")
+        #expect(setup.file("2026-11-27.md")?.contains("Remove this") == false)
+        #expect(try await setup.store.search("this").map(\.id) == [kept.id])
+        #expect(try await setup.store.remove("nope") == nil)
+    }
+
+    @Test func picksUpEditsMadeByHand() async throws {
+        let setup = Setup()
+        try await setup.store.add("First")
+        let url = setup.folder.appending(path: "2026-11-27.md")
+        try (try String(contentsOf: url, encoding: .utf8) + "- typed by hand about mangoes\n").write(to: url, atomically: true, encoding: .utf8)
+        let found = try await setup.store.search("mangoes")
+        #expect(found.map(\.text) == ["typed by hand about mangoes"])
+        #expect(try await setup.store.remove(found[0].id) != nil)
+        #expect(setup.file("2026-11-27.md")?.contains("mangoes") == false)
+    }
+
+    @Test func recordsByNotedOrHappeningDate() async throws {
+        let setup = Setup()
+        try await setup.store.add("Booked flight to Delhi", record: Record(kind: "booking", happens: Day("2026-12-12"), amount: 6240, currency: "INR", merchant: "IndiGo"))
+        try await setup.store.add("Groceries", record: Record(kind: "purchase", amount: Decimal(string: "899.50"), currency: "INR", merchant: "BigBasket"))
+        let november = RecordFilter(from: Day("2026-11-01"), to: Day("2026-11-30"))
+        #expect(try await setup.store.records(november).count == 2)
+        var happening = november
+        happening.byHappening = true
+        #expect(try await setup.store.records(happening).map(\.text) == ["Groceries"])
+        #expect(try await setup.store.records(RecordFilter(merchant: "indigo")).first?.record?.amount == 6240)
+        #expect(try await setup.store.records(RecordFilter(kind: "Purchase")).first?.record?.amount == Decimal(string: "899.50"))
+    }
+
+    @Test func daysComeWithFreshSummariesOnly() async throws {
+        let setup = Setup()
+        try await setup.store.add("Worked on Case")
+        setup.move(to: "2026-11-28", hour: 9)
+        await setup.store.endOfDay { _ in "Worked on Case." }
+        #expect(try await setup.store.days(from: Day("2026-11-27")!, to: Day("2026-11-28")!).map(\.summary) == ["Worked on Case."])
+
+        // A line added to that day later makes its summary stale until the next run.
+        let url = setup.folder.appending(path: "2026-11-27.md")
+        try (try String(contentsOf: url, encoding: .utf8) + "- late idea\n").write(to: url, atomically: true, encoding: .utf8)
+        #expect(try await setup.store.days(from: Day("2026-11-27")!, to: Day("2026-11-27")!).first?.summary == nil)
+    }
+}
+
+struct EndOfDayTests {
+    @Test func sumsUpFinishedDaysOnce() async throws {
+        let setup = Setup()
+        try await setup.store.add("Worked on Case")
+        let asked = Counter()
+
+        // Before 11 pm the day isn't over.
+        await setup.store.endOfDay { _ in asked.add(); return "summary" }
+        #expect(asked.count == 0)
+
+        setup.move(to: "2026-11-27", hour: 23)
+        await setup.store.endOfDay { note in
+            asked.add()
+            #expect(note.contains("Worked on Case"))
+            return "Worked on Case."
+        }
+        await setup.store.endOfDay { _ in asked.add(); return "again" }
+        #expect(asked.count == 1)
+        #expect(setup.file("2026-11-27.summary.md") == "Worked on Case.")
+    }
+
+    @Test func aFailedSummaryIsTriedAgain() async throws {
+        let setup = Setup()
+        try await setup.store.add("Worked on Case")
+        setup.move(to: "2026-11-29", hour: 8)
+        await setup.store.endOfDay { _ in throw CancellationError() }
+        #expect(setup.file("2026-11-27.summary.md") == nil)
+        await setup.store.endOfDay { _ in "Worked on Case." }
+        #expect(setup.file("2026-11-27.summary.md") == "Worked on Case.")
+    }
+
+    @Test func emptyDaysAreSkipped() async throws {
+        let setup = Setup()
+        try "# Friday\n\n".write(to: setup.folder.appending(path: "2026-11-27.md"), atomically: true, encoding: .utf8)
+        setup.move(to: "2026-11-28", hour: 8)
+        let asked = Counter()
+        await setup.store.endOfDay { _ in asked.add(); return "x" }
+        #expect(asked.count == 0)
+    }
+
+    @Test func temporaryNotesLastUntil11pm() async throws {
+        let setup = Setup()
+        try await setup.store.add("Parked at B2", temporary: true)
+        #expect(try await setup.store.search("parked").count == 1)
+
+        setup.move(to: "2026-11-27", hour: 22)
+        await setup.store.endOfDay { _ in "" }
+        #expect(try await setup.store.search("parked").count == 1)
+
+        setup.move(to: "2026-11-27", hour: 23)
+        await setup.store.endOfDay { _ in "" }
+        #expect(try await setup.store.search("parked").isEmpty)
+        #expect(setup.file("for-now.md")?.contains("Parked") == false)
+    }
+
+    @Test func nextRunIsTheComing11pm() async throws {
+        let setup = Setup()
+        let calendar = setup.calendar
+        #expect(setup.store.nextEndOfDay(after: setup.now) == Day("2026-11-27")!.at(hour: 23, in: calendar))
+        #expect(setup.store.nextEndOfDay(after: Day("2026-11-27")!.at(hour: 23, in: calendar)) == Day("2026-11-28")!.at(hour: 23, in: calendar))
+    }
+}
+
+private final class Counter: @unchecked Sendable {
+    private(set) var count = 0
+    func add() { count += 1 }
+}

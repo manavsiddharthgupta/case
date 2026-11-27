@@ -1,0 +1,70 @@
+import Foundation
+
+public struct Entry: Sendable, Equatable, Identifiable {
+    public var id: String
+    public var at: Date
+    public var text: String
+    public var record: Record?
+    /// The app and window it was noted from, like "Chrome — IndiGo booking".
+    public var source: String?
+    /// Kept until the end of the day only.
+    public var isTemporary: Bool
+
+    public init(id: String, at: Date, text: String, record: Record? = nil, source: String? = nil, isTemporary: Bool = false) {
+        self.id = id
+        self.at = at
+        self.text = text
+        self.record = record
+        self.source = source
+        self.isTemporary = isTemporary
+    }
+}
+
+/// The numbers behind a purchase, booking, bill or task, so totals are worked out in Swift, never guessed.
+public struct Record: Sendable, Equatable {
+    /// "purchase", "booking", "bill", "payment" or "task".
+    public var kind: String
+    /// When it happens or is due: the flight's day, not the booking's.
+    public var happens: Day?
+    public var amount: Decimal?
+    public var currency: String?
+    public var merchant: String?
+    public var category: String?
+
+    public init(kind: String, happens: Day? = nil, amount: Decimal? = nil, currency: String? = nil, merchant: String? = nil, category: String? = nil) {
+        self.kind = kind
+        self.happens = happens
+        self.amount = amount
+        self.currency = currency
+        self.merchant = merchant
+        self.category = category
+    }
+
+    /// From the plain strings it's stored as, in note files and the index. Nil when there's no kind.
+    init?(storedKind kind: String?, happens: String?, amount: String?, currency: String?, merchant: String?, category: String?) {
+        guard let kind else { return nil }
+        self.init(kind: kind, happens: happens.flatMap(Day.init), amount: amount.flatMap { Decimal(string: $0) },
+                  currency: currency, merchant: merchant, category: category)
+    }
+
+    var storedAmount: String? { amount.map { "\($0)" } }
+}
+
+public struct RecordFilter: Sendable {
+    public var kind: String?
+    public var from: Day?
+    public var to: Day?
+    /// Match dates by when it happens (a flight's day) rather than when it was noted.
+    public var byHappening: Bool
+    public var merchant: String?
+    public var category: String?
+
+    public init(kind: String? = nil, from: Day? = nil, to: Day? = nil, byHappening: Bool = false, merchant: String? = nil, category: String? = nil) {
+        self.kind = kind
+        self.from = from
+        self.to = to
+        self.byHappening = byHappening
+        self.merchant = merchant
+        self.category = category
+    }
+}

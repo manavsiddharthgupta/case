@@ -3,6 +3,7 @@ import Brain
 import CaseCore
 import Hands
 import Input
+import Notes
 import NotchUI
 import os
 import Safety
@@ -15,6 +16,7 @@ final class Assistant {
     private static let log = Logger(subsystem: "com.manav.case", category: "assistant")
 
     private let model = NotchModel()
+    private let notes = try? NotesStore()
     private let confirmations = Confirmations()
     private let keyboard = Keyboard()
     private let speech = SpeechInput()
@@ -45,6 +47,7 @@ final class Assistant {
         keyboard.start()
         await waitForClaude()
         await startAgent()
+        startEndOfDay()
     }
 
     func placePanel() {
@@ -133,7 +136,7 @@ final class Assistant {
     }
 
     private func startAgent() async {
-        let tools = Toolbox.tools { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
+        let tools = Toolbox.tools(notes: notes) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
         let server = try? ToolServer(tools: tools)
         let config = try? await server?.start()
         toolServer = server
@@ -237,11 +240,11 @@ final class Assistant {
         let exchange = Exchange(question: question)
         model.exchanges.append(exchange)
         model.mode = .conversation
-        ActivityLog.record("asked", ["question": .string(question)])
+        ActivityLog.record("asked", ["question": .string(Redaction.hidingSecrets(in: question).text)])
 
         answering = Task {
             do {
-                for try await event in agent.send(question) {
+                for try await event in agent.send(Self.stamped(question)) {
                     switch event {
                     case .text(let piece):
                         update(exchange.id) {
@@ -275,6 +278,29 @@ final class Assistant {
         }
     }
 
+    /// Claude's instructions are set once at launch, so each question carries the date and time it's asked.
+    private static func stamped(_ question: String) -> String {
+        "[\(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute()))]\n\(question)"
+    }
+
+    // MARK: End of day
+
+    /// Runs the 11 pm job at launch, at 11 pm, and on waking, so a day missed while the Mac slept is caught up.
+    private func startEndOfDay() {
+        guard let notes else { return }
+        let instructions = Instructions.summary
+        let run: @Sendable () async -> Void = { await notes.endOfDay { try await ClaudeCLI.complete($0, instructions: instructions) } }
+        Task {
+            while true {
+                await run()
+                try? await Task.sleep(for: .seconds(max(notes.nextEndOfDay(after: .now).timeIntervalSinceNow, 60)))
+            }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { _ in
+            Task { await run() }
+        }
+    }
+
     // MARK: Files in answers
 
     /// A path Claude wrote in an answer, if it's a file Case may show: "~/…", "iCloud Drive/…" or a full path.
@@ -299,7 +325,8 @@ final class Assistant {
 
     private func record(_ id: UUID, _ event: String, error: String? = nil) {
         guard let exchange = model.exchanges.first(where: { $0.id == id }) else { return }
-        var details: [String: JSON] = ["answer": .string(exchange.answer), "steps": .array(exchange.steps.map(JSON.string))]
+        let answer = Redaction.hidingSecrets(in: exchange.answer).text
+        var details: [String: JSON] = ["answer": .string(answer), "steps": .array(exchange.steps.map(JSON.string))]
         if let error { details["error"] = .string(error) }
         ActivityLog.record(event, details)
     }

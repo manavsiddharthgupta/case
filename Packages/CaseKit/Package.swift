@@ -14,12 +14,15 @@ let package = Package(
             "Connections", "Meetings", "Hands", "Tools", "Input", "NotchUI",
         ]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/groue/GRDB.swift", from: "7.12.0"),
+    ],
     targets: [
         .target(name: "CaseCore"),
         .target(name: "Safety", dependencies: ["CaseCore"]),
         .target(name: "Brain", dependencies: ["CaseCore"]),
         .target(name: "Embeddings", dependencies: ["CaseCore"]),
-        .target(name: "Notes", dependencies: ["CaseCore", "Embeddings"]),
+        .target(name: "Notes", dependencies: ["CaseCore", "Embeddings", "Safety", .product(name: "GRDB", package: "GRDB.swift")]),
         .target(name: "Capture", dependencies: ["CaseCore", "Safety"]),
         .target(name: "Connections", dependencies: ["CaseCore", "Safety"]),
         .target(name: "Meetings", dependencies: ["CaseCore"]),
@@ -34,7 +37,8 @@ let package = Package(
         .testTarget(name: "SafetyTests", dependencies: ["Safety"]),
         .testTarget(name: "HandsTests", dependencies: ["Hands", "CaseCore"]),
         .testTarget(name: "InputTests", dependencies: ["Input"]),
-        .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands"]),
+        .testTarget(name: "NotesTests", dependencies: ["Notes"]),
+        .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands", "Notes"]),
         .testTarget(name: "NotchUITests", dependencies: ["NotchUI"], swiftSettings: mainActor),
     ]
 )

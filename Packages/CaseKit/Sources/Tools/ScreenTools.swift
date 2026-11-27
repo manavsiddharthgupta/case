@@ -100,11 +100,11 @@ enum ScreenTools {
     /// The named app, or the one the user is in. The notch never takes focus, so that's never Case itself.
     private static func app(named name: String?) async throws -> NSRunningApplication {
         if let name {
-            guard let app = await Apps.running(name) else { throw ScreenToolError("\(name) isn't open.") }
+            guard let app = await Apps.running(name) else { throw ToolError("\(name) isn't open.") }
             return app
         }
         guard let front = await MainActor.run(body: { NSWorkspace.shared.frontmostApplication }), front != .current else {
-            throw ScreenToolError("Say which app.")
+            throw ToolError("Say which app.")
         }
         return front
     }
@@ -119,10 +119,5 @@ enum ScreenTools {
         }
         let more = controls.leftOut > 0 ? "\n(\(controls.leftOut) more out of view; scrolled-away controls aren't listed.)" : ""
         return heading + "\n" + lines.joined(separator: "\n") + more
-    }
-
-    private struct ScreenToolError: LocalizedError {
-        var errorDescription: String?
-        init(_ message: String) { errorDescription = message }
     }
 }

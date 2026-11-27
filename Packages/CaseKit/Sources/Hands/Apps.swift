@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 
 public enum Apps {
     public enum Quit: Equatable {
@@ -52,6 +53,17 @@ public enum Apps {
             try? await Task.sleep(for: .milliseconds(200))
         }
         return app.isTerminated ? .quit(name) : .stillOpen(name)
+    }
+
+    /// The app the user is in and its window's title, like "Google Chrome — IndiGo booking". Nil when Case is in front.
+    public static func frontWindow() async -> String? {
+        guard let app = await MainActor.run(body: { NSWorkspace.shared.frontmostApplication }), app != .current else { return nil }
+        let name = app.localizedName ?? ""
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.5)
+        let window: AXUIElement? = Accessibility.value(root, kAXFocusedWindowAttribute)
+        let title: String = window.flatMap { Accessibility.value($0, kAXTitleAttribute) } ?? ""
+        return title.isEmpty ? name : "\(name) — \(title)"
     }
 
     private static func simplified(_ name: String) -> String {

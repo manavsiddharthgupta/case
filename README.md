@@ -64,7 +64,20 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   goes through the Messages app and always shows the message to approve first. Names come from Contacts.
 - Screen text, controls and message text never go into the activity log; only their length does.
 
-Every question, tool call (with its input and the start of its reply, except screen and message text) and answer is written to
+## Notes
+
+- One Markdown file a day in `~/Library/Application Support/Case Next/notes/` (`2026-11-27.md`), written by Case
+  and never deleted automatically. Each line keeps its details (id, record, source) in a hidden `<!-- case … -->`
+  comment, so `notes.sqlite` (entries, records, FTS5 keyword search) can always be rebuilt from the files.
+  Edits made by hand are picked up on the next read.
+- Claude saves what seems worth keeping (`add_note`), finds it by words, day or numbers (`search_notes`, `day`,
+  `records`), and takes it out on request (`remove_note`). Totals are added up in Swift, per currency.
+- Temporary notes live in `for-now.md` and are cleared at 11 pm. At 11 pm (or on the next launch or wake) Haiku
+  writes `2026-11-27.summary.md` for each finished day that needs one.
+- Passwords and keys are hidden before a note is saved, and in the questions and answers kept in the activity log.
+- Each question goes to Claude with the date and time it was asked.
+
+Every question, tool call (with its input and the start of its reply, except screen, message and note text) and answer is written to
 `~/Library/Application Support/Case Next/activity.jsonl`, on this Mac only, so you can always see what Case did.
 
 The secret lists come from [shhgit's signatures](https://github.com/eth0izzle/shhgit/blob/master/config.yaml),

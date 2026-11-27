@@ -14,6 +14,39 @@ public enum ClaudeCLI {
         return reply?["loggedIn"]?.bool == false ? .signedOut : .ready
     }
 
+    /// One answer from a small model with no tools, for jobs like a day's summary. The text goes in on
+    /// stdin, so it never shows in the process list.
+    @concurrent
+    public static func complete(_ text: String, instructions: String, model: String = "haiku") async throws -> String {
+        guard let claude = await locate() else { throw AgentError.notInstalled }
+        try FileManager.default.createDirectory(at: Paths.agent, withIntermediateDirectories: true)
+        let process = Process()
+        process.executableURL = claude
+        process.currentDirectoryURL = Paths.agent
+        process.arguments = [
+            "-p", "--model", model, "--output-format", "text", "--setting-sources", "", "--disable-slash-commands",
+            "--strict-mcp-config", "--no-session-persistence", "--tools", "", "--system-prompt", instructions,
+        ]
+        let input = Pipe(), output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        // A stuck call would hold up every later run, so it gets 90 seconds.
+        let pid = process.processIdentifier
+        let deadline = Task {
+            try await Task.sleep(for: .seconds(90))
+            kill(pid, SIGTERM)
+        }
+        defer { deadline.cancel() }
+        try input.fileHandleForWriting.write(contentsOf: Data(text.utf8))
+        try input.fileHandleForWriting.close()
+        let answer = String(decoding: (try? output.fileHandleForReading.readToEnd()) ?? Data(), as: UTF8.self)
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw AgentError.failed("Claude couldn't answer.") }
+        return answer.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Apps opened from Finder don't get the shell's PATH, so known spots come first.
     static func locate() async -> URL? {
         let home = URL.homeDirectory.path
