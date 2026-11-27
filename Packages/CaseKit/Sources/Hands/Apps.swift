@@ -26,11 +26,14 @@ public enum Apps {
             ?? (wanted.count >= 3 ? shortest(apps.filter { $0.name.contains(wanted) }) : nil)
     }
 
+    /// Asked on the main thread: off it, the list of running apps can be out of date or empty.
+    @MainActor
     public static func running(_ name: String) -> NSRunningApplication? {
         let wanted = simplified(name)
         let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
         return apps.first { simplified($0.localizedName ?? "") == wanted }
             ?? apps.first { simplified($0.localizedName ?? "").hasPrefix(wanted) }
+            ?? (wanted.count >= 3 ? apps.first { simplified($0.localizedName ?? "").contains(wanted) } : nil)
     }
 
     @discardableResult

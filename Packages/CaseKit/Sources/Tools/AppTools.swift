@@ -53,7 +53,7 @@ enum AppTools {
             schema: Toolbox.schema(["name": ["type": "string"]])
         ) { input in
             let name = input["name"]?.string ?? ""
-            guard let app = Apps.running(name) else { return Tool.Result("\(name) isn't open.") }
+            guard let app = await Apps.running(name) else { return Tool.Result("\(name) isn't open.") }
             let appName = app.localizedName ?? name
             guard await confirm(Confirmation(title: "Quit \(appName)?", action: "Quit")) else {
                 return .error("The user said no, so \(appName) is still open.")

@@ -32,9 +32,9 @@ let package = Package(
 
         .testTarget(name: "BrainTests", dependencies: ["Brain"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SafetyTests", dependencies: ["Safety"]),
-        .testTarget(name: "HandsTests", dependencies: ["Hands"]),
+        .testTarget(name: "HandsTests", dependencies: ["Hands", "CaseCore"]),
         .testTarget(name: "InputTests", dependencies: ["Input"]),
-        .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore"]),
+        .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands"]),
         .testTarget(name: "NotchUITests", dependencies: ["NotchUI"], swiftSettings: mainActor),
     ]
 )

@@ -105,9 +105,11 @@ enum FileTools {
                 guard await confirm(confirmation) else { return .error("The user said no, so \(name) wasn't read.") }
             }
 
-            let shown = text.prefix(longestText)
+            let (safeText, hidden) = Redaction.hidingSecrets(in: text)
+            let shown = safeText.prefix(longestText)
             var reply = "Text of \(policy.shortPath(url)):\n\n\(shown)"
-            if shown.count < text.count { reply += "\n\n[Cut here. \(text.count - shown.count) more characters weren't shown.]" }
+            if hidden > 0 { reply = "Case hid \(hidden) password or key value(s) in this file.\n" + reply }
+            if shown.count < safeText.count { reply += "\n\n[Cut here. \(safeText.count - shown.count) more characters weren't shown.]" }
             return Tool.Result(reply)
         }
     }

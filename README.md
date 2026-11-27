@@ -50,8 +50,21 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 - **Skipped as noise:** dependencies and build output (`node_modules`, `DerivedData`, lowercase `build`), logs, databases.
 - **Opening** refuses anything that runs, installs or redirects (`OpenPolicy`); fresh downloads ask first.
 - **Reading** refuses files containing private keys; identity, money and health documents ask first (`Sensitivity`).
+- **Passwords written out** in a file or on screen ("Password - …", PINs, seed phrases, private keys) are replaced
+  with `[hidden by Case]` before Claude sees the text (`Redaction`).
 
-Every question, tool call (with its input and the start of its reply) and answer is written to
+## Screen, Chrome and Messages
+
+- **`read_page`, `list_controls`, `click`, `type_text`** use Accessibility (`Hands/Accessibility.swift`). Chrome and
+  Electron apps are asked to build their page tree (`AXEnhancedUserInterface`, which stays on until they quit).
+  Clicks on buttons that send, pay, buy, delete, submit or sign out ask first (`ClickPolicy`). Password fields are
+  never read or typed into.
+- **`browser_tabs`** uses Chrome's own scripting through `osascript`; incognito windows are left out.
+- **`read_messages`** reads `~/Library/Messages/chat.db` read-only, which needs Full Disk Access. **`send_message`**
+  goes through the Messages app and always shows the message to approve first. Names come from Contacts.
+- Screen text, controls and message text never go into the activity log; only their length does.
+
+Every question, tool call (with its input and the start of its reply, except screen and message text) and answer is written to
 `~/Library/Application Support/Case Next/activity.jsonl`, on this Mac only, so you can always see what Case did.
 
 The secret lists come from [shhgit's signatures](https://github.com/eth0izzle/shhgit/blob/master/config.yaml),
