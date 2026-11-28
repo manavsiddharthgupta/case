@@ -9,8 +9,6 @@ public struct SmartReminder: Codable, Sendable, Equatable, Identifiable {
         case fileArrives(phrases: [String])
         /// Goes off at `at`, but only if the person hasn't messaged since the reminder was set.
         case noReply(name: String, address: String, at: Date)
-        /// Goes off at a time with a prepared detail, like the morning list of what's due.
-        case at(Date, detail: String)
     }
 
     public enum State: Codable, Sendable, Equatable {

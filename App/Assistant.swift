@@ -363,7 +363,6 @@ final class Assistant {
     }
 
     private func checkReminders() async {
-        await addMorningList()
         show(await reminders.check())
         // A reminder finished some other way, like Claude marking it done, takes its card with it.
         let live = Set(await reminders.reminders.map(\.id))
@@ -374,16 +373,6 @@ final class Assistant {
 
     private func appOpened(_ bundleID: String) async {
         show(await reminders.appOpened(bundleID))
-    }
-
-    /// From 9 am, once a day: tasks, bills, payments and bookings from the notes that are due today.
-    private func addMorningList() async {
-        guard let notes, await reminders.startMorning() else { return }
-        let today = await notes.today
-        let due = ((try? await notes.records(RecordFilter(from: today, to: today, byHappening: true))) ?? [])
-            .filter { $0.record?.happens == today && $0.record?.kind != "purchase" }
-        guard !due.isEmpty else { return }
-        _ = try? await reminders.add("Due today", when: .at(.now, detail: due.map(\.text).joined(separator: "\n")))
     }
 
     private func show(_ alerts: [ReminderAlert]) {

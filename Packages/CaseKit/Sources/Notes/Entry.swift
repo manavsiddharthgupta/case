@@ -20,9 +20,10 @@ public struct Entry: Sendable, Equatable, Identifiable {
     }
 }
 
-/// The numbers behind a purchase, booking, bill or task, so totals are worked out in Swift, never guessed.
+/// The numbers and date behind a note, so totals are worked out in Swift, never guessed.
 public struct Record: Sendable, Equatable {
-    /// "purchase", "booking", "bill", "payment" or "task".
+    /// "purchase", "payment", "bill", "task", "booking" or "event". Kinds group what Case does with a note
+    /// (add it up, list what's due, list what's on), not its topic.
     public var kind: String
     /// When it happens or is due: the flight's day, not the booking's.
     public var happens: Day?

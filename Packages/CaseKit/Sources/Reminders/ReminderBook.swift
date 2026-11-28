@@ -21,13 +21,23 @@ public actor ReminderBook {
 
     public static let snoozeLength: TimeInterval = 10 * 60
     public static let longestWait: TimeInterval = 30 * 24 * 60 * 60
-    public static let morningHour = 9
     /// An alert this late says when it was due, like after the Mac slept through it.
     private static let lateAfter: TimeInterval = 2 * 60
 
     private struct Saved: Codable {
         var reminders: [SmartReminder] = []
-        var lastMorning: String?
+
+        init() {}
+
+        /// A reminder this version can't read, like one of a kind that was taken out, is skipped instead of losing them all.
+        init(from decoder: any Decoder) throws {
+            reminders = try decoder.container(keyedBy: CodingKeys.self).decode([Readable].self, forKey: .reminders).compactMap(\.reminder)
+        }
+
+        private struct Readable: Decodable {
+            let reminder: SmartReminder?
+            init(from decoder: any Decoder) { reminder = try? SmartReminder(from: decoder) }
+        }
     }
 
     public nonisolated let calendar: Calendar
@@ -95,8 +105,6 @@ public actor ReminderBook {
             switch (reminder.state, reminder.trigger) {
             case (.snoozed(let until), _) where until <= now:
                 alerts.append(show(index, late(until, now) ?? "Snoozed"))
-            case (.waiting, .at(let due, let detail)) where due <= now:
-                alerts.append(show(index, (late(due, now).map { $0 + " · " } ?? "") + detail))
             case (.waiting, .fileArrives(let phrases)):
                 files = files ?? downloads()
                 let arrived = files?.first { $0.isFinished && $0.created > reminder.created && phrases.contains(where: $0.matches) }
@@ -156,24 +164,6 @@ public actor ReminderBook {
         if !calendar.isDate(due, inSameDayAs: now) { style = style.weekday(.abbreviated) }
         style.timeZone = calendar.timeZone
         return "Missed at \(due.formatted(style))"
-    }
-
-    // MARK: Morning
-
-    /// True the first time it's asked on a day from 9 am, then false until tomorrow, even after a restart.
-    /// Asking and marking are one step, so a check on wake and the timer can't both get the morning.
-    public func startMorning() -> Bool {
-        let now = now()
-        let nine = calendar.date(bySettingHour: Self.morningHour, minute: 0, second: 0, of: now)!
-        guard now >= nine, saved.lastMorning != dayKey(now) else { return false }
-        saved.lastMorning = dayKey(now)
-        save()
-        return true
-    }
-
-    private func dayKey(_ date: Date) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
     }
 
     // MARK: Saving

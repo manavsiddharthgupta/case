@@ -104,9 +104,6 @@ struct RenderExport {
             model.mode = .conversation
         }, "reminder-6-with-confirmation")
         try save(notch { model, _ in
-            model.reminder = ReminderCard(id: "m", title: "Due today", detail: "Pay Airtel bill\nSend Priya the deck\nFlight to Delhi, 6:30 PM")
-        }, "reminder-7-morning-list")
-        try save(notch { model, _ in
             model.reminder = ReminderCard(id: "n", title: "Follow up with Priya about the flat", detail: "Missed at Fri, 9:00 PM · Priya hasn't replied")
         }, "reminder-8-missed")
         try save(notch { model, _ in

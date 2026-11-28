@@ -245,17 +245,6 @@ struct SnoozeAndExpiryTests {
     }
 }
 
-struct TimedReminderTests {
-    @Test func goesOffAtItsTimeWithItsDetail() async throws {
-        let world = World()
-        let book = world.book()
-        try await book.add("Due today", when: .at(world.time(14, 30), detail: "Pay Airtel bill · Send deck"))
-        #expect(await book.check().isEmpty)
-        world.now = world.time(14, 30)
-        #expect(await book.check().map(\.detail) == ["Pay Airtel bill · Send deck"])
-    }
-}
-
 struct SavingTests {
     @Test func whatWasShowingComesBackAfterARestart() async throws {
         let world = World()
@@ -271,6 +260,20 @@ struct SavingTests {
         #expect(await world.book(saved: true).unfinished().isEmpty)
     }
 
+    /// A file from when the 9 am card existed: its card and the morning date are dropped, the rest still works.
+    @Test func aFileFromBeforeKeepsWhatItCanRead() async throws {
+        let world = World()
+        try Data(#"""
+            {"lastMorning":"2026-11-28","reminders":[
+              {"created":0,"id":"case-old","state":{"waiting":{}},"text":"Due today","trigger":{"at":{"_0":0,"detail":"Pay Airtel bill"}}},
+              {"created":0,"id":"case-slack","state":{"waiting":{}},"text":"Reply to Priya","trigger":{"appOpens":{"bundleID":"com.slack","name":"Slack"}}}
+            ]}
+            """#.utf8).write(to: world.file)
+        let book = world.book(saved: true)
+        #expect(await book.reminders.map(\.id) == ["case-slack"])
+        #expect(await book.appOpened("com.slack").map(\.text) == ["Reply to Priya"])
+    }
+
     @Test func aBrokenFileStartsEmpty() async throws {
         let world = World()
         try Data("{ not json".utf8).write(to: world.file)
@@ -278,34 +281,5 @@ struct SavingTests {
         #expect(await book.reminders.isEmpty)
         try await book.add("Works again", when: .appOpens(bundleID: "com.slack", name: "Slack"))
         #expect(await world.book(saved: true).reminders.count == 1)
-    }
-}
-
-struct MorningTests {
-    @Test func onceADayFrom9() async throws {
-        let world = World(hour: 8)
-        let book = world.book(saved: true)
-        #expect(await !book.startMorning())
-        world.now = world.time(9)
-        #expect(await book.startMorning())
-        #expect(await !book.startMorning())
-        #expect(await !world.book(saved: true).startMorning())
-
-        world.later(24 * 60)
-        #expect(await book.startMorning())
-    }
-
-    @Test func wakingAfter9StillCounts() async {
-        let world = World(hour: 13)
-        #expect(await world.book().startMorning())
-    }
-
-    @Test func overlappingChecksGetOneMorning() async {
-        let world = World()
-        let book = world.book()
-        async let first = book.startMorning()
-        async let second = book.startMorning()
-        let both = await [first, second]
-        #expect(both.filter { $0 }.count == 1)
     }
 }

@@ -155,7 +155,6 @@ enum ReminderTools {
         case .fileArrives(let phrases):
             "when a file named \(phrases.map { "\u{201C}\($0)\u{201D}" }.joined(separator: " or ")) lands in Downloads"
         case .noReply(let name, _, let at): "at \(describe(at)) if \(name) hasn't replied"
-        case .at(let at, _): "at \(describe(at))"
         }
     }
 

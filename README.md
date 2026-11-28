@@ -100,7 +100,6 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   "Missed at 9:00 PM". Each fires once and is dropped after 30 days if it never does.
 - The card shows above whatever is in the notch and stays until **Done** or **Snooze 10 min**, even after a restart.
   Esc doesn't close it.
-- From 9 am (or the first wake after), one "Due today" card lists the bills, tasks and bookings in your notes for today.
 - `list_reminders` shows both kinds; `finish_reminder` marks one done or deletes it. Deleting from Reminders asks first.
 - The activity log keeps only a reminder's id when it goes off, never its text.
 

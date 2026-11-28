@@ -124,6 +124,17 @@ struct NotesStoreTests {
         #expect(try await setup.store.records(RecordFilter(kind: "Purchase")).first?.record?.amount == Decimal(string: "899.50"))
     }
 
+    @Test func plansAreEventsNotTasks() async throws {
+        let setup = Setup()
+        try await setup.store.add("Travelling all day Saturday 28 Nov", record: Record(kind: "event", happens: Day("2026-11-28")))
+        try await setup.store.add("Call the CA on Saturday 28 Nov", record: Record(kind: "task", happens: Day("2026-11-28")))
+        let saturday = RecordFilter(from: Day("2026-11-28"), to: Day("2026-11-28"), byHappening: true)
+        #expect(try await setup.store.records(saturday).count == 2)
+        var tasks = saturday
+        tasks.kind = "task"
+        #expect(try await setup.store.records(tasks).map(\.text) == ["Call the CA on Saturday 28 Nov"])
+    }
+
     @Test func daysComeWithFreshSummariesOnly() async throws {
         let setup = Setup()
         try await setup.store.add("Worked on Case")
