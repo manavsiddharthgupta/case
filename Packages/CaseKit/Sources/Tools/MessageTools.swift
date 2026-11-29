@@ -81,14 +81,14 @@ enum MessageTools {
         "[\(message.date.formatted(when))] \(message.sender): \(message.text)"
     }
 
-    /// Full Disk Access can't be asked for in code; the user turns it on in Settings, then reopens Case.
+    /// Full Disk Access can't be asked for in code; the user turns it on in Settings, and Case can read at once.
     private static func askForFullDiskAccess(_ confirm: Confirm) async -> Tool.Result {
         let asked = Confirmation(
-            title: "Let Case read Messages?",
-            detail: "Turn on Case in Full Disk Access, then reopen Case.",
+            title: "Case needs Full Disk Access to read Messages",
+            detail: "Switch on Case in Full Disk Access, then ask again.",
             action: "Open Settings"
         )
-        if await confirm(asked) { await MainActor.run { _ = NSWorkspace.shared.open(Messages.fullDiskAccessSettings) } }
-        return .error("Case can't read Messages until the user turns on Full Disk Access for Case and reopens it. Tell them that in one sentence.")
+        if await confirm(asked) { await Permissions.openSettings(for: .fullDiskAccess) }
+        return .error("Case can't read Messages until the user turns on Full Disk Access for Case. Tell them that in one sentence.")
     }
 }

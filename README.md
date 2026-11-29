@@ -28,14 +28,16 @@ so it never mixes with the old Case's permissions or data.
 | `Capture` | Reads new files in Downloads and saves what matters |
 | `Connections` | Gmail, Git, GitHub |
 | `Meetings` | Recording, transcription, speakers, notes |
-| `Hands` | Apps, files, browser, screen, iMessage |
+| `Hands` | Apps, files, browser, screen, iMessage, and checking and asking for permissions |
 | `Tools` | Turns features into tools Claude can call |
 | `Input` | The ⌥⌘ hotkey and on-device speech |
 | `NotchUI` | The notch bar and its views |
+| `Setup` | Permission setup: the checklist in the notch, and holding questions until it's done |
 
 `cd Packages/CaseKit && swift test` runs the tests without launching the app.
 `CASE_LIVE=1 swift test` also runs them against your real Claude Code (uses your plan) and this Mac's files.
-`CASE_RENDER=<folder> swift test --filter RenderExport` draws the logo and notch views to PNGs.
+`CASE_RENDER=<folder> swift test --filter RenderExport` draws the logo and notch views to PNGs, and
+`--filter SetupPictures` every screen of permission setup.
 `TEST_RUNNER_CASE_LIVE=1 xcodebuild test -scheme CaseKit -destination platform=macOS -only-testing:EmbeddingsTests`
 runs the real embedding model, its download, and the search scores. `swift test` skips those: only Xcode builds
 MLX's Metal shaders into something that runs.

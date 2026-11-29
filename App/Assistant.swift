@@ -10,6 +10,7 @@ import NotchUI
 import os
 import Reminders
 import Safety
+import Setup
 import Tools
 
 /// Connects the hotkey, voice, notch and Claude.
@@ -38,7 +39,7 @@ final class Assistant {
     /// What to go back to when typing or listening ends without a question.
     private var modeBeforeInput = NotchModel.Mode.resting
     private var lastActive = ContinuousClock.now
-    private var waitingForClaude: Task<Void, Never>?
+    private let setup = SetupFlow(system: .live())
     private var capturer: Capturer?
     private var downloadsWatch: FolderWatch?
     private lazy var fileNotices = FileNotices(model: model) { [unowned self] in
@@ -60,17 +61,22 @@ final class Assistant {
         keyboard.onReturn = { [weak self] in self?.confirmWithReturn() ?? false }
         speech.onText = { [weak self] in self?.model.heard = $0 }
         speech.onLevel = { [weak self] in self?.model.level = $0 }
+        setup.show = { [weak self] in self?.showSetup($0) }
+        model.onSetup = { [weak self] in self?.setupButton($0) }
 
         Task { await prepareSpeech() }
         Task { await followCursor() }
-        await waitForAccessibility()
+        setup.start()
+        await setup.waitForAccessibility()
         keyboard.start()
         // Reminders don't need Claude, so they run even while it's being set up.
         await startReminders()
-        await waitForClaude()
+        await setup.waitUntilReady()
         await startAgent()
+        if let held = setup.takeHeldQuestion() { ask(held) }
         startEndOfDay()
         startMeaningSearch()
+        // After setup, so Full Disk Access is on and the Mac never asks for Downloads on its own.
         await startCapture()
     }
 
@@ -97,62 +103,32 @@ final class Assistant {
 
     // MARK: Setup
 
-    private func waitForAccessibility() async {
-        guard !Keyboard.isAllowed else { return }
-        showSetup(Setup(title: "Case needs Accessibility", detail: "So ⌥⌘ works from any app", action: "Allow")) {
-            Keyboard.askForAccess()
-        }
-        while !Keyboard.isAllowed {
-            try? await Task.sleep(for: .seconds(1))
-        }
-        endSetup()
-    }
-
-    /// Shows how to install or sign in to Claude Code until it's ready. Returns at once when it already is.
-    private func waitForClaude() async {
-        if let waitingForClaude { return await waitingForClaude.value }
-        let waiting = Task {
-            while true {
-                switch await ClaudeCLI.status() {
-                case .ready:
-                    return endSetup()
-                case .notInstalled:
-                    showSetup(Setup(title: "Case needs Claude Code", detail: "Install it, then Case connects by itself", action: "Install")) {
-                        NSWorkspace.shared.open(URL(string: "https://code.claude.com/docs/en/setup")!)
-                    }
-                case .signedOut:
-                    showSetup(Setup(title: "Sign in to Claude Code", detail: "Run claude auth login in Terminal", action: "Open Terminal")) {
-                        NSWorkspace.shared.openApplication(at: URL(filePath: "/System/Applications/Utilities/Terminal.app"), configuration: .init())
-                    }
-                }
-                try? await Task.sleep(for: .seconds(3))
-            }
-        }
-        waitingForClaude = waiting
-        await waiting.value
-        waitingForClaude = nil
-    }
-
     /// An answer failed: if Claude Code was removed or signed out meanwhile, walk through setup again.
     private func checkClaude() async {
         guard await ClaudeCLI.status() != .ready else { return }
-        await waitForClaude()
         forget()
+        setup.recheck()
+        await setup.waitUntilReady()
+        if let held = setup.takeHeldQuestion() { ask(held) }
     }
 
-    /// Doesn't cover what you're typing or saying; it shows once you're done.
-    private func showSetup(_ setup: Setup, action: @escaping () -> Void) {
-        model.onSetupAction = action
+    /// Setup shows once the notch is free; while the user types or talks, it waits behind them.
+    private func showSetup(_ setup: Setup?) {
         if model.mode == .typing || model.mode == .listening {
-            modeBeforeInput = .setup(setup)
-        } else {
-            model.mode = .setup(setup)
+            modeBeforeInput = SetupFlow.mode(showing: setup, over: modeBeforeInput, isReady: self.setup.isReady)
+            return
         }
+        let shown = SetupFlow.mode(showing: setup, over: model.mode, isReady: self.setup.isReady)
+        if model.mode != shown { model.mode = shown }
     }
 
-    private func endSetup() {
-        if case .setup = model.mode { model.mode = .resting }
-        if case .setup = modeBeforeInput { modeBeforeInput = .resting }
+    private func setupButton(_ button: SetupButton) {
+        // "Continue setup" under a held question goes back to the checklist; the question waits.
+        if case .setup(.held) = model.mode {
+            model.mode = .resting
+            return setup.present()
+        }
+        setup.press(button)
     }
 
     private func prepareSpeech() async {
@@ -176,7 +152,6 @@ final class Assistant {
     // MARK: Hotkey
 
     private func hotkey(_ action: HotkeyGesture.Action) {
-        if case .setup = model.mode { return }
         switch action {
         case .tap: model.mode == .typing ? endInput() : startTyping()
         case .holdBegan: startListening()
@@ -266,6 +241,26 @@ final class Assistant {
     // MARK: Conversation
 
     private func ask(_ question: String) {
+        // Before setup is done there's nothing to answer with: the question is kept, and answered once it is.
+        guard setup.isReady else { return hold(question) }
+        Task {
+            // Something switched off since setup: the checklist comes back, and the question waits for it.
+            guard await setup.isStillReady() else {
+                hold(question)
+                await setup.waitUntilReady()
+                if let held = setup.takeHeldQuestion() { answer(held) }
+                return
+            }
+            answer(question)
+        }
+    }
+
+    private func hold(_ question: String) {
+        if model.mode == .typing || model.mode == .listening { panel.releaseKeyboard() }
+        model.mode = .setup(setup.hold(question))
+    }
+
+    private func answer(_ question: String) {
         guard let agent else { return showHint("Case is still starting. Try again in a moment.") }
         autoHide.cancel()
         confirmations.denyAll()

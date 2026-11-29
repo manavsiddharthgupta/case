@@ -42,7 +42,6 @@ public enum Messages {
         }
     }
 
-    public static let fullDiskAccessSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
     private static let longestMessage = 600
 
     // MARK: Reading

@@ -32,7 +32,7 @@ public final class NotchModel {
 
     public var onSubmit: (String) -> Void = { _ in }
     public var onClose: () -> Void = {}
-    public var onSetupAction: () -> Void = {}
+    public var onSetup: (SetupButton) -> Void = { _ in }
     public var onReminderDone: (String) -> Void = { _ in }
     public var onReminderSnooze: (String) -> Void = { _ in }
     public var onNoticeUndo: () -> Void = {}
@@ -130,14 +130,43 @@ public struct Meeting: Equatable {
     }
 }
 
-public struct Setup: Equatable {
-    public var title: String
-    public var detail: String
-    public var action: String
+/// Permission setup in the notch.
+public enum Setup: Equatable {
+    /// Everything Case needs before it answers, with what's done ticked off.
+    case checklist([SetupRow])
+    /// A question asked before setup was done: kept, and answered once it is.
+    case held(question: String, detail: String)
+    case ready
+}
 
-    public init(title: String, detail: String, action: String) {
-        self.title = title
-        self.detail = detail
-        self.action = action
+public struct SetupRow: Equatable, Identifiable {
+    public enum State: Equatable {
+        case later
+        case current(action: String)
+        /// The user is switching it on in System Settings. The button goes back there, or reopens Case; watched
+        /// means Case notices the switch by itself, so it says it's waiting.
+        case waiting(action: String, sends: SetupButton, isWatched: Bool)
+        case done(String)
     }
+
+    public var id: String
+    public var title: String
+    public var why: String
+    public var state: State
+
+    public init(id: String, title: String, why: String, state: State) {
+        self.id = id
+        self.title = title
+        self.why = why
+        self.state = state
+    }
+
+    public var isDone: Bool {
+        if case .done = state { true } else { false }
+    }
+}
+
+/// The buttons setup shows: the one on the current row, and Reopen.
+public enum SetupButton: Sendable {
+    case primary, reopen
 }

@@ -296,10 +296,10 @@ struct RenderExport {
             model.reminder = ReminderCard(id: "f", title: "Pay the Airtel bill before the due date on the invoice", detail: "Airtel_Invoice-November-2026-account-1234567890.pdf arrived in Downloads")
         }, "reminder-9-long")
         try save(notch { model, _ in
-            model.mode = .setup(Setup(title: "Sign in to Claude Code", detail: "Run claude auth login in Terminal", action: "Open Terminal"))
+            model.mode = .setup(.checklist([
+                SetupRow(id: "claude", title: "Sign in to Claude Code", why: "Run claude auth login in Terminal", state: .current(action: "Open Terminal")),
+                SetupRow(id: "accessibility", title: "Accessibility", why: "So ⌥⌘ works, and Case can use your apps", state: .later),
+            ]))
         }, "reminder-10-during-setup")
-        try save(notch { model, _ in
-            model.mode = .setup(Setup(title: "Case needs Accessibility", detail: "So ⌥⌘ works from any app", action: "Allow"))
-        }, "setup")
     }
 }

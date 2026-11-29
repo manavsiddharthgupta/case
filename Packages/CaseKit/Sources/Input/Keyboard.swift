@@ -17,13 +17,6 @@ public final class Keyboard {
 
     public init() {}
 
-    public static var isAllowed: Bool { AXIsProcessTrusted() }
-
-    public static func askForAccess() {
-        _ = AXIsProcessTrusted()
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-    }
-
     /// Call again once Accessibility is allowed; monitors added before that hear nothing.
     public func start() {
         stop()

@@ -73,20 +73,3 @@ struct MeetingView: View {
         }
     }
 }
-
-struct SetupView: View {
-    var setup: Setup
-    var onAction: () -> Void
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            StatusDot(color: Theme.accent, pulsing: true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(setup.title).font(Theme.title).foregroundStyle(Theme.ink)
-                Text(setup.detail).font(Theme.detail).foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            Button(setup.action, action: onAction).buttonStyle(.primary)
-        }
-    }
-}
