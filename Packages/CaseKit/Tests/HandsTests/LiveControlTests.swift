@@ -156,6 +156,20 @@ struct LiveControlTests {
         #expect(after.data != before.data, "the typing shows")
     }
 
+    @Test func look_drawsTheListsNumbersWhereTheControlsAre() async throws {
+        let items = try await openPage()
+        let picture = try await Control.look(at: chrome)
+        #expect(picture.numbers > 10, "the toolbar's and the page's controls")
+        let window = try await Accessibility.frontWindow(of: chrome)
+        let field = try #require(Control.listedControls(in: window.element)[number("Full name", items)])
+        #expect(picture.area.contains(Accessibility.attributes(of: field.element).frame))
+        #expect(picture.area.contains(Accessibility.attributes(of: window.element).frame), "the whole window is in it")
+        // Only the listed window's picture gets the list's numbers, not another element of the same app.
+        #expect(Control.listedControls(in: AXUIElementCreateApplication(chrome.processIdentifier)).isEmpty)
+        Control.forgetList()
+        #expect(try await Control.look(at: chrome).numbers == 0, "no list, no numbers")
+    }
+
     @Test func look_bringsChromeForwardFromBehind() async throws {
         _ = try await openPage()
         let user = try await putChromeBehind()

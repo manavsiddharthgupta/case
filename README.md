@@ -70,6 +70,13 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     or logged. It stays within 1568 px and about 1.15 megapixels, so no Claude model shrinks it again. A Mac app's
     window is drawn even when covered; Chrome stops drawing a covered window and nothing on another Space is drawn,
     so those are brought forward first. Needs Screen Recording; without it, Case says how to turn it on.
+    The window's own parts come with it, like a full-screen app's toolbar or an open dropdown's list, so a spot in
+    the picture is a spot on the screen. The last list's numbers are drawn on their controls in small amber labels,
+    so Claude can act on what it sees by number.
+  - **A picture after every step**: click, fill, press_keys, menu and scroll each reply with a picture of the window
+    as it is afterwards (`afterAction` in `Tools/ControlTools.swift`), so Claude sees what happened: a new page, an
+    error, or nothing at all. A window that lists fewer than 12 controls, like a terminal or an app that keeps its
+    content to itself, gets a picture with its list too. Without Screen Recording, replies are text only.
   - `click` presses one. `fill` puts a value in a text field, a dropdown or a date, and checks the field shows it:
     a Mac app's dropdown has its option pressed in its menu, a web page's has the option typed by name; a Mac date
     picker is set whole, a web page's date is typed box by box in its day/month/year order. Dates always read
@@ -88,7 +95,9 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     apps. Web pages don't take keys behind, Chrome dims its menus, and an app on another Space (like a full-screen
     one) isn't drawn, so for those Case brings the app forward first: after the user pauses typing (up to 3 s), with a
     minimized window brought back. When the answer ends, Case switches the user back to the app they were in, unless
-    they've since gone to another app or clicked in the one Case brought forward.
+    they've since gone to another app or clicked in the one Case brought forward. Since every step now ends with a
+    picture, Chrome-like apps (which only draw a window in front) come forward at the first step of a task, clicks
+    included, and macOS asks for Screen Recording at the first step too.
   - When a window has more than 150 controls, the ones showing are listed first, so a long page's header and
     sidebar don't crowd out the rows the user scrolled to.
   - Safety (`ControlPolicy`): buttons and menu items that send, pay, buy, delete, submit or sign out ask first, and

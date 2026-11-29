@@ -23,10 +23,10 @@ struct ScrollToolTests {
     }
 
     @Test func claudeHearsWhereItIs() {
-        #expect(ControlTools.describe(.moved(position: 0.4), .down) == "Scrolled down. It's now 40% of the way down. List the controls or read the page to see what's showing.")
+        #expect(ControlTools.describe(.moved(position: 0.4), .down) == "Scrolled down. It's now 40% of the way down.")
         #expect(ControlTools.describe(.moved(position: 1), .bottom).hasPrefix("Scrolled to the bottom. It's at the bottom now."))
         #expect(ControlTools.describe(.moved(position: 0), .up).hasPrefix("Scrolled up. It's at the top now."))
-        #expect(ControlTools.describe(.moved(position: nil), .down).hasPrefix("Scrolled down. List"))
+        #expect(ControlTools.describe(.moved(position: nil), .down) == "Scrolled down.")
         #expect(ControlTools.describe(.stayed, .bottom).hasPrefix("Nothing moved: it's already at the bottom"))
         #expect(ControlTools.describe(.stayed, .up).hasPrefix("Nothing moved: it's already at the top"))
     }

@@ -88,8 +88,14 @@ public enum Control {
     private static let mostCandidates = 400
     private static let mostElements = 8_000
 
-    /// The elements behind the numbers in the last list, so an action works on exactly what Claude saw.
-    private static let listed = Mutex<[Int: Listed]>([:])
+    /// The last list: the window it came from, and the elements behind its numbers, so an action works on exactly
+    /// what Claude saw.
+    private static let listed = Mutex<LastList>(LastList())
+    struct LastList: @unchecked Sendable {
+        var app: pid_t?
+        var window: AXUIElement?
+        var controls: [Int: Listed] = [:]
+    }
     struct Listed: @unchecked Sendable {
         var element: AXUIElement
         var kind: Kind
@@ -128,9 +134,10 @@ public enum Control {
             control.item.number = number + 1
             return control
         }
-        listed.withLock {
-            $0 = Dictionary(uniqueKeysWithValues: found.map { ($0.item.number, Listed(element: $0.element, kind: $0.item.kind, label: $0.item.label)) })
-        }
+        let controls = Dictionary(uniqueKeysWithValues: found.map {
+            ($0.item.number, Listed(element: $0.element, kind: $0.item.kind, label: $0.item.label))
+        })
+        listed.withLock { $0 = LastList(app: app.processIdentifier, window: window.element, controls: controls) }
         return Listing(app: window.app, title: window.title, items: found.map(\.item), leftOut: leftOut)
     }
 
@@ -194,12 +201,25 @@ public enum Control {
 
     /// For asking the user before an action, and for the notch's step line.
     public static func label(of number: Int) -> String? {
-        listed.withLock { $0[number]?.label }
+        listed.withLock { $0.controls[number]?.label }
     }
 
     /// What sort of control a number was in the last list.
     public static func kind(of number: Int) -> Kind? {
-        listed.withLock { $0[number]?.kind }
+        listed.withLock { $0.controls[number]?.kind }
+    }
+
+    /// The app the last list came from, where actions by number happen.
+    public static func appOfList() -> NSRunningApplication? {
+        listed.withLock { $0.app }.flatMap { NSRunningApplication(processIdentifier: $0) }
+    }
+
+    /// The last list's controls, by number, when it came from this window.
+    static func listedControls(in window: AXUIElement) -> [Int: Listed] {
+        listed.withLock { last in
+            guard let listedWindow = last.window, CFEqual(listedWindow, window) else { return [:] }
+            return last.controls
+        }
     }
 
     @concurrent
@@ -276,11 +296,11 @@ public enum Control {
 
     /// After a refusal, nothing from an earlier list can be acted on.
     static func forgetList() {
-        listed.withLock { $0 = [:] }
+        listed.withLock { $0 = LastList() }
     }
 
     static func find(_ number: Int) throws -> Listed {
-        guard let control = listed.withLock({ $0[number] }),
+        guard let control = listed.withLock({ $0.controls[number] }),
               // A control that's been removed stops answering.
               Accessibility.value(control.element, kAXRoleAttribute) as String? != nil
         else { throw ScreenError.staleControl }

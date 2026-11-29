@@ -3,9 +3,10 @@ import ApplicationServices
 import Synchronization
 
 /// Bringing an app to the front for what can't be done behind other apps, and taking the user back afterwards.
-/// Most of what Case does works behind: clicks, filling Mac apps' fields, their scroll bars and menus. Web pages
-/// are different: they ignore keys while their app is behind, Chrome dims its menus, and a page in an app on another
-/// Space, like a full-screen one, isn't drawn at all.
+/// Clicks, filling Mac apps' fields, their scroll bars and menus work behind. Web pages are different: they ignore
+/// keys while their app is behind, Chrome dims its menus, and a page in an app on another Space, like a full-screen
+/// one, isn't drawn at all. The picture after each step needs a window drawn, so Chrome-like apps come forward at a
+/// task's first step.
 extension Control {
     public struct CantBringForward: LocalizedError {
         let app: String
