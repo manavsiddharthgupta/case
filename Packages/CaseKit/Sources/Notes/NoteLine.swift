@@ -9,6 +9,7 @@ enum NoteLine {
         var id: String
         var kind, happens, amount, currency, merchant, category, source: String?
         var path, from, to: String?
+        var link: String?
     }
 
     private static var pattern: Regex<(Substring, Substring, Substring, Substring, Substring?)> {
@@ -21,7 +22,8 @@ enum NoteLine {
         let details = Details(
             id: entry.id, kind: record?.kind, happens: record?.happens?.description, amount: record?.storedAmount,
             currency: record?.currency, merchant: record?.merchant, category: record?.category, source: entry.source,
-            path: entry.file?.path, from: entry.file?.covers?.lowerBound.description, to: entry.file?.covers?.upperBound.description
+            path: entry.file?.path, from: entry.file?.covers?.lowerBound.description, to: entry.file?.covers?.upperBound.description,
+            link: entry.link?.absoluteString
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -46,7 +48,8 @@ enum NoteLine {
                 record: details.flatMap { Record(storedKind: $0.kind, happens: $0.happens, amount: $0.amount, currency: $0.currency,
                                                   merchant: $0.merchant, category: $0.category) },
                 source: details?.source,
-                file: details.flatMap(Self.noteFile)
+                file: details.flatMap(Self.noteFile),
+                link: details?.link.flatMap(URL.init(string:))
             )
         }
     }

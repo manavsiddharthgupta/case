@@ -40,7 +40,8 @@ struct NoteLineTests {
             id: "a1b2c3d4", at: Day("2026-11-27")!.at(hour: 14, minute: 5, in: calendar), text: "Bought IndiGo BLR → DEL · ₹6,240",
             record: Record(kind: "purchase", happens: Day("2026-12-12"), amount: Decimal(string: "6240.50"), currency: "INR", merchant: "IndiGo"),
             source: "Chrome — IndiGo",
-            file: NoteFile(path: "~/Downloads/IndiGo ticket.pdf", covers: Day("2026-12-12")! ... Day("2026-12-12")!)
+            file: NoteFile(path: "~/Downloads/IndiGo ticket.pdf", covers: Day("2026-12-12")! ... Day("2026-12-12")!),
+            link: URL(string: "https://www.goindigo.in/booking?pnr=X7K2LM")
         )
         let line = NoteLine.text(of: entry, in: calendar)
         #expect(line.hasPrefix("- 14:05 · Bought"))
@@ -247,4 +248,31 @@ struct FileNoteTests {
 private final class Counter: @unchecked Sendable {
     private(set) var count = 0
     func add() { count += 1 }
+}
+
+/// Notes saved from a web page keep its link.
+struct LinkNoteTests {
+    @Test func aNoteKeepsItsLinkAfterARebuild() async throws {
+        let setup = Setup()
+        let link = URL(string: "https://razorpay.com/blog/upi?id=5")!
+        let entry = try await setup.store.add("Article on how UPI works", link: link)
+        #expect(setup.file("2026-11-27.md")?.contains(#""link":"https://razorpay.com/blog/upi?id=5""#) == true)
+        let rebuilt = try NotesStore(folder: setup.folder, index: nil, calendar: setup.calendar) { setup.now }
+        #expect(try await rebuilt.note(entry.id)?.link == link)
+    }
+
+    @Test func aLinkIsCleanedBeforeItIsWritten() async throws {
+        let setup = Setup()
+        let entry = try await setup.store.add("Order page", link: URL(string: "https://me:pw@shop.com/order?token=abc&utm_source=mail&id=7"))
+        #expect(entry.link?.absoluteString == "https://shop.com/order?id=7")
+        let file = try #require(setup.file("2026-11-27.md"))
+        #expect(!file.contains("token") && !file.contains("pw@") && !file.contains("utm_"))
+    }
+
+    @Test func aPageThatIsNotOnTheWebKeepsNoLink() async throws {
+        let setup = Setup()
+        let entry = try await setup.store.add("New tab", link: URL(string: "chrome://newtab/"))
+        #expect(entry.link == nil)
+        #expect(setup.file("2026-11-27.md")?.contains(#""link""#) == false)
+    }
 }

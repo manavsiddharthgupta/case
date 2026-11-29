@@ -9,14 +9,18 @@ public struct Entry: Sendable, Equatable, Identifiable {
     public var source: String?
     /// The file the note is about, which Case opens when a question needs more than the note says.
     public var file: NoteFile?
+    /// The web page it was noted from, to open again.
+    public var link: URL?
 
-    public init(id: String, at: Date, text: String, record: Record? = nil, source: String? = nil, file: NoteFile? = nil) {
+    public init(id: String, at: Date, text: String, record: Record? = nil, source: String? = nil, file: NoteFile? = nil,
+                link: URL? = nil) {
         self.id = id
         self.at = at
         self.text = text
         self.record = record
         self.source = source
         self.file = file
+        self.link = link
     }
 }
 

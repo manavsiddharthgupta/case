@@ -8,7 +8,7 @@ import Reminders
 public enum Toolbox {
     public static func tools(notes: NotesStore?, reminders: ReminderBook?, confirm: @escaping Confirm) -> [Tool] {
         let tools = [AppTools.all, FileTools.all, BrowserTools.all, ScreenTools.all, MessageTools.all].flatMap { $0(confirm) }
-        let memory = (notes.map(NoteTools.all) ?? []) + ReminderTools.all(book: reminders, confirm: confirm)
+        let memory = (notes.map { NoteTools.all(notes: $0) } ?? []) + ReminderTools.all(book: reminders, confirm: confirm)
         return (tools + memory).map(recorded)
     }
 

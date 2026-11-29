@@ -1,3 +1,5 @@
+import Brain
+import CaseCore
 import Foundation
 @testable import Notes
 @testable import Tools
@@ -77,5 +79,52 @@ struct NoteToolsTests {
         )
         #expect(line.hasPrefix("[a1b2c3d4] "))
         #expect(line.hasSuffix("· Booked a flight to Delhi (booking · IndiGo · happens 12 Dec)"))
+    }
+}
+
+/// "Remember this" on a web page: add_note asks for the page in front only when the note is about it.
+struct PageLinkTests {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "page-link-\(UUID().uuidString)")
+
+    /// How many times Case asked Chrome for its page.
+    private actor Asked {
+        var count = 0
+        func add() { count += 1 }
+    }
+
+    private func save(_ input: JSON, page: String?) async throws -> (reply: Tool.Result, note: Entry?, asked: Int) {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let notes = try NotesStore(folder: folder, index: nil)
+        let asked = Asked()
+        let tools = NoteTools.all(notes: notes) {
+            await asked.add()
+            return page.flatMap(URL.init(string:))
+        }
+        let reply = try await #require(tools.first { $0.name == "add_note" }).run(input)
+        let id = reply.text.firstMatch(of: /\[([0-9a-f]{8})\]/).map { String($0.output.1) } ?? ""
+        return (reply, try await notes.note(id), await asked.count)
+    }
+
+    @Test func aNoteAboutThePageKeepsItsCleanLink() async throws {
+        let saved = try await save(["text": "How UPI works: NPCI runs it", "from_page": true], page: "https://razorpay.com/blog/upi?utm_source=x")
+        #expect(saved.note?.link?.absoluteString == "https://razorpay.com/blog/upi")
+        #expect(saved.reply.text.contains("The page's link was saved"))
+        let line = NoteTools.line(try #require(saved.note), withDay: false, calendar: .current)
+        #expect(line.hasSuffix("· link https://razorpay.com/blog/upi"))
+    }
+
+    @Test func aNoteNotAboutThePageNeverAsksForIt() async throws {
+        let saved = try await save(["text": "Priya's birthday is 4 March"], page: "https://youtube.com/watch?v=x")
+        #expect(saved.note != nil && saved.note?.link == nil)
+        #expect(saved.asked == 0)
+        #expect(!saved.reply.text.contains("link"))
+    }
+
+    @Test(arguments: [nil, "chrome://newtab/", "file:///Users/me/a.pdf"])
+    func withNoWebPageTheNoteIsSavedWithoutALink(_ page: String?) async throws {
+        let saved = try await save(["text": "Remember this", "from_page": true], page: page)
+        #expect(saved.note != nil && saved.note?.link == nil)
+        #expect(saved.reply.text.contains("No link was saved"))
+        #expect(!saved.reply.isError)
     }
 }

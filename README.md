@@ -72,14 +72,17 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 ## Notes
 
 - One Markdown file a day in `~/Library/Application Support/Case Next/notes/` (`2026-11-27.md`), written by Case
-  and never deleted automatically. Each line keeps its details (id, record, source) in a hidden `<!-- case … -->`
+  and never deleted automatically. Each line keeps its details (id, record, source, file, link) in a hidden `<!-- case … -->`
   comment, so `notes.sqlite` (entries, records, FTS5 keyword search) can always be rebuilt from the files.
   Edits made by hand are picked up on the next read.
 - Claude saves what seems worth keeping (`add_note`), finds it by words, day or numbers (`search_notes`, `day`,
   `records`), and takes it out on request (`remove_note`). Totals are added up in Swift, per currency (`records`,
   `add_up`).
-- At 11 pm (or on the next launch or wake) Haiku
-  writes `2026-11-27.summary.md` for each finished day that needs one.
+- **"Remember this" on a web page:** Claude reads the page, then saves the note with `from_page`. Case then asks
+  Chrome for the tab in its front window and keeps that link with the note, so `open_url` can open the page again.
+  Only http and https links are kept, never from incognito windows, and with sign-in details, tokens, one-time
+  codes and tracking tags taken out (`LinkPolicy.forNotes`). A note that isn't about the page never asks for it.
+- At 11 pm (or on the next launch or wake) Haiku writes `2026-11-27.summary.md` for each finished day that needs one.
 - **Search by meaning:** each note and each day summary gets a fingerprint from Qwen3-Embedding-0.6B (4-bit, 335 MB),
   run on the Mac with MLX. It downloads from Hugging Face on first launch, pinned to one build, into
   `Case Next/models/`; until it's there, search goes by words. `search_notes` merges notes with all the question's

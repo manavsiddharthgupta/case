@@ -8,8 +8,11 @@ public enum ActivityLog {
     private static let previous = Paths.support.appending(path: "activity.old.jsonl")
     private static let largest = 5_000_000
     private static let queue = DispatchQueue(label: "case.activity")
+    /// Tests run Case's tools for real, on made-up notes. That isn't the user's activity, so it isn't kept.
+    private static let isTesting = NSClassFromString("XCTestCase") != nil
 
     public static func record(_ event: String, _ details: [String: JSON]) {
+        guard !isTesting else { return }
         let entry = details.merging(["at": .string(Date.now.ISO8601Format()), "event": .string(event)]) { $1 }
         guard let line = try? JSON.object(entry).data() else { return }
         queue.async { append(line + [0x0A]) }

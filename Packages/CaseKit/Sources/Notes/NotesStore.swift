@@ -50,9 +50,10 @@ public actor NotesStore {
 
     /// Saves a note. Passwords and keys in it are hidden first.
     @discardableResult
-    public func add(_ text: String, record: Record? = nil, source: String? = nil, file: NoteFile? = nil) throws -> Entry {
+    public func add(_ text: String, record: Record? = nil, source: String? = nil, file: NoteFile? = nil, link: URL? = nil) throws -> Entry {
         let id = String(UUID().uuidString.lowercased().prefix(8))
-        let entry = Entry(id: id, at: now(), text: Self.clean(text), record: record, source: source.map(Self.clean), file: file)
+        let entry = Entry(id: id, at: now(), text: Self.clean(text), record: record, source: source.map(Self.clean), file: file,
+                          link: link.flatMap(LinkPolicy.forNotes))
         let name = "\(today).md"
         var file = read(name) ?? "# \(today.heading(in: calendar))\n\n"
         if !file.hasSuffix("\n") { file += "\n" }

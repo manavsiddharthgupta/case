@@ -24,7 +24,7 @@ final class NotesIndex: Sendable {
                 CREATE TABLE entries (
                     id TEXT PRIMARY KEY, file TEXT NOT NULL, at REAL NOT NULL, day TEXT NOT NULL,
                     text TEXT NOT NULL, source TEXT, hash TEXT NOT NULL,
-                    file_path TEXT, file_from TEXT, file_to TEXT);
+                    file_path TEXT, file_from TEXT, file_to TEXT, link TEXT);
                 CREATE INDEX entries_day ON entries(day);
                 CREATE TABLE records (
                     id TEXT PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
@@ -69,9 +69,10 @@ final class NotesIndex: Sendable {
 
     private func insert(_ entry: Entry, file name: String, calendar: Calendar, in db: Database) throws {
         let day = Day(entry.at, in: calendar).description
-        try db.execute(sql: "INSERT OR REPLACE INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", arguments: [
+        try db.execute(sql: "INSERT OR REPLACE INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", arguments: [
             entry.id, name, entry.at.timeIntervalSinceReferenceDate, day, entry.text, entry.source, Self.hash(entry.text),
             entry.file?.path, entry.file?.covers?.lowerBound.description, entry.file?.covers?.upperBound.description,
+            entry.link?.absoluteString,
         ])
         try db.execute(sql: "INSERT INTO chunks VALUES (?, ?)", arguments: [entry.text, entry.id])
         if let record = entry.record {
@@ -250,7 +251,8 @@ final class NotesIndex: Sendable {
             record: Record(storedKind: row["kind"], happens: row["happens"], amount: row["amount"],
                            currency: row["currency"], merchant: row["merchant"], category: row["category"]),
             source: row["source"],
-            file: (row["file_path"] as String?).map { NoteFile(path: $0, covers: NoteFile.covering(from: row["file_from"], to: row["file_to"])) }
+            file: (row["file_path"] as String?).map { NoteFile(path: $0, covers: NoteFile.covering(from: row["file_from"], to: row["file_to"])) },
+            link: (row["link"] as String?).flatMap(URL.init(string:))
         )
     }
 

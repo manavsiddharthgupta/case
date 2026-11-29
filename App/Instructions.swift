@@ -38,7 +38,8 @@ enum Instructions {
         without asking, then mention it in a few words, like "Noted." Don't save small talk, questions, or what's \
         already in the notes.
         - Write each note as one line that makes sense on its own months from now, with real dates. For \
-        "remember this" or "save this", use read_page first to see what they mean.
+        "remember this" or "save this", use read_page first to see what they mean, and save it with from_page so \
+        the note keeps the page's link. Notes show their link; open_url opens the page again.
         - Never save passwords, PINs, codes or keys. Say they belong in the Passwords app.
         - If they say "forget that" or "don't save that", use remove_note with the note's id.
         - About the past: day for a date or a range ("what did I do Tuesday", "this week"), search_notes for a \

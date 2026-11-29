@@ -48,6 +48,18 @@ public enum Chrome {
         return try? await AppleScript.run("Application(\"Google Chrome\").windows[0].activeTab.url()", app: "Chrome")
     }
 
+    /// The page the user is looking at, when Chrome is the app in front: the tab showing in its front window.
+    /// Nil for an incognito window, or when Case can't ask.
+    public static func pageInFront() async -> URL? {
+        let front = await MainActor.run { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+        guard front == bundleID else { return nil }
+        let script = """
+            const w = Application("Google Chrome").windows[0];
+            w.mode() === "incognito" ? "" : w.activeTab.url()
+            """
+        return (try? await AppleScript.run(script, app: "Chrome")).flatMap(URL.init(string:))
+    }
+
     /// Brings the tab's window to the front and shows the tab.
     public static func show(_ tab: Tab) async throws {
         try await perform(tab, """
