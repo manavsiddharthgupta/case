@@ -10,6 +10,12 @@
   <label><input type="radio" name="contact" value="email"> Email</label>
   <label><input type="radio" name="contact" value="phone"> Phone</label></fieldset>
 <label>Search the site <input type="search" id="q" placeholder="Search"></label>
+<!-- A part that scrolls on its own, like Gmail's message list. -->
+<div id="panel" style="height:120px;overflow:auto;border:1px solid #ccc;margin-top:14px">
+  <button id="first">First message</button>
+  <script>for (let i = 1; i <= 40; i++) document.write("<p>Message " + i + "</p>")</script>
+  <button id="last">Last message</button>
+</div>
 <div style="height:1800px"></div>
 <label><input type="checkbox" id="agree"> I agree to the terms</label>
 <button id="go">Submit application</button>

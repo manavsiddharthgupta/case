@@ -73,6 +73,13 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     for, using the user's keyboard layout for letters.
   - `menu` lists an app's menus and chooses items (`File > Export`), even while the app is behind others; the
     Apple menu is never reached. Apps like Chrome show their items dimmed until they're in front, and Case says so.
+  - `scroll` moves a window's main part, or the part holding a given control, up or down a screenful or to the top
+    or bottom, without the user's mouse: a Mac app's scroll bar is moved (and Case reports how far down it is); a web
+    page gets Page Down, Page Up, Home or End, never in a field. Web apps like Gmail scroll a part of the page, so
+    when the page doesn't move, the part holding the control nearest the middle is scrolled. Movement is judged by
+    whether the page's controls moved; when nothing did, Case says so.
+  - When a window has more than 150 controls, the ones showing are listed first, so a long page's header and
+    sidebar don't crowd out the rows the user scrolled to.
   - Safety (`ControlPolicy`): buttons and menu items that send, pay, buy, delete, submit or sign out ask first, and
     so do menu items that quit, close, revert or clear; Services and password menu items are never chosen;
     Return asks unless it's in a search field (and Space unless it's in a text field) before any key that moves

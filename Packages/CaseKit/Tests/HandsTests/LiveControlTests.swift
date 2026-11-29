@@ -18,11 +18,12 @@ struct LiveControlTests {
         let kinds = items.map { "\($0.kind): \($0.label)" }
         #expect(kinds == [
             "text field: Full name", "text field: Nickname (records typing only)", "text field: Invite code (keys only)", "dropdown: Country", "date: Date of birth",
-            "option: Email", "option: Phone", "text field: Search the site", "checkbox: I agree to the terms", "button: Submit application",
+            "option: Email", "option: Phone", "text field: Search the site", "button: First message", "button: Last message", "checkbox: I agree to the terms",
+            "button: Submit application",
         ])
         #expect(items.first { $0.label == "Country" }?.value == "Choose…")
         #expect(items.first { $0.label == "Date of birth" }?.value == "")
-        #expect(items.filter(\.isOutOfView).map(\.label) == ["I agree to the terms", "Submit application"])
+        #expect(items.filter(\.isOutOfView).map(\.label) == ["Last message", "I agree to the terms", "Submit application"])
     }
 
     // MARK: Filling
@@ -67,6 +68,39 @@ struct LiveControlTests {
         defer { Control.resume() }
         await #expect(throws: Control.Stopped.self) { try await Control.fill("Riya", into: number("Full name", items)) }
         await #expect(throws: Control.Stopped.self) { try await Control.click(number("Email", items)) }
+    }
+
+    // MARK: Scrolling
+
+    @Test func scrollsThePageEvenFromInsideAField() async throws {
+        let items = try await openPage()
+        _ = try await Control.fill("Riya", into: number("Full name", items))
+        #expect(try await Control.scroll(.bottom, in: chrome) == .moved(position: nil))
+        #expect(try await listed().first { $0.label.hasPrefix("I agree") }?.isOutOfView == false, "the bottom shows")
+        #expect(try await Control.scroll(.bottom, in: chrome) == .stayed, "already there")
+        #expect(try await Control.scroll(.top, in: chrome) == .moved(position: nil))
+        #expect(try await listed().first { $0.label.hasPrefix("I agree") }?.isOutOfView == true)
+        #expect(try await Control.scroll(.down, in: chrome) == .moved(position: nil))
+        #expect(try await listed().first { $0.label == "Full name" }?.value == "Riya", "the field kept its text")
+    }
+
+    @Test func scrollsAPartThatScrollsOnItsOwn() async throws {
+        let items = try await openPage()
+        let panel = try number("First message", items)
+        #expect(try await Control.scroll(.bottom, in: chrome, near: panel) == .moved(position: nil))
+        let after = try await listed()
+        #expect(after.first { $0.label == "Last message" }?.isOutOfView == false, "the panel's end shows")
+        #expect(after.first { $0.label == "Full name" }?.isOutOfView == false, "the page itself stayed")
+        // At the panel's end the keys move the page instead, as they do for a person.
+        #expect(try await Control.scroll(.bottom, in: chrome, near: try number("Last message", after)) == .moved(position: nil))
+        #expect(try await listed().first { $0.label == "I agree to the terms" }?.isOutOfView == false)
+    }
+
+    @Test func escStopsScrollingToo() async throws {
+        _ = try await openPage()
+        Control.stop()
+        defer { Control.resume() }
+        await #expect(throws: Control.Stopped.self) { try await Control.scroll(.down, in: chrome) }
     }
 
     @Test func lastly_closeThePage() async throws {

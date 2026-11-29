@@ -66,6 +66,7 @@ public enum Toolbox {
         case "fill": fillLabel(input)
         case "press_keys": "Pressing " + KeysLabel.spoken(input["keys"]?.string ?? "keys")
         case "menu": menuLabel(input)
+        case "scroll": scrollLabel(input)
         case "add_note": "Saving a note"
         case "remove_note": "Removing a note"
         case "search_notes": "Searching your notes"
@@ -96,6 +97,16 @@ public enum Toolbox {
     private static func menuLabel(_ input: JSON) -> String {
         let path = ControlTools.menuPath(input["path"]?.string ?? "")
         return path.isEmpty ? "Looking at the menus" : "Using " + Control.written(path)
+    }
+
+    /// "Scrolling down", "Scrolling to the top".
+    private static func scrollLabel(_ input: JSON) -> String {
+        switch input["direction"]?.string.flatMap(Control.ScrollDirection.init) {
+        case .top: "Scrolling to the top"
+        case .bottom: "Scrolling to the bottom"
+        case .up: "Scrolling up"
+        case .down, nil: "Scrolling down"
+        }
     }
 
     /// "Typing in Full name", "Choosing India", "Setting Date of birth". What's typed isn't shown.

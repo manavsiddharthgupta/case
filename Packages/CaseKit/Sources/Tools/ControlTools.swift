@@ -6,7 +6,7 @@ import Safety
 /// Using an app's window like a person would: seeing what's in it, clicking and typing.
 enum ControlTools {
     static func all(confirm: @escaping Confirm) -> [Tool] {
-        [listControls, click(confirm: confirm), fill, pressKeys(confirm: confirm), menu(confirm: confirm)]
+        [listControls, click(confirm: confirm), fill, pressKeys(confirm: confirm), menu(confirm: confirm), scroll]
     }
 
     private static let listControls = Tool(
@@ -135,6 +135,50 @@ enum ControlTools {
             } catch {
                 return .error(error.localizedDescription)
             }
+        }
+    }
+
+    private static let scroll = Tool(
+        name: "scroll",
+        description: "Scrolls an app's window without touching the user's mouse: down or up about a screenful, or to the top or "
+            + "bottom. Use it to load more in feeds, chats and long lists, or to show the user part of a page. Give number (from "
+            + "list_controls) to scroll the part of the window that holds that control, like a sidebar or a chat. To use a "
+            + "control further down, just click or fill it; that scrolls to it by itself.",
+        schema: Toolbox.schema([
+            "direction": ["type": "string", "enum": .array(Control.ScrollDirection.allCases.map { .string($0.rawValue) })],
+            "number": ["type": "integer"], "app": TargetApp.input,
+        ], optional: ["number", "app"])
+    ) { input in
+        guard let direction = input["direction"]?.string.flatMap(Control.ScrollDirection.init) else {
+            return .error("Say which way: up, down, top or bottom.")
+        }
+        do {
+            let app = try await TargetApp.named(input["app"]?.string)
+            return Tool.Result(describe(try await Control.scroll(direction, in: app, near: input["number"]?.int), direction))
+        } catch {
+            return .error(error.localizedDescription)
+        }
+    }
+
+    /// What scrolling did, for Claude.
+    static func describe(_ scrolled: Control.Scrolled, _ direction: Control.ScrollDirection) -> String {
+        let end = direction == .up || direction == .top ? "top" : "bottom"
+        switch scrolled {
+        case .stayed:
+            return "Nothing moved: it's already at the \(end), or that part doesn't scroll. To scroll another part of the "
+                + "window, give the number of a control inside it."
+        case .stayedBehind(let app):
+            return "Nothing moved. \(app) is behind other apps, and web pages often only scroll while their app is in front. "
+                + "Bring it forward with open_app, then scroll again."
+        case .moved(let position):
+            let place = switch position {
+            case nil: ""
+            case let at? where at >= 0.999: " It's at the bottom now."
+            case let at? where at <= 0.001: " It's at the top now."
+            case let at?: " It's now \(Int((at * 100).rounded()))% of the way down."
+            }
+            let way = direction == .top || direction == .bottom ? "to the \(end)" : direction.rawValue
+            return "Scrolled \(way).\(place) List the controls or read the page to see what's showing."
         }
     }
 

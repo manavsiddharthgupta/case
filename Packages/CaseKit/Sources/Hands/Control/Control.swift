@@ -71,7 +71,21 @@ public enum Control {
         kAXComboBoxRole: .textField, kAXSliderRole: .slider, kAXDisclosureTriangleRole: .toggle, "AXTab": .tab,
         "AXDateField": .date, nativeDate: .date,
     ]
-    private static let mostControls = 150
+
+    /// What sort of control an element with this role is, if it's one at all.
+    static func kind(ofRole role: String, subrole: String? = nil) -> Kind? {
+        kinds[role] ?? (subrole == "AXTabButton" ? .tab : nil)
+    }
+
+    /// Chrome squeezes a control scrolled out of view, off the page or out of a part that scrolls on its own, to a
+    /// height of 1 or 0. Positions aren't checked: Chrome's go stale when its window moves.
+    static func isOutOfView(_ frame: CGRect) -> Bool {
+        frame.height <= 1
+    }
+
+    static let mostControls = 150
+    /// Controls looked at before choosing which to list; a busy page like Gmail has a few hundred.
+    private static let mostCandidates = 400
     private static let mostElements = 8_000
 
     /// The elements behind the numbers in the last list, so an action works on exactly what Claude saw.
@@ -91,13 +105,12 @@ public enum Control {
         while let element = stack.popLast(), seen.count < mostElements {
             guard seen.insert(Accessibility.Element(element: element)).inserted else { continue }
             let info = Accessibility.attributes(of: element)
-            if let kind = kinds[info.role] ?? (info.subrole == "AXTabButton" ? .tab : nil) {
+            if let kind = kind(ofRole: info.role, subrole: info.subrole) {
                 let label = label(of: element, info)
-                // A control scrolled out of view has no height. Positions aren't checked: Chrome's go stale when its window moves.
-                let isOutOfView = info.frame.height <= 0
+                let isOutOfView = isOutOfView(info.frame)
                 let canReach = !isOutOfView || actionNames(element).contains(scrollToVisible)
-                if canReach, !label.isEmpty || kind.takesText || kind == .date, found.count < mostControls {
-                    let item = Item(number: found.count + 1, kind: kind, label: label, value: value(of: element, kind, info),
+                if canReach, !label.isEmpty || kind.takesText || kind == .date, found.count < mostCandidates {
+                    let item = Item(number: 0, kind: kind, label: label, value: value(of: element, kind, info),
                                     isOn: isOn(element, kind), isEnabled: info.isEnabled, isOutOfView: isOutOfView)
                     found.append((item, element))
                 } else {
@@ -108,10 +121,26 @@ public enum Control {
             }
             stack += info.children.reversed()
         }
+        let kept = chosen(outOfView: found.map(\.item.isOutOfView), most: mostControls)
+        leftOut += found.count - kept.count
+        found = kept.enumerated().map { number, index in
+            var control = found[index]
+            control.item.number = number + 1
+            return control
+        }
         listed.withLock {
             $0 = Dictionary(uniqueKeysWithValues: found.map { ($0.item.number, Listed(element: $0.element, kind: $0.item.kind, label: $0.item.label)) })
         }
         return Listing(app: window.app, title: window.title, items: found.map(\.item), leftOut: leftOut)
+    }
+
+    /// Which controls to list when there are too many: everything showing first, then what's further down, kept in
+    /// the window's own order. Otherwise a page's header and sidebar fill the list and the rows the user scrolled to
+    /// are left out.
+    static func chosen(outOfView: [Bool], most: Int) -> [Int] {
+        let showing = outOfView.indices.filter { !outOfView[$0] }
+        let further = outOfView.indices.filter { outOfView[$0] }
+        return (showing + further).prefix(most).sorted()
     }
 
     /// The name a person would use: its title, its description, or the words inside it.
@@ -200,12 +229,12 @@ public enum Control {
     @discardableResult
     static func bringIntoView(_ control: Listed) async throws -> CGRect {
         var frame = Accessibility.attributes(of: control.element).frame
-        guard frame.height <= 0 else { return frame }
+        guard isOutOfView(frame) else { return frame }
         AXUIElementPerformAction(control.element, scrollToVisible as CFString)
         for _ in 0 ..< 10 {
             try await Task.sleep(for: .milliseconds(50))
             frame = Accessibility.attributes(of: control.element).frame
-            if frame.height > 0 { break }
+            if !isOutOfView(frame) { break }
         }
         return frame
     }
