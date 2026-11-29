@@ -1,5 +1,6 @@
 import AppKit
 import Brain
+import Capture
 import CaseCore
 import Embeddings
 import Hands
@@ -36,6 +37,13 @@ final class Assistant {
     private var modeBeforeInput = NotchModel.Mode.resting
     private var lastActive = ContinuousClock.now
     private var waitingForClaude: Task<Void, Never>?
+    private var capturer: Capturer?
+    private var downloadsWatch: FolderWatch?
+    private lazy var fileNotices = FileNotices(model: model) { [unowned self] in
+        model.mode == .resting && model.reminder == nil && confirmations.current == nil
+    } isPointedAt: { [unowned self] in
+        panel.frame.contains(NSEvent.mouseLocation)
+    }
 
     func start() async {
         placePanel()
@@ -60,6 +68,7 @@ final class Assistant {
         await startAgent()
         startEndOfDay()
         startMeaningSearch()
+        await startCapture()
     }
 
     func placePanel() {
@@ -175,6 +184,7 @@ final class Assistant {
 
     private func beginInput(_ mode: NotchModel.Mode) {
         forgetIfQuiet()
+        fileNotices.stepAside()
         if model.mode != .typing, model.mode != .listening { modeBeforeInput = model.mode }
         model.mode = mode
         // Bringing back a finished answer starts its quiet clock again, so it still tucks away if left alone.
@@ -229,11 +239,13 @@ final class Assistant {
             confirmations.answer(false)
             return true
         }
+        if fileNotices.escape() { return true }
         switch model.mode {
         case .listening: cancelListening()
         case .typing: model.exchanges.isEmpty ? endInput() : forget()
         case .conversation where model.exchanges.last?.status == .working: Task { await agent?.interrupt() }
-        case .conversation, .notice, .meeting, .hint: forget()
+        case .conversation, .meeting, .hint: forget()
+        case .notice: model.mode = .resting
         // Reminder cards only close from their buttons: Esc pressed in another app shouldn't dismiss one.
         case .resting, .setup: return false
         }
@@ -338,6 +350,23 @@ final class Assistant {
             // Notes typed by hand, or summaries written while Case was closed, get theirs too.
             await notes?.embedMissing()
         }
+    }
+
+    // MARK: Files from Downloads
+
+    /// Reads new files in Downloads as they land, and looks again on wake for any Claude couldn't be reached about.
+    private func startCapture() async {
+        guard let notes else { return }
+        let capturer = Capturer(notes: notes) { instructions, input in
+            try await ClaudeCLI.complete(input, instructions: instructions)
+        }
+        self.capturer = capturer
+        await fileNotices.start(capturer)
+        downloadsWatch = FolderWatch(Paths.downloads) { Task { await capturer.scan() } }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { _ in
+            Task { await capturer.scan() }
+        }
+        Task { await capturer.scan() }
     }
 
     // MARK: Reminders

@@ -15,9 +15,11 @@ public enum Toolbox {
     /// What's on the user's screen, in their messages and in their notes stays out of the log; only its length is kept.
     private static let unloggedReplies: Set = [
         "read_page", "read_messages", "list_controls", "search_notes", "day", "records", "remove_note", "list_reminders", "finish_reminder",
+        "read_file", "noted_files", "read_noted_file", "add_up",
     ]
     private static let unloggedInputs = [
         "send_message": "text", "type_text": "text", "add_note": "text", "add_reminder": "text", "add_smart_reminder": "text",
+        "add_up": "items",
     ]
 
     /// Each call goes into the activity log with its input and the start of its reply.
@@ -29,8 +31,8 @@ public enum Toolbox {
                 ? "(\(result.text.count) characters, not kept)"
                 : String(result.text.prefix(400))
             var logged = input.object ?? [:]
-            if let key = unloggedInputs[tool.name], let text = logged[key]?.string {
-                logged[key] = .string("(\(text.count) characters, not kept)")
+            if let key = unloggedInputs[tool.name], let value = logged[key] {
+                logged[key] = .string(value.string.map { "(\($0.count) characters, not kept)" } ?? "(not kept)")
             }
             ActivityLog.record("tool", [
                 "name": .string(tool.name), "input": .object(logged), "reply": .string(reply), "failed": .bool(result.isError),
@@ -59,7 +61,7 @@ public enum Toolbox {
         case "list_controls": input["app"]?.string.map { "Looking at \($0)" } ?? "Looking at your screen"
         case "click": "Clicking"
         case "type_text": "Typing"
-        case "add_note": input["for_now"]?.bool == true ? "Noting it for today" : "Saving a note"
+        case "add_note": "Saving a note"
         case "remove_note": "Removing a note"
         case "search_notes": "Searching your notes"
         case "day": "Reading your notes"

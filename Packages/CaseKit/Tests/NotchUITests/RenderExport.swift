@@ -64,6 +64,45 @@ struct RenderExport {
         try save(notch { model, _ in model.mode = .meeting(.sample) }, "meeting")
     }
 
+    /// Every notice about files from Downloads, built by a NoticeBoard the way the app does.
+    @Test func notices() throws {
+        let now = Date.now
+        func file(_ title: String, _ label: String, _ amount: String? = nil, minutesAgo: Double = 0) -> NoticeBoard.SavedFile {
+            NoticeBoard.SavedFile(file: title, title: title, label: label, amount: amount, arrived: now.addingTimeInterval(-minutesAgo * 60))
+        }
+        func render(_ name: String, height: CGFloat = 200, _ fill: (inout NoticeBoard) -> Void) throws {
+            var board = NoticeBoard()
+            fill(&board)
+            _ = board.showNext(isFree: true)
+            let model = NotchModel()
+            model.notchSize = CGSize(width: 180, height: 32)
+            if let notice = board.notice(now: now) { model.mode = .notice(notice) }
+            try save(NotchView(model: model, confirmations: Confirmations()) { _ in }
+                .frame(width: 480, height: height).background(Color(white: 0.85)), "notice-" + name)
+        }
+        try render("1-record") { $0.saved(file("IndiGo BLR → DEL, 12 Dec", "Booking", "₹6,240")) }
+        try render("2-contract") { $0.saved(file("Rent agreement, ends 31 Mar 2027", "Contract", "₹25,000")) }
+        try render("3-note") { $0.saved(file("Paper \"Attention Is All You Need\"", "Paper")) }
+        try render("4-id") { $0.saved(file("Passport, expires 14 Mar 2031", "ID")) }
+        try render("5-three-files", height: 240) { board in
+            board.saved(file("Airtel bill, due 3 Dec", "Bill", "₹649"))
+            board.saved(file("Swiggy order", "Receipt", "₹412"))
+            board.saved(file("Paper \"Attention Is All You Need\"", "Paper"))
+        }
+        try render("6-many-files", height: 240) { board in
+            for number in 1 ... 7 { board.saved(file("Receipt \(number)", "Receipt", "₹\(number * 100)")) }
+        }
+        try render("7-late") { $0.saved(file("Airtel bill, due 3 Dec", "Bill", "₹649", minutesAgo: 125)) }
+        try render("8-long-title") { $0.saved(file("Paper \"A Survey of Retrieval-Augmented Generation for Large Language Models\"", "Paper")) }
+        try render("9-locked") { $0.locked("HDFC statement Nov 2026.pdf") }
+        try render("10-salary") { $0.saved(file("Salary, Nov 2026", "Salary", "₹85,000")) }
+        try render("11-removed") { board in
+            board.saved(file("Airtel bill, due 3 Dec", "Bill", "₹649"))
+            _ = board.showNext(isFree: true)
+            _ = board.undo()
+        }
+    }
+
     /// A reminder over everything else the notch can show.
     @Test func reminders() async throws {
         func notch(_ confirmations: Confirmations = Confirmations(), _ setup: (NotchModel, Confirmations) -> Void) -> some View {

@@ -1,8 +1,12 @@
 import Foundation
 
 public enum Paths {
-    /// "Case Next" while the rebuild runs beside the old app, which uses "Case".
-    public static let support = URL.applicationSupportDirectory.appending(path: "Case Next", directoryHint: .isDirectory)
+    /// "Case Next" while the rebuild runs beside the old app, which uses "Case". A debug build can be pointed
+    /// at another folder with CASE_SUPPORT, to try it on made-up notes.
+    public static let support = override("CASE_SUPPORT") ?? URL.applicationSupportDirectory.appending(path: "Case Next", directoryHint: .isDirectory)
+
+    /// Where Capture looks for new files. CASE_DOWNLOADS points a debug build at a test folder.
+    public static let downloads = override("CASE_DOWNLOADS") ?? URL.downloadsDirectory
 
     /// Claude runs from here, outside any project, so no CLAUDE.md or folder-scoped add-ons load.
     public static let agent = support.appending(path: "agent", directoryHint: .isDirectory)
@@ -12,6 +16,16 @@ public enum Paths {
     public static let notesIndex = support.appending(path: "notes.sqlite")
     /// Smart reminders waiting in Case. Plain ones live in Apple's Reminders.
     public static let reminders = support.appending(path: "reminders.json")
+    /// Which files in Downloads Case has read, and what came of each.
+    public static let capture = support.appending(path: "capture.json")
     /// Downloaded AI models, one folder each.
     public static let models = support.appending(path: "models", directoryHint: .isDirectory)
+
+    private static func override(_ name: String) -> URL? {
+        #if DEBUG
+        ProcessInfo.processInfo.environment[name].map { URL(filePath: $0, directoryHint: .isDirectory) }
+        #else
+        nil
+        #endif
+    }
 }

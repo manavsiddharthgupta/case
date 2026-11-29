@@ -25,6 +25,16 @@ public enum JSON: Sendable, Hashable {
         if case .number(let value) = self, let int = Int(exactly: value) { int } else { nil }
     }
 
+    /// Money, from a number or text like "₹1,299.50". Never negative: whether it was paid or received is said
+    /// apart from the amount.
+    public var amount: Decimal? {
+        switch self {
+        case .number(let value): Decimal(string: "\(abs(value))")
+        case .string(let value): Decimal(string: value.filter { "0123456789.".contains($0) })
+        default: nil
+        }
+    }
+
     public var array: [JSON]? {
         if case .array(let value) = self { value } else { nil }
     }

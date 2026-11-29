@@ -32,6 +32,7 @@ public final class NotchModel {
     public var onSetupAction: () -> Void = {}
     public var onReminderDone: (String) -> Void = { _ in }
     public var onReminderSnooze: (String) -> Void = { _ in }
+    public var onNoticeUndo: () -> Void = {}
     /// Turns a path Claude wrote into a file the user may open, or nil if it isn't one.
     public var lookUpFile: (String) -> FileRef? = { _ in nil }
     public var onOpenFile: (URL) -> Void = { _ in }
@@ -71,16 +72,28 @@ public struct FileRef: Equatable, Hashable {
     }
 }
 
+/// A line or two about files Case read, from a `NoticeBoard`.
 public struct Notice: Equatable {
+    public enum Style: Equatable {
+        /// "From Downloads: …", with Undo.
+        case saved
+        /// After Undo.
+        case removed
+        /// A file Case couldn't read.
+        case problem
+    }
+
+    public var style: Style
     public var title: String
     public var detail: String
 
-    public init(title: String, detail: String) {
+    public init(_ style: Style, title: String, detail: String = "") {
+        self.style = style
         self.title = title
         self.detail = detail
     }
 
-    public static let sample = Notice(title: "IndiGo BLR → DEL, 12 Dec", detail: "₹6,240 · from Downloads")
+    public static let sample = Notice(.saved, title: "IndiGo BLR → DEL, 12 Dec", detail: "Booking · ₹6,240 · noted")
 }
 
 public struct ReminderCard: Equatable {

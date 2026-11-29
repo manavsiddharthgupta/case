@@ -142,3 +142,45 @@ struct FilePolicyTests {
         #expect(!FilePolicy.containsSecret("Remember to rotate the private key next week."))
     }
 }
+
+struct IDNumberTests {
+    @Test(arguments: [
+        ("A/c No: 50100123456789", "A/c No: •••"),
+        ("Account number 1234 5678 9012", "Account number •••"),
+        ("SSN 123-45-6789", "SSN •••"),
+        ("acct # 0012 3456 7890", "acct # •••"),
+        ("ACCOUNT NO. 918020034567812", "ACCOUNT NO. •••"),
+        ("Pay to a/c 50100123456789 by Friday", "Pay to a/c ••• by Friday"),
+    ])
+    func hidden(text: String, expected: String) {
+        #expect(IDNumbers.hiding(in: text) == expected)
+    }
+
+    @Test func cardsKeepTheirLastFour() {
+        #expect(IDNumbers.hiding(in: "Card 4111 1111 1111 1111 charged") == "Card ••• 1111 charged")
+        #expect(IDNumbers.hiding(in: "Card 4111111111111111") == "Card ••• 1111")
+        #expect(IDNumbers.hiding(in: "Amex 3782 822463 10005") == "Amex ••• 0005")
+        #expect(IDNumbers.hiding(in: "Visa 4111-1111-1111-1111 and Mastercard 5500 0000 0000 0004") == "Visa ••• 1111 and Mastercard ••• 0004")
+    }
+
+    @Test(arguments: [
+        "Aadhaar 2345 6789 0121",
+        "PAN: ABCDE1234F",
+        "Passport No. J8369854",
+        "Voter ID ABC1234567",
+        "DL MH12 20110012345",
+        "Order 402-1234567-1234567",
+        "PNR X7K2LM, flight 6E 2341",
+        "Call +91 98765 43210",
+        "Total ₹24,990 on 12 Dec 2026",
+        "Invoice INV-2026-000123",
+        "1234 5678 9012 3456",
+        "UPI Ref 633412998122",
+        "Call 123-456-7890",
+        "Card ending 1111",
+        "Account holder: Rohan Mehta",
+    ])
+    func everythingElseStays(text: String) {
+        #expect(IDNumbers.hiding(in: text) == text)
+    }
+}

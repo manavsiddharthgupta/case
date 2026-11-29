@@ -81,6 +81,7 @@ extension LiveEmbeddingTests {
         }
         // About 20 notes a day for 100 days, like a few months of real use.
         let folder = FileManager.default.temporaryDirectory.appending(path: "many-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
         let clock = Clock()
         let embedder = QwenEmbedder()
         let store = try NotesStore(folder: folder, index: nil, embedder: embedder) { clock.now }
@@ -124,6 +125,7 @@ extension LiveEmbeddingTests {
 
     @Test func aBrokenModelFileFallsBackToWords() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "broken-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
         let model = folder.appending(path: QwenEmbedder.Model.fourBit.name)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: Paths.models.appending(path: QwenEmbedder.Model.fourBit.name), to: model)

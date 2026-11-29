@@ -6,16 +6,21 @@ struct NoticeView: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            StatusDot(color: Theme.accent)
+            StatusDot(color: notice.style == .removed ? Theme.muted : Theme.accent, pulsing: false)
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(Text("Saved:").foregroundStyle(Theme.accent)) \(notice.title)")
-                    .font(Theme.title)
-                    .foregroundStyle(Theme.ink)
-                Text(notice.detail).font(Theme.detail).foregroundStyle(Theme.muted)
+                title.font(Theme.title).foregroundStyle(Theme.ink).lineLimit(2).truncationMode(.tail)
+                if !notice.detail.isEmpty {
+                    Text(notice.detail).font(Theme.detail).foregroundStyle(Theme.muted).lineLimit(4)
+                }
             }
-            Spacer()
-            Button("Undo", action: onUndo).buttonStyle(.ghost)
+            Spacer(minLength: 8)
+            if notice.style == .saved { Button("Undo", action: onUndo).buttonStyle(.ghost) }
         }
+    }
+
+    /// "From Downloads:" leads, and a long title wraps under it rather than pushing it out.
+    private var title: Text {
+        notice.style == .saved ? Text("\(Text("From Downloads:").foregroundStyle(Theme.accent)) \(notice.title)") : Text(notice.title)
     }
 }
 

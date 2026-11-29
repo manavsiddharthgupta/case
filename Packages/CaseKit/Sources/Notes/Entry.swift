@@ -7,16 +7,35 @@ public struct Entry: Sendable, Equatable, Identifiable {
     public var record: Record?
     /// The app and window it was noted from, like "Chrome — IndiGo booking".
     public var source: String?
-    /// Kept until the end of the day only.
-    public var isTemporary: Bool
+    /// The file the note is about, which Case opens when a question needs more than the note says.
+    public var file: NoteFile?
 
-    public init(id: String, at: Date, text: String, record: Record? = nil, source: String? = nil, isTemporary: Bool = false) {
+    public init(id: String, at: Date, text: String, record: Record? = nil, source: String? = nil, file: NoteFile? = nil) {
         self.id = id
         self.at = at
         self.text = text
         self.record = record
         self.source = source
-        self.isTemporary = isTemporary
+        self.file = file
+    }
+}
+
+/// Where a noted file is, and the days it's about: a statement covers its period. Case keeps no copy of the
+/// file; the note says what it is, and the file itself is read again when a question needs its details.
+public struct NoteFile: Sendable, Equatable {
+    /// Like "~/Downloads/gpay_statement.pdf".
+    public var path: String
+    public var covers: ClosedRange<Day>?
+
+    public init(path: String, covers: ClosedRange<Day>? = nil) {
+        self.path = path
+        self.covers = covers
+    }
+
+    /// From the plain dates it's stored as. Nil unless both are real days in order.
+    public static func covering(from: String?, to: String?) -> ClosedRange<Day>? {
+        guard let from = from.flatMap(Day.init), let to = to.flatMap(Day.init), from <= to else { return nil }
+        return from ... to
     }
 }
 

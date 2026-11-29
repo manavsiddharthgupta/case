@@ -18,6 +18,10 @@ private final class World: @unchecked Sendable {
         now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: hour))!
     }
 
+    deinit {
+        try? FileManager.default.removeItem(at: file)
+    }
+
     func book(saved: Bool = false) -> ReminderBook {
         ReminderBook(file: saved ? file : nil, calendar: calendar, now: { [unowned self] in now }) { [unowned self] address, since in
             replyChecks.append((address, since))

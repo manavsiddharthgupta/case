@@ -23,7 +23,8 @@ final class NotesIndex: Sendable {
                 CREATE TABLE files (name TEXT PRIMARY KEY, modified REAL NOT NULL);
                 CREATE TABLE entries (
                     id TEXT PRIMARY KEY, file TEXT NOT NULL, at REAL NOT NULL, day TEXT NOT NULL,
-                    text TEXT NOT NULL, source TEXT, temporary INTEGER NOT NULL, hash TEXT NOT NULL);
+                    text TEXT NOT NULL, source TEXT, hash TEXT NOT NULL,
+                    file_path TEXT, file_from TEXT, file_to TEXT);
                 CREATE INDEX entries_day ON entries(day);
                 CREATE TABLE records (
                     id TEXT PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
@@ -54,20 +55,30 @@ final class NotesIndex: Sendable {
         try database.write { db in
             try remove(name, in: db)
             try db.execute(sql: "INSERT INTO files VALUES (?, ?)", arguments: [name, modified.timeIntervalSinceReferenceDate])
-            for entry in entries {
-                let day = Day(entry.at, in: calendar).description
-                try db.execute(sql: "INSERT OR REPLACE INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?)", arguments: [
-                    entry.id, name, entry.at.timeIntervalSinceReferenceDate, day, entry.text, entry.source, entry.isTemporary,
-                    Self.hash(entry.text),
-                ])
-                try db.execute(sql: "INSERT INTO chunks VALUES (?, ?)", arguments: [entry.text, entry.id])
-                if let record = entry.record {
-                    try db.execute(sql: "INSERT OR REPLACE INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?)", arguments: [
-                        entry.id, record.kind, day, record.happens?.description, record.storedAmount,
-                        record.currency, record.merchant, record.category,
-                    ])
-                }
-            }
+            for entry in entries { try insert(entry, file: name, calendar: calendar, in: db) }
+        }
+    }
+
+    /// One more entry at the end of a file the index already matches, without going over the rest again.
+    func append(_ entry: Entry, to name: String, modified: Date, calendar: Calendar) throws {
+        try database.write { db in
+            try db.execute(sql: "INSERT OR REPLACE INTO files VALUES (?, ?)", arguments: [name, modified.timeIntervalSinceReferenceDate])
+            try insert(entry, file: name, calendar: calendar, in: db)
+        }
+    }
+
+    private func insert(_ entry: Entry, file name: String, calendar: Calendar, in db: Database) throws {
+        let day = Day(entry.at, in: calendar).description
+        try db.execute(sql: "INSERT OR REPLACE INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", arguments: [
+            entry.id, name, entry.at.timeIntervalSinceReferenceDate, day, entry.text, entry.source, Self.hash(entry.text),
+            entry.file?.path, entry.file?.covers?.lowerBound.description, entry.file?.covers?.upperBound.description,
+        ])
+        try db.execute(sql: "INSERT INTO chunks VALUES (?, ?)", arguments: [entry.text, entry.id])
+        if let record = entry.record {
+            try db.execute(sql: "INSERT OR REPLACE INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?)", arguments: [
+                entry.id, record.kind, day, record.happens?.description, record.storedAmount,
+                record.currency, record.merchant, record.category,
+            ])
         }
     }
 
@@ -100,6 +111,15 @@ final class NotesIndex: Sendable {
 
     func entry(_ id: String) throws -> Entry? {
         try fetch("WHERE e.id = ?", [id]).first
+    }
+
+    /// Notes about files, for days they cover or, when a file covers no days, the day it was noted.
+    func filed(from: Day?, to: Day?) throws -> [Entry] {
+        try fetch("""
+            WHERE e.file_path IS NOT NULL
+              AND (e.file_from <= ? AND e.file_to >= ? OR e.file_from IS NULL AND e.day BETWEEN ? AND ?)
+            ORDER BY COALESCE(e.file_from, e.day), e.at
+            """, [Self.end(to), Self.start(from), Self.start(from), Self.end(to)])
     }
 
     func entries(from: Day, to: Day) throws -> [Entry] {
@@ -230,7 +250,7 @@ final class NotesIndex: Sendable {
             record: Record(storedKind: row["kind"], happens: row["happens"], amount: row["amount"],
                            currency: row["currency"], merchant: row["merchant"], category: row["category"]),
             source: row["source"],
-            isTemporary: row["temporary"]
+            file: (row["file_path"] as String?).map { NoteFile(path: $0, covers: NoteFile.covering(from: row["file_from"], to: row["file_to"])) }
         )
     }
 

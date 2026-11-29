@@ -10,11 +10,10 @@ public struct DayNotes: Sendable, Equatable {
     public var summary: String?
 }
 
-/// The daily notes: one Markdown file a day, plus one for temporary notes, with the index on top.
+/// The daily notes: one Markdown file a day, with the index on top.
 /// Every change goes to the file first and the index after; edits made by hand are picked up on the next read.
 public actor NotesStore {
     public static let endOfDayHour = 23
-    private static let temporaryFile = "for-now.md"
     /// Past the first few, meaning matches are mostly near misses.
     private static let meaningLimit = 8
     /// With fewer fingerprints than this, what they have in common says nothing.
@@ -51,13 +50,13 @@ public actor NotesStore {
 
     /// Saves a note. Passwords and keys in it are hidden first.
     @discardableResult
-    public func add(_ text: String, record: Record? = nil, source: String? = nil, temporary: Bool = false) throws -> Entry {
+    public func add(_ text: String, record: Record? = nil, source: String? = nil, file: NoteFile? = nil) throws -> Entry {
         let id = String(UUID().uuidString.lowercased().prefix(8))
-        let entry = Entry(id: id, at: now(), text: Self.clean(text), record: record, source: source.map(Self.clean), isTemporary: temporary)
-        let name = temporary ? Self.temporaryFile : "\(today).md"
-        var file = read(name) ?? (temporary ? "# For now\n\n" : "# \(today.heading(in: calendar))\n\n")
+        let entry = Entry(id: id, at: now(), text: Self.clean(text), record: record, source: source.map(Self.clean), file: file)
+        let name = "\(today).md"
+        var file = read(name) ?? "# \(today.heading(in: calendar))\n\n"
         if !file.hasSuffix("\n") { file += "\n" }
-        try write(file + NoteLine.text(of: entry, in: calendar) + "\n", to: name)
+        try append(entry, as: file + NoteLine.text(of: entry, in: calendar) + "\n", to: name)
         Task { await embedMissing() }
         return entry
     }
@@ -157,6 +156,17 @@ public actor NotesStore {
         return try index.records(filter, limit: limit)
     }
 
+    /// Notes about files that cover any of these days, or, for files about no days in particular, were noted on them.
+    public func files(from: Day? = nil, to: Day? = nil) throws -> [Entry] {
+        try refresh()
+        return try index.filed(from: from, to: to)
+    }
+
+    public func note(_ id: String) throws -> Entry? {
+        try refresh()
+        return try index.entry(id)
+    }
+
     public func days(from: Day, to: Day) throws -> [DayNotes] {
         try refresh()
         let byDay = Dictionary(grouping: try index.entries(from: from, to: to)) { Day($0.at, in: calendar) }
@@ -165,16 +175,15 @@ public actor NotesStore {
 
     // MARK: End of day
 
-    /// The 11 pm job. It's safe to run any number of times: it sums up each finished day that needs it and
-    /// clears temporary notes from before the last 11 pm. A summary that fails is tried again next time.
+    /// The 11 pm job. It's safe to run any number of times: it sums up each finished day that needs it.
+    /// A summary that fails is tried again next time.
     public func endOfDay(summarize: @Sendable (String) async throws -> String) async {
         guard !isEndingDay else { return }
         isEndingDay = true
         defer { isEndingDay = false }
         let cutoff = lastEndOfDay
-        try? clearTemporary(before: cutoff)
         for day in (try? daysToSummarize(before: cutoff)) ?? [] {
-            let entries = (try? index.entries(from: day, to: day).filter { !$0.isTemporary }) ?? []
+            let entries = (try? index.entries(from: day, to: day)) ?? []
             guard !entries.isEmpty else { continue }
             let note = entries.map { "\($0.at.formatted(date: .omitted, time: .shortened)) · \($0.text)" }.joined(separator: "\n")
             guard let summary = try? await summarize(note), !summary.isEmpty else { continue }
@@ -229,15 +238,6 @@ public actor NotesStore {
         return now() >= tonight ? tonight : today.adding(-1, in: calendar).at(hour: Self.endOfDayHour, in: calendar)
     }
 
-    private func clearTemporary(before cutoff: Date) throws {
-        guard let lines = read(Self.temporaryFile)?.split(separator: "\n") else { return }
-        let kept = lines.filter { line in
-            NoteLine.entries(in: String(line), day: nil, name: Self.temporaryFile, calendar: calendar).allSatisfy { $0.at >= cutoff }
-        }
-        guard kept.count < lines.count else { return }
-        try write(kept.joined(separator: "\n") + "\n", to: Self.temporaryFile)
-    }
-
     private func daysToSummarize(before cutoff: Date) throws -> [Day] {
         try noteFiles().keys.compactMap(Self.day).filter { day in
             day.at(hour: Self.endOfDayHour, in: calendar) <= cutoff && summary(of: day) == nil
@@ -256,6 +256,15 @@ public actor NotesStore {
 
     private func read(_ name: String) -> String? {
         try? String(contentsOf: folder.appending(path: name), encoding: .utf8)
+    }
+
+    /// Indexes only the new entry when the index already matched the file; after an edit by hand, all of it.
+    private func append(_ entry: Entry, as text: String, to name: String) throws {
+        let url = folder.appending(path: name)
+        guard let before = modified(url), try index.indexed()[name] == before else { return try write(text, to: name) }
+        try Data(text.utf8).write(to: url, options: .atomic)
+        try index.append(entry, to: name, modified: modified(url) ?? now(), calendar: calendar)
+        if let day = Self.day(name) { try updateSummary(day) }
     }
 
     private func write(_ text: String, to name: String) throws {
@@ -284,23 +293,24 @@ public actor NotesStore {
     }
 
     private func reindex(_ name: String, text: String, modified: Date) throws {
-        let entries = NoteLine.entries(in: text, day: Self.day(name), name: name, calendar: calendar)
+        guard let day = Self.day(name) else { return }
+        let entries = NoteLine.entries(in: text, day: day, name: name, calendar: calendar)
         try index.replace(name, modified: modified, with: entries, calendar: calendar)
         // A change to the day's note can make its summary stale.
-        if let day = Self.day(name) { try updateSummary(day) }
+        try updateSummary(day)
     }
 
     private func updateSummary(_ day: Day) throws {
         try index.setSummary(summary(of: day), for: day)
     }
 
-    /// Daily notes ("2026-11-27.md") and the temporary file, with their modified dates.
+    /// Daily notes ("2026-11-27.md"), with their modified dates.
     private func noteFiles() throws -> [String: Date] {
         try listing().filter { Self.isNote($0.key) }
     }
 
     private static func isNote(_ name: String) -> Bool {
-        name == temporaryFile || day(name) != nil
+        day(name) != nil
     }
 
     /// Every file in the notes folder, with its modified date.
@@ -319,8 +329,11 @@ public actor NotesStore {
         file.hasSuffix(".summary.md") ? Day(file.dropLast(11)) : nil
     }
 
+    /// Read fresh each time: a value cached from before a write would make the index think the file changed again.
     private func modified(_ url: URL) -> Date? {
-        try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        var url = url
+        url.removeAllCachedResourceValues()
+        return try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
     /// One line, with passwords hidden and nothing that could break the hidden comment.

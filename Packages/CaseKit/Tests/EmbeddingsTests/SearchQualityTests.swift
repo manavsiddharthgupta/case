@@ -100,6 +100,7 @@ extension LiveEmbeddingTests {
     /// A store holding the test notes, plus any extra, and each note's id mapped back to its key.
     static func store(_ embedder: (any Embedder)?, adding extra: [String: String] = [:]) async throws -> (NotesStore, [String: String]) {
         let folder = FileManager.default.temporaryDirectory.appending(path: "quality-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
         let store = try NotesStore(folder: folder, index: nil, embedder: embedder)
         var ids: [String: String] = [:]
         for (key, text) in Self.notes.merging(extra) { $1 }.sorted(by: { $0.key < $1.key }) {

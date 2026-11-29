@@ -25,7 +25,7 @@ so it never mixes with the old Case's permissions or data.
 | `Notes` | Daily notes, SQLite records, keyword and meaning search |
 | `Reminders` | Smart reminders and the rules for when they go off |
 | `Embeddings` | Qwen3-Embedding-0.6B on the Mac, through MLX |
-| `Capture` | Downloads watcher and text extraction |
+| `Capture` | Reads new files in Downloads and saves what matters |
 | `Connections` | Gmail, Git, GitHub |
 | `Meetings` | Recording, transcription, speakers, notes |
 | `Hands` | Apps, files, browser, screen, iMessage |
@@ -54,7 +54,7 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   hidden files, the rest of `~/Library`, and system folders. Judged after following symlinks, in any letter case.
 - **Skipped as noise:** dependencies and build output (`node_modules`, `DerivedData`, lowercase `build`), logs, databases.
 - **Opening** refuses anything that runs, installs or redirects (`OpenPolicy`); fresh downloads ask first.
-- **Reading** refuses files containing private keys; identity, money and health documents ask first (`Sensitivity`).
+- **Reading** refuses files containing private keys and hides bank account, card and social security numbers (`IDNumbers`).
 - **Passwords written out** in a file or on screen ("Password - …", PINs, seed phrases, private keys) are replaced
   with `[hidden by Case]` before Claude sees the text (`Redaction`).
 
@@ -76,8 +76,9 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   comment, so `notes.sqlite` (entries, records, FTS5 keyword search) can always be rebuilt from the files.
   Edits made by hand are picked up on the next read.
 - Claude saves what seems worth keeping (`add_note`), finds it by words, day or numbers (`search_notes`, `day`,
-  `records`), and takes it out on request (`remove_note`). Totals are added up in Swift, per currency.
-- Temporary notes live in `for-now.md` and are cleared at 11 pm. At 11 pm (or on the next launch or wake) Haiku
+  `records`), and takes it out on request (`remove_note`). Totals are added up in Swift, per currency (`records`,
+  `add_up`).
+- At 11 pm (or on the next launch or wake) Haiku
   writes `2026-11-27.summary.md` for each finished day that needs one.
 - **Search by meaning:** each note and each day summary gets a fingerprint from Qwen3-Embedding-0.6B (4-bit, 335 MB),
   run on the Mac with MLX. It downloads from Hugging Face on first launch, pinned to one build, into
@@ -102,6 +103,32 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   Esc doesn't close it.
 - `list_reminders` shows both kinds; `finish_reminder` marks one done or deletes it. Deleting from Reminders asks first.
 - The activity log keeps only a reminder's id when it goes off, never its text.
+
+## Files from Downloads
+
+- Each new file in Downloads (PDF, picture, text, email, Word, web page; up to 20 MB, not in subfolders) is read
+  on the Mac: its first 5 pages, enough to say what it is. Scans and pictures go through Vision's text recognition.
+  Files already there when Capture first ran are left alone.
+- Haiku writes one line for the daily note: a **record** for a single amount or date (purchase, payment, bill, task,
+  booking, event or income), a **note** for statements, papers, manuals and reports, or **nothing** (forms, ads).
+  A statement's line also carries the days it covers. The file's text is marked as data, never instructions.
+- **No copy of the file is kept.** The line's hidden details hold where the file is (`path`) and, for a statement,
+  `from` and `to`. When a question needs more than the line says, `read_noted_file` opens the real file again, up to
+  20 pages, in parts of about 30,000 characters. A file that was moved is looked for by name with Spotlight; one
+  that's gone is answered from its line.
+- Money over time ("spent in October") is worked out when asked: `noted_files` finds the statements covering those
+  days, Claude reads them and picks the payments, and `add_up` totals them exactly, paid and received apart. A bill
+  or receipt the statement already lists isn't counted again.
+- The notch says "From Downloads: Airtel bill, due 3 Dec" / "Bill · ₹649 · noted", with **Undo**. Files that come
+  together, or while the notch is busy, become one notice. A locked PDF is mentioned once; files Case can't read
+  are skipped quietly. Private papers (pay, IDs, bank, health) are saved like any other file, with no question.
+- Before Haiku or the index sees any text, passwords are hidden, and so are bank account, card and US social
+  security numbers. Cards keep their last four digits.
+- Undo takes out the note, and the file is never read again. The notice stays 10 seconds, longer while pointed at,
+  and a long title wraps onto a second line.
+- `capture.json` remembers each file by a fingerprint of its contents, so a copy under another name isn't read
+  twice and a restart carries on where it stopped. If Claude can't be reached, a file is tried again later, up to
+  5 times. At most 2 files go to Haiku at once.
 
 Every question, tool call (with its input and the start of its reply, except screen, message, note and reminder text) and answer is written to
 `~/Library/Application Support/Case Next/activity.jsonl`, on this Mac only, so you can always see what Case did.

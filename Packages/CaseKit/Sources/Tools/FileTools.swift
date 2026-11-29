@@ -8,12 +8,12 @@ import Safety
 /// only by asking for that one file, and only for files a search turned up.
 enum FileTools {
     static func all(confirm: @escaping Confirm) -> [Tool] {
-        [find, open(confirm: confirm), read(confirm: confirm)]
+        [find, open(confirm: confirm), read]
     }
 
     private static let policy = FilePolicy.standard
     private static let found = FoundFiles()
-    /// About 8k tokens: enough for most documents, and the answer still comes quickly.
+    /// A part of a long file: about 8k tokens, so each reply still comes quickly.
     private static let longestText = 30_000
 
     private static let find = Tool(
@@ -79,39 +79,74 @@ enum FileTools {
         }
     }
 
-    private static func read(confirm: @escaping Confirm) -> Tool {
-        Tool(
-            name: "read_file",
-            description: "Reads the text of one file from find_files: PDF, Word, RTF, plain text, Markdown, CSV or code. "
-                + "Identity, money and health documents ask the user first. Long files are cut after about 30,000 characters.",
-            schema: Toolbox.schema(["path": ["type": "string"]])
-        ) { input in
-            let url: URL
-            switch await lookup(input) {
-            case .file(let file): url = file
-            case .refused(let reason): return .error(reason)
-            }
-
-            let name = url.lastPathComponent
-            let text: String
-            do {
-                text = try await Files.text(of: url)
-            } catch {
-                return .error(describe(error))
-            }
-            if FilePolicy.containsSecret(text) { return .error("\(name) has a private key or secret in it, so Case won't read it.") }
-            if Sensitivity.isSensitive(name: name, text: text) {
-                let confirmation = Confirmation(title: "Share \(name) with Claude?", detail: "It looks like an identity, money or health document", action: "Share")
-                guard await confirm(confirmation) else { return .error("The user said no, so \(name) wasn't read.") }
-            }
-
-            let (safeText, hidden) = Redaction.hidingSecrets(in: text)
-            let shown = safeText.prefix(longestText)
-            var reply = "Text of \(policy.shortPath(url)):\n\n\(shown)"
-            if hidden > 0 { reply = "Case hid \(hidden) password or key value(s) in this file.\n" + reply }
-            if shown.count < safeText.count { reply += "\n\n[Cut here. \(safeText.count - shown.count) more characters weren't shown.]" }
-            return Tool.Result(reply)
+    private static let read = Tool(
+        name: "read_file",
+        description: "Reads the text of one file from find_files: PDF, Word, RTF, plain text, Markdown, CSV or code. "
+            + "PDFs are read up to page \(mostPages). Bank account, card and social security numbers are hidden as •••. "
+            + "A long file comes in parts; ask for the next part only if the answer needs it.",
+        schema: Toolbox.schema(["path": ["type": "string"], "part": part], optional: ["part"])
+    ) { input in
+        switch await lookup(input) {
+        case .file(let url): await readText(url, part: input["part"]?.int ?? 1)
+        case .refused(let reason): .error(reason)
         }
+    }
+
+    // MARK: Reading
+
+    /// Most pages read from one PDF.
+    static let mostPages = 20
+    static let part: JSON = ["type": "integer", "description": "Which part of a long file, from 1."]
+
+    /// A file's text for Claude, one part at a time. Files with a private key in them are refused.
+    static func readText(_ url: URL, part: Int) async -> Tool.Result {
+        let text: String
+        do {
+            text = try await Files.text(of: url, pages: mostPages)
+        } catch {
+            return .error(describe(error))
+        }
+        if FilePolicy.containsSecret(text) { return .error("\(url.lastPathComponent) has a private key or secret in it, so Case won't read it.") }
+        return Tool.Result(shared(text, from: policy.shortPath(url), part: part))
+    }
+
+    /// A file's text as Claude gets it: passwords, bank account, card and social security numbers hidden, and a long
+    /// file split into parts at line ends, so no row is cut in two. Nothing else is held back, so reading never asks.
+    static func shared(_ text: String, from path: String, part: Int = 1) -> String {
+        let (withoutSecrets, hidden) = Redaction.hidingSecrets(in: text)
+        let safeText = IDNumbers.hiding(in: withoutSecrets)
+        let parts = parts(of: safeText)
+        let number = min(max(part, 1), parts.count)
+        var notes: [String] = []
+        if hidden > 0 { notes.append("Case hid \(hidden) password or key value(s) in this file.") }
+        if safeText.contains(IDNumbers.mark) { notes.append("Numbers shown as \(IDNumbers.mark) were hidden on purpose. Never guess or repeat them.") }
+        let heading = parts.count == 1 ? "Text of \(path):" : "Text of \(path), part \(number) of \(parts.count):"
+        var reply = (notes + [heading + "\n\n" + parts[number - 1]]).joined(separator: "\n")
+        if number < parts.count { reply += "\n\n[End of part \(number) of \(parts.count). Ask for part \(number + 1) for more.]" }
+        return reply
+    }
+
+    private static func parts(of text: String) -> [Substring] {
+        var parts: [Substring] = []
+        var rest = text[...]
+        while rest.count > longestText {
+            let limit = rest.index(rest.startIndex, offsetBy: longestText)
+            let end = rest[..<limit].lastIndex(of: "\n").map { rest.index(after: $0) } ?? limit
+            parts.append(rest[..<end])
+            rest = rest[end...]
+        }
+        return parts + [rest]
+    }
+
+    /// A noted file where it was, or, if it's been moved, the file with its name that Spotlight finds. Nil when it's
+    /// gone, or somewhere Case doesn't read.
+    static func locate(_ path: String) async -> URL? {
+        let url = policy.resolve(path)
+        let name = url.lastPathComponent
+        let place = FileManager.default.fileExists(atPath: url.path)
+            ? url
+            : await FileSearch.run(FileSearch.Request(text: name)).files.first { $0.url.lastPathComponent == name }?.url
+        return place.flatMap { policy.check($0) == .allowed ? $0 : nil }
     }
 
     // MARK: Helpers

@@ -60,6 +60,10 @@ private final class Setup: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
+    deinit {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
     func makeStore(_ embedder: any Embedder) -> NotesStore {
         try! NotesStore(folder: folder, index: folder.appending(path: "index.sqlite"), calendar: calendar, embedder: embedder) { [unowned self] in now }
     }
@@ -171,17 +175,6 @@ struct MeaningEdgeCaseTests {
         #expect(try await setup.store.fingerprintCounts() == (0, 0))
     }
 
-    @Test func temporaryNotesAreFoundUntilTheyClear() async throws {
-        let setup = Setup()
-        try await setup.store.add("Gym bag in car", temporary: true)
-        await setup.store.embedMissing()
-        #expect(try await setup.store.search("workout").count == 1)
-        setup.now = Day("2026-11-27")!.at(hour: 23, minute: 30, in: setup.calendar)
-        await setup.store.endOfDay { _ in "" }
-        #expect(try await setup.store.search("workout").isEmpty)
-        #expect(try await setup.store.fingerprintCounts() == (0, 0))
-    }
-
     @Test func aLostIndexIsRebuiltWithItsFingerprints() async throws {
         let setup = Setup()
         try await setup.store.add("Gym membership renewed")
@@ -274,7 +267,7 @@ struct SummarySearchTests {
 
 struct MergingTests {
     private func note(_ id: String) -> Found {
-        .note(Entry(id: id, at: .now, text: id, record: nil, source: nil, isTemporary: false))
+        .note(Entry(id: id, at: .now, text: id, record: nil, source: nil))
     }
 
     @Test func foundBothWaysComesFirst() {
@@ -289,5 +282,28 @@ struct MergingTests {
 
     @Test func keepsToTheLimit() {
         #expect(NotesStore.merged([((0 ..< 30).map { note("\($0)") }, 1)], limit: 5).map(\.id) == ["0", "1", "2", "3", "4"])
+    }
+}
+
+/// A save only indexes its own line, unless the file was edited by hand since.
+struct QuickSaveTests {
+    @Test func aHandEditBetweenSavesIsStillPickedUp() async throws {
+        let setup = Setup()
+        try await setup.store.add("First")
+        let url = setup.folder.appending(path: "2026-11-27.md")
+        try (String(contentsOf: url, encoding: .utf8) + "- 15:00 · Typed by hand\n").write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(5)], ofItemAtPath: url.path)
+        try await setup.store.add("Second")
+        let day = try await setup.store.days(from: Day("2026-11-27")!, to: Day("2026-11-27")!)
+        #expect(Set(day.first?.entries.map(\.text) ?? []) == ["First", "Second", "Typed by hand"])
+        #expect(try await setup.store.search("hand").count == 1)
+    }
+
+    @Test func manySavesStayFast() async throws {
+        let setup = Setup()
+        let start = ContinuousClock.now
+        for number in 0 ..< 500 { try await setup.store.add("Note number \(number)") }
+        #expect(ContinuousClock.now - start < .seconds(5))
+        #expect(try await setup.store.search("number 499").first?.text == "Note number 499")
     }
 }

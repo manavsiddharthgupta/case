@@ -1,3 +1,4 @@
+import CaseCore
 import Foundation
 
 /// A reminder that waits for something to happen on the Mac, rather than for a time.
@@ -43,11 +44,7 @@ public struct ArrivedFile: Sendable, Equatable {
         self.created = created
     }
 
-    /// Browsers write to a temporary name until the download finishes.
-    var isFinished: Bool {
-        let partial = [".crdownload", ".download", ".part", ".partial"]
-        return !name.hasPrefix(".") && !partial.contains { name.lowercased().hasSuffix($0) }
-    }
+    var isFinished: Bool { !Downloads.isUnfinished(name) }
 
     /// Every word of the phrase starts a word of the name: "airtel invoice" matches "Airtel_Invoices-Nov.pdf".
     func matches(_ phrase: String) -> Bool {

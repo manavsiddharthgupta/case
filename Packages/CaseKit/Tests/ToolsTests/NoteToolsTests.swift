@@ -29,6 +29,47 @@ struct NoteToolsTests {
         #expect(text.contains("- task: no amounts (1)"))
     }
 
+    @Test func incomeIsNeverAddedToSpending() {
+        let records = [
+            entry("a", "Groceries", Record(kind: "purchase", amount: 1000, currency: "INR")),
+            entry("b", "Salary", Record(kind: "income", amount: 85000, currency: "INR")),
+        ]
+        let text = NoteTools.summary(of: records, groupedBy: "kind", calendar: calendar)
+        #expect(text.contains("Total: ₹1,000.00; income ₹85,000.00"))
+        #expect(text.contains("- income: income ₹85,000.00 (1)"))
+        #expect(text.contains("- purchase: ₹1,000.00 (1)"))
+    }
+
+    @Test func fileNotesSayWhereTheFileIsAndWhatItCovers() {
+        var statement = entry("s1", "GPay statement, Aug to Oct 2026")
+        statement.file = NoteFile(path: "~/Downloads/gpay.pdf", covers: Day("2026-08-01")! ... Day("2026-10-31")!)
+        #expect(NoteTools.line(statement, withDay: false, calendar: calendar)
+            .hasSuffix(" · GPay statement, Aug to Oct 2026 · file ~/Downloads/gpay.pdf, covers 2026-08-01 to 2026-10-31"))
+        var bill = entry("b1", "Airtel bill")
+        bill.file = NoteFile(path: "~/Downloads/airtel.pdf")
+        #expect(NoteTools.line(bill, withDay: false, calendar: calendar).hasSuffix(" · Airtel bill · file ~/Downloads/airtel.pdf"))
+    }
+
+    @Test func addingUpKeepsPaidAndReceivedApart() {
+        let text = Counted.summary(of: [
+            Counted(what: "Swiggy, 5 Oct", amount: Decimal(string: "412.50")!, currency: "INR", direction: .paid),
+            Counted(what: "Airtel, 3 Oct", amount: 649, currency: "INR", direction: .paid),
+            Counted(what: "From Rahul, 12 Oct", amount: 2000, currency: "INR", direction: .received),
+            Counted(what: "Netflix", amount: 15, currency: "USD", direction: .paid),
+        ])
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(lines.prefix(5) == ["Paid: ₹1,061.50 + \(NoteTools.money(15, "USD")!) (3)", "Received: ₹2,000.00 (1)", "", "Counted:", "- Swiggy, 5 Oct · paid ₹412.50"])
+        #expect(lines.count == 8)
+    }
+
+    @Test func amountsComeAsNumbersOrText() {
+        #expect(Counted(["what": "Swiggy", "amount": "₹1,299.00", "direction": "paid"])?.amount == 1299)
+        #expect(Counted(["what": "Swiggy", "amount": .number(412.5), "direction": "paid", "currency": "inr"])?.currency == "INR")
+        #expect(Counted(["what": "Swiggy", "amount": .number(412), "direction": "spent"]) == nil)
+        #expect(Counted(["what": "Swiggy", "direction": "paid"]) == nil)
+        #expect(Counted(["what": "Refund", "amount": .number(-250), "direction": "received"])?.amount == 250)
+    }
+
     @Test func linesCarryIdsAndRecordDetails() {
         let line = NoteTools.line(
             entry("a1b2c3d4", "Booked a flight to Delhi", Record(kind: "booking", happens: Day("2026-12-12"), merchant: "IndiGo")),

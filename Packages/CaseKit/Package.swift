@@ -31,7 +31,7 @@ let package = Package(
             .product(name: "Tokenizers", package: "swift-transformers"),
         ]),
         .target(name: "Notes", dependencies: ["CaseCore", "Safety", .product(name: "GRDB", package: "GRDB.swift")]),
-        .target(name: "Capture", dependencies: ["CaseCore", "Safety"]),
+        .target(name: "Capture", dependencies: ["CaseCore", "Safety", "Notes", "Hands"]),
         .target(name: "Connections", dependencies: ["CaseCore", "Safety"]),
         .target(name: "Meetings", dependencies: ["CaseCore"]),
         .target(name: "Reminders", dependencies: ["CaseCore"]),
@@ -49,6 +49,7 @@ let package = Package(
         .testTarget(name: "NotesTests", dependencies: ["Notes", "CaseCore"]),
         .testTarget(name: "EmbeddingsTests", dependencies: ["Embeddings", "CaseCore", "Notes"]),
         .testTarget(name: "RemindersTests", dependencies: ["Reminders"]),
+        .testTarget(name: "CaptureTests", dependencies: ["Capture", "Notes", "CaseCore", "Safety", "Brain"]),
         .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands", "Notes", "Reminders"]),
         .testTarget(name: "NotchUITests", dependencies: ["NotchUI"], swiftSettings: mainActor),
     ]

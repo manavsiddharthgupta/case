@@ -56,6 +56,7 @@ extension LiveEmbeddingTests {
     /// The download a new user gets: a few files missing, fetched from Hugging Face at the pinned build.
     @Test func downloadsWhatsMissing() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "models-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
         let model = folder.appending(path: QwenEmbedder.Model.fourBit.name)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: Paths.models.appending(path: QwenEmbedder.Model.fourBit.name), to: model)
@@ -74,6 +75,7 @@ extension LiveEmbeddingTests {
 
     @Test func aFailedDownloadLeavesNoHalfFile() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "models-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
         let missing = QwenEmbedder.Model(name: "Qwen3-Embedding-0.6B-4bit-DWQ", revision: String(repeating: "0", count: 40),
                                          files: ["config.json": 937], closeEnough: 0.62)
         let embedder = QwenEmbedder(missing, in: folder)

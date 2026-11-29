@@ -15,6 +15,10 @@ private final class Setup: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
+    deinit {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
     func file(_ name: String) -> String? {
         try? String(contentsOf: folder.appending(path: name), encoding: .utf8)
     }
@@ -31,21 +35,21 @@ struct NoteLineTests {
         return calendar
     }()
 
-    @Test(arguments: [false, true])
-    func readsBackWhatItWrites(temporary: Bool) {
+    @Test func readsBackWhatItWrites() {
         let entry = Entry(
             id: "a1b2c3d4", at: Day("2026-11-27")!.at(hour: 14, minute: 5, in: calendar), text: "Bought IndiGo BLR → DEL · ₹6,240",
             record: Record(kind: "purchase", happens: Day("2026-12-12"), amount: Decimal(string: "6240.50"), currency: "INR", merchant: "IndiGo"),
-            source: "Chrome — IndiGo", isTemporary: temporary
+            source: "Chrome — IndiGo",
+            file: NoteFile(path: "~/Downloads/IndiGo ticket.pdf", covers: Day("2026-12-12")! ... Day("2026-12-12")!)
         )
         let line = NoteLine.text(of: entry, in: calendar)
-        #expect(line.hasPrefix(temporary ? "- 2026-11-27 14:05 · Bought" : "- 14:05 · Bought"))
-        #expect(NoteLine.entries(in: line, day: temporary ? nil : Day("2026-11-27"), name: "x.md", calendar: calendar) == [entry])
+        #expect(line.hasPrefix("- 14:05 · Bought"))
+        #expect(NoteLine.entries(in: line, day: Day("2026-11-27")!, name: "x.md", calendar: calendar) == [entry])
     }
 
     @Test func handTypedLinesAreNotesToo() {
         let file = "# Friday\n\n- called the bank\nPick up keys\n- 09:30 · Standup moved to 10"
-        let entries = NoteLine.entries(in: file, day: Day("2026-11-27"), name: "2026-11-27.md", calendar: calendar)
+        let entries = NoteLine.entries(in: file, day: Day("2026-11-27")!, name: "2026-11-27.md", calendar: calendar)
         #expect(entries.map(\.text) == ["called the bank", "Pick up keys", "Standup moved to 10"])
         #expect(entries.map(\.id) == ["2026-11-27.md-3", "2026-11-27.md-4", "2026-11-27.md-5"])
     }
@@ -189,19 +193,13 @@ struct EndOfDayTests {
         #expect(asked.count == 0)
     }
 
-    @Test func temporaryNotesLastUntil11pm() async throws {
+    @Test func everyNoteStaysAfter11pm() async throws {
         let setup = Setup()
-        try await setup.store.add("Parked at B2", temporary: true)
+        try await setup.store.add("Parked at B2")
+        setup.move(to: "2026-11-28", hour: 8)
+        await setup.store.endOfDay { _ in "Parked at B2." }
         #expect(try await setup.store.search("parked").count == 1)
-
-        setup.move(to: "2026-11-27", hour: 22)
-        await setup.store.endOfDay { _ in "" }
-        #expect(try await setup.store.search("parked").count == 1)
-
-        setup.move(to: "2026-11-27", hour: 23)
-        await setup.store.endOfDay { _ in "" }
-        #expect(try await setup.store.search("parked").isEmpty)
-        #expect(setup.file("for-now.md")?.contains("Parked") == false)
+        #expect(setup.file("2026-11-27.md")?.contains("Parked at B2") == true)
     }
 
     @Test func nextRunIsTheComing11pm() async throws {
@@ -209,6 +207,40 @@ struct EndOfDayTests {
         let calendar = setup.calendar
         #expect(setup.store.nextEndOfDay(after: setup.now) == Day("2026-11-27")!.at(hour: 23, in: calendar))
         #expect(setup.store.nextEndOfDay(after: Day("2026-11-27")!.at(hour: 23, in: calendar)) == Day("2026-11-28")!.at(hour: 23, in: calendar))
+    }
+}
+
+/// A note about a file remembers where the file is and the days it covers, and is found by those days.
+struct FileNoteTests {
+    private let statement = NoteFile(path: "~/Downloads/gpay.pdf", covers: Day("2026-08-01")! ... Day("2026-10-31")!)
+
+    @Test func aNoteRemembersItsFileAfterARebuild() async throws {
+        let setup = Setup()
+        let entry = try await setup.store.add("GPay statement, 1 Aug to 31 Oct 2026", file: statement)
+        let line = try #require(setup.file("2026-11-27.md")?.split(separator: "\n").last)
+        for fact in [#""path":"~/Downloads/gpay.pdf""#, #""from":"2026-08-01""#, #""to":"2026-10-31""#] { #expect(line.contains(fact)) }
+        let rebuilt = try NotesStore(folder: setup.folder, index: nil, calendar: setup.calendar) { setup.now }
+        #expect(try await rebuilt.note(entry.id)?.file == statement)
+    }
+
+    @Test func filesAreFoundByTheDaysTheyCover() async throws {
+        let setup = Setup()
+        try await setup.store.add("GPay statement", file: statement)
+        try await setup.store.add("Airtel bill", file: NoteFile(path: "~/Downloads/airtel.pdf"))
+        try await setup.store.add("Priya's birthday is 4 March")
+        let texts = { (from: String?, to: String?) in
+            try await setup.store.files(from: from.flatMap(Day.init), to: to.flatMap(Day.init)).map(\.text)
+        }
+        #expect(try await texts("2026-10-01", "2026-10-31") == ["GPay statement"])
+        #expect(try await texts("2026-10-31", "2026-11-05") == ["GPay statement"], "an overlap is enough")
+        #expect(try await texts("2026-11-01", "2026-11-27") == ["Airtel bill"], "a file with no period goes by when it came")
+        #expect(try await texts("2026-07-01", "2026-07-31").isEmpty)
+        #expect(try await texts(nil, nil) == ["GPay statement", "Airtel bill"])
+    }
+
+    @Test(arguments: [("2026-10-31", "2026-08-01"), ("2026-08-01", "soon"), ("2026-08-01", "")])
+    func aBrokenPeriodIsLeftOut(from: String, to: String) {
+        #expect(NoteFile.covering(from: from, to: to) == nil)
     }
 }
 

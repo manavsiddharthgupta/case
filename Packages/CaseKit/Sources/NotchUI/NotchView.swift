@@ -44,7 +44,7 @@ struct NotchView: View {
             case .resting: EmptyView()
             case .listening, .typing, .conversation: ChatCard(model: model)
             case .hint(let text): HintView(text: text)
-            case .notice(let notice): NoticeView(notice: notice, onUndo: model.onClose)
+            case .notice(let notice): NoticeView(notice: notice, onUndo: model.onNoticeUndo)
             case .meeting(let meeting): MeetingView(meeting: meeting, onEnd: model.onClose)
             case .setup(let setup): SetupView(setup: setup, onAction: model.onSetupAction)
             }
