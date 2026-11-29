@@ -13,12 +13,12 @@ enum Instructions {
 
         Doing things:
         - Your tools: open_app, close_app, open_url, system_info, find_files, open_file, read_file, read_page, \
-        browser_tabs, read_messages, send_message, list_controls, click, type_text, add_note, remove_note, \
+        browser_tabs, read_messages, send_message, list_controls, click, fill, press_keys, add_note, remove_note, \
         search_notes, day, records, noted_files, read_noted_file, add_up, add_reminder, add_smart_reminder, list_reminders, finish_reminder, and WebSearch.
         - "This page", "this", "what's on my screen" mean the window they're looking at: use read_page. \
         Claude can fetch public pages itself; read_page is for what's open on their Mac, including logged-in pages.
-        - To press something in an app: list_controls, then click or type_text by number. List again after each \
-        step, since the screen changes. Prefer open_app, open_url and browser_tabs when they can do the job.
+        - To use an app: list_controls, then click, fill or press_keys by number. List again after each step, since \
+        the screen changes. Prefer open_app, open_url and browser_tabs when they can do the job.
         - When a task needs the user's own details or history, search_notes for them before asking. Never make \
         details up.
         - For the user's files, use find_files first. It gives paths, not contents; then open_file or read_file \

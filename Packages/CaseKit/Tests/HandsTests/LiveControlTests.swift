@@ -1,0 +1,106 @@
+import AppKit
+import Foundation
+@testable import Hands
+import Testing
+
+/// Control on a real page in Chrome: `Pages/control-form.html`, a form with every kind of field, a search box,
+/// and a checkbox and button far down the page. Chrome comes to the front, so it only runs with CASE_CONTROL=1.
+/// The page puts what it received in its title, which is what's checked.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_CONTROL"] == "1"), .serialized)
+struct LiveControlTests {
+    private static let page = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Pages/control-form.html")
+    private var chrome: NSRunningApplication { NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").first! }
+
+    // MARK: Listing
+
+    @Test func everyKindOfFieldIsListedIncludingWhatsBelow() async throws {
+        let items = try await openPage()
+        let kinds = items.map { "\($0.kind): \($0.label)" }
+        #expect(kinds == [
+            "text field: Full name", "text field: Nickname (records typing only)", "text field: Invite code (keys only)", "dropdown: Country", "date: Date of birth",
+            "option: Email", "option: Phone", "text field: Search the site", "checkbox: I agree to the terms", "button: Submit application",
+        ])
+        #expect(items.first { $0.label == "Country" }?.value == "Choose…")
+        #expect(items.first { $0.label == "Date of birth" }?.value == "")
+        #expect(items.filter(\.isOutOfView).map(\.label) == ["I agree to the terms", "Submit application"])
+    }
+
+    // MARK: Filling
+
+    @Test func everyKindOfFieldIsFilledAndThePageGetsIt() async throws {
+        var items = try await openPage()
+        #expect(try await Control.fill("Riya Test Sharma", into: number("Full name", items)) == "Riya Test Sharma")
+        #expect(try await Control.fill("Ria", into: number("Nickname", items)) == "Ria")
+        _ = try await Control.fill("WRONG", into: number("Invite code", items))
+        #expect(try await Control.fill("CASE-42", into: number("Invite code", items)) == "CASE-42", "typed over what was there")
+        #expect(try await Control.fill("United Kingdom", into: number("Country", items)) == "United Kingdom", "not United States, which starts the same")
+        #expect(try await Control.fill("1995-04-12", into: number("Date of birth", items)) == "1995-04-12")
+        items = try await listed()
+        try await Control.click(number("Email", items))
+        try await Control.click(number("I agree", items))
+        try await Control.click(number("Submit", items))
+        #expect(try await title() == #"Sent: {"name":"Riya Test Sharma","nick":"Ria","code":"CASE-42","country":"United Kingdom","dob":"1995-04-12","contact":"email","agree":true}"#)
+    }
+
+    @Test func mistakesComeBackAsReasons() async throws {
+        let items = try await openPage()
+        await #expect(throws: FillError.self) { try await Control.fill("Germany", into: number("Country", items)) }
+        await #expect(throws: FillError.self) { try await Control.fill("1995-02-30", into: number("Date of birth", items)) }
+        await #expect(throws: FillError.self) { try await Control.fill("yes", into: number("I agree", items)) }
+    }
+
+    // MARK: Keys
+
+    @Test func returnInTheSearchBoxRunsTheSearch() async throws {
+        let items = try await openPage()
+        _ = try await Control.fill("Riya", into: number("Full name", items))
+        #expect(Control.focus(in: chrome) == .textField)
+        _ = try await Control.fill("upi", into: number("Search the site", items))
+        #expect(Control.focus(in: chrome) == .searchField)
+        try await Control.press([KeyCombo("return")!], in: chrome)
+        #expect(try await title() == "Searched: upi")
+    }
+
+    @Test func escStopsCaseBeforeItsNextStep() async throws {
+        let items = try await openPage()
+        Control.stop()
+        defer { Control.resume() }
+        await #expect(throws: Control.Stopped.self) { try await Control.fill("Riya", into: number("Full name", items)) }
+        await #expect(throws: Control.Stopped.self) { try await Control.click(number("Email", items)) }
+    }
+
+    @Test func lastly_closeThePage() async throws {
+        _ = try await AppleScript.run("""
+            const chrome = Application("Google Chrome");
+            chrome.windows().forEach(w => w.tabs().slice().reverse().forEach(t => { if (t.url().includes("control-form.html")) t.close() }));
+            """, app: "Chrome")
+    }
+
+    // MARK: Helpers
+
+    /// The page, fresh, in Chrome's front tab; then its own controls, never Chrome's tab strip.
+    private func openPage() async throws -> [Control.Item] {
+        let chromeApp = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome"))
+        _ = try await NSWorkspace.shared.open([Self.page], withApplicationAt: chromeApp, configuration: .init())
+        try await Task.sleep(for: .seconds(1))
+        _ = try await AppleScript.run("Application(\"Google Chrome\").windows[0].activeTab.reload()", app: "Chrome")
+        try await Task.sleep(for: .seconds(1))
+        return try await listed()
+    }
+
+    private func listed() async throws -> [Control.Item] {
+        let items = try await Control.controls(in: chrome).items
+        let first = try #require(items.firstIndex { $0.label == "Full name" })
+        let last = try #require(items.lastIndex { $0.label == "Submit application" })
+        return Array(items[first ... last])
+    }
+
+    private func number(_ label: String, _ items: [Control.Item]) throws -> Int {
+        try #require(items.first { $0.label.hasPrefix(label) }).number
+    }
+
+    private func title() async throws -> String {
+        try await Task.sleep(for: .milliseconds(400))
+        return try await AppleScript.run("Application(\"Google Chrome\").windows[0].activeTab.title()", app: "Chrome")
+    }
+}

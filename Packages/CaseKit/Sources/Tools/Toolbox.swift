@@ -1,13 +1,14 @@
 import Brain
 import CaseCore
 import Foundation
+import Hands
 import Notes
 import Reminders
 
 /// Every tool Claude can call, and how each call is shown as a step in the notch.
 public enum Toolbox {
     public static func tools(notes: NotesStore?, reminders: ReminderBook?, confirm: @escaping Confirm) -> [Tool] {
-        let tools = [AppTools.all, FileTools.all, BrowserTools.all, ScreenTools.all, MessageTools.all].flatMap { $0(confirm) }
+        let tools = [AppTools.all, FileTools.all, BrowserTools.all, ControlTools.all, MessageTools.all].flatMap { $0(confirm) } + PageTools.all
         let memory = (notes.map { NoteTools.all(notes: $0) } ?? []) + ReminderTools.all(book: reminders, confirm: confirm)
         return (tools + memory).map(recorded)
     }
@@ -17,8 +18,10 @@ public enum Toolbox {
         "read_page", "read_messages", "list_controls", "search_notes", "day", "records", "remove_note", "list_reminders", "finish_reminder",
         "read_file", "noted_files", "read_noted_file", "add_up",
     ]
+    /// Replies that repeat what the user's fields hold, even when they fail ("it shows India").
+    private static let privateReplies: Set = ["fill"]
     private static let unloggedInputs = [
-        "send_message": "text", "type_text": "text", "add_note": "text", "add_reminder": "text", "add_smart_reminder": "text",
+        "send_message": "text", "fill": "value", "add_note": "text", "add_reminder": "text", "add_smart_reminder": "text",
         "add_up": "items",
     ]
 
@@ -27,7 +30,7 @@ public enum Toolbox {
         var recorded = tool
         recorded.run = { input in
             let result = await tool.run(input)
-            let reply = unloggedReplies.contains(tool.name) && !result.isError
+            let reply = unloggedReplies.contains(tool.name) && !result.isError || privateReplies.contains(tool.name)
                 ? "(\(result.text.count) characters, not kept)"
                 : String(result.text.prefix(400))
             var logged = input.object ?? [:]
@@ -59,8 +62,9 @@ public enum Toolbox {
         case "read_messages": input["person"]?.string.map { "Reading messages with \($0)" } ?? "Reading your messages"
         case "send_message": "Sending to \(input["to"]?.string ?? "them")"
         case "list_controls": input["app"]?.string.map { "Looking at \($0)" } ?? "Looking at your screen"
-        case "click": "Clicking"
-        case "type_text": "Typing"
+        case "click": controlLabel(input).map { "Clicking \($0)" } ?? "Clicking"
+        case "fill": fillLabel(input)
+        case "press_keys": "Pressing " + KeysLabel.spoken(input["keys"]?.string ?? "keys")
         case "add_note": "Saving a note"
         case "remove_note": "Removing a note"
         case "search_notes": "Searching your notes"
@@ -82,6 +86,21 @@ public enum Toolbox {
         return "Searching your files"
     }
 
+    /// The name of the control a click or fill is about, from the last list: "Submit application".
+    private static func controlLabel(_ input: JSON) -> String? {
+        input["number"]?.int.flatMap(Control.label(of:)).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// "Typing in Full name", "Choosing India", "Setting Date of birth". What's typed isn't shown.
+    private static func fillLabel(_ input: JSON) -> String {
+        let label = controlLabel(input)
+        return switch input["number"]?.int.flatMap(Control.kind(of:)) {
+        case "dropdown": "Choosing " + (input["value"]?.string ?? label ?? "an option")
+        case "date": "Setting " + (label ?? "the date")
+        default: label.map { "Typing in \($0)" } ?? "Typing"
+        }
+    }
+
     private static func tabsLabel(_ input: JSON) -> String {
         let count = input["tabs"]?.array?.count ?? 0
         return switch input["action"]?.string {
@@ -95,5 +114,18 @@ public enum Toolbox {
     static func schema(_ properties: [String: JSON], optional: Set<String> = []) -> JSON {
         let required = properties.keys.filter { !optional.contains($0) }.sorted()
         return ["type": "object", "properties": .object(properties), "required": .array(required.map(JSON.string))]
+    }
+}
+
+/// Keys as people say them in the notch: "Return", "⌘S", "Tab Tab".
+enum KeysLabel {
+    private static let symbols = ["ctrl": "⌃", "option": "⌥", "shift": "⇧", "cmd": "⌘"]
+
+    static func spoken(_ keys: String) -> String {
+        keys.split(separator: " ").map { word in
+            guard let combo = KeyCombo(String(word)) else { return String(word) }
+            let key = combo.key.count == 1 ? combo.key.uppercased() : combo.key.capitalized
+            return combo.modifiers.compactMap { symbols[$0] }.joined() + key
+        }.joined(separator: " ")
     }
 }

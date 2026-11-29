@@ -60,10 +60,22 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 
 ## Screen, Chrome and Messages
 
-- **`read_page`, `list_controls`, `click`, `type_text`** use Accessibility (`Hands/Accessibility.swift`). Chrome and
-  Electron apps are asked to build their page tree (`AXEnhancedUserInterface`, which stays on until they quit).
-  Clicks on buttons that send, pay, buy, delete, submit or sign out ask first (`ClickPolicy`). Password fields are
-  never read or typed into.
+- **`read_page`** reads a window's text through Accessibility (`Hands/Accessibility.swift`). Chrome and Electron
+  apps are asked to build their page tree (`AXEnhancedUserInterface`, which stays on until they quit).
+- **Control** (`Hands/Control/`) uses an app's window like a person would, without moving the user's pointer:
+  - `list_controls` numbers the window's buttons, links, fields, dropdowns, dates, checkboxes and tabs, with what
+    each shows; controls further down a page are listed as out of view and scrolled to when used.
+  - `click` presses one. `fill` puts a value in a text field, a dropdown or a date, and checks the field shows it:
+    a Mac app's dropdown has its option pressed in its menu, a web page's has the option typed by name; a Mac date
+    picker is set whole, a web page's date is typed box by box in its day/month/year order. Dates always read
+    `1995-04-12`. Before typing, fill makes sure the cursor is in that field, so no key lands on the page.
+  - `press_keys` sends keys like `tab`, `return` or `cmd+s` to that app only, with exactly the modifiers asked
+    for, using the user's keyboard layout for letters.
+  - Safety (`ControlPolicy`): buttons and menu items that send, pay, buy, delete, submit or sign out ask first;
+    Return asks unless it's in a search field (and Space unless it's in a text field) before any key that moves
+    focus; Return with a modifier, ⌘Q, ⌘W and ⌘⌫ ask; Shut Down, Restart, Sleep, Lock Screen, Force
+    Quit and logging out of the Mac are never pressed; Passwords, Keychain Access and the Settings panes that hand
+    out permissions are off limits. Password fields are never read or typed into. Esc stops Case between steps.
 - **`browser_tabs`** uses Chrome's own scripting through `osascript`; incognito windows are left out.
 - **`read_messages`** reads `~/Library/Messages/chat.db` read-only, which needs Full Disk Access. **`send_message`**
   goes through the Messages app and always shows the message to approve first. Names come from Contacts.

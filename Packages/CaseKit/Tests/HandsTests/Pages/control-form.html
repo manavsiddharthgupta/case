@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Case control test</title>
+<style>body{font-family:-apple-system;max-width:560px;margin:30px auto}label{display:block;margin-top:14px}input,select,textarea{font-size:15px}</style></head><body>
+<h1>Control test</h1>
+<label>Full name <input type="text" name="full_name"></label>
+<label>Nickname (records typing only) <input type="text" id="nick"></label>
+<label>Invite code (keys only) <input type="text" id="code"></label>
+<label>Country <select id="country"><option value="">Choose…</option><option>India</option><option>United States</option><option>United Kingdom</option></select></label>
+<label>Date of birth <input type="date" id="dob"></label>
+<fieldset><legend>Preferred contact</legend>
+  <label><input type="radio" name="contact" value="email"> Email</label>
+  <label><input type="radio" name="contact" value="phone"> Phone</label></fieldset>
+<label>Search the site <input type="search" id="q" placeholder="Search"></label>
+<div style="height:1800px"></div>
+<label><input type="checkbox" id="agree"> I agree to the terms</label>
+<button id="go">Submit application</button>
+<script>
+let nick = "";  // like a React field: only what arrives as typing counts
+document.getElementById("nick").addEventListener("input", e => nick = e.target.value);
+// Like a strict web app: a value that arrives without a key press is put back.
+let code = "", keyed = false;
+const codeField = document.getElementById("code");
+codeField.addEventListener("keydown", () => keyed = true);
+codeField.addEventListener("input", e => { if (keyed) code = e.target.value; else e.target.value = code; keyed = false; });
+document.getElementById("go").onclick = () => {
+  const v = id => document.getElementById(id);
+  document.title = "Sent: " + JSON.stringify({ name: document.querySelector("[name=full_name]").value, nick, code, country: v("country").value,
+    dob: v("dob").value, contact: (document.querySelector("[name=contact]:checked")||{}).value || "", agree: v("agree").checked });
+};
+document.getElementById("q").addEventListener("keydown", e => { if (e.key === "Enter") document.title = "Searched: " + e.target.value; });
+</script></body></html>

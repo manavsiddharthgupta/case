@@ -10,11 +10,11 @@ struct TypingTests {
         ("4111 1111 1111 1111", "4111111111111111"),
     ])
     func aFieldThatShowsTheTextItsOwnWayTookIt(_ shown: String, _ typed: String) {
-        #expect(ScreenControl.sameText(shown, typed))
+        #expect(Control.sameText(shown, typed))
     }
 
     @Test(arguments: [("", "Riya"), ("Riy", "Riya"), ("Old text", "New text"), ("54321", "12345")])
     func aFieldThatKeptOtherTextDidNot(_ shown: String, _ typed: String) {
-        #expect(!ScreenControl.sameText(shown, typed))
+        #expect(!Control.sameText(shown, typed))
     }
 }

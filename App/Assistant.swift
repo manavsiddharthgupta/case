@@ -243,7 +243,9 @@ final class Assistant {
         switch model.mode {
         case .listening: cancelListening()
         case .typing: model.exchanges.isEmpty ? endInput() : forget()
-        case .conversation where model.exchanges.last?.status == .working: Task { await agent?.interrupt() }
+        case .conversation where model.exchanges.last?.status == .working:
+            Control.stop()
+            Task { await agent?.interrupt() }
         case .conversation, .meeting, .hint: forget()
         case .notice: model.mode = .resting
         // Reminder cards only close from their buttons: Esc pressed in another app shouldn't dismiss one.
@@ -266,6 +268,7 @@ final class Assistant {
         confirmations.denyAll()
         forgetIfQuiet()
         lastActive = .now
+        Control.resume()
         let exchange = Exchange(question: question)
         model.exchanges.append(exchange)
         model.mode = .conversation
