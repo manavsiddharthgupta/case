@@ -51,6 +51,24 @@ public enum ControlPolicy {
         return ClickPolicy.asksFirst(label) ? .ask("Click \u{201C}\(label)\u{201D}?") : .go
     }
 
+    // MARK: Menus
+
+    /// Menu items that hand work to other apps (Services) or fill in passwords.
+    private static var closedMenus: Regex<Substring> { /(?i)^services$|\bpasswords?\b|\bkeychain\b/ }
+    /// Menu items that end or undo work without a button that says so.
+    private static var carefulMenus: Regex<Substring> { /(?i)\b(?:quit|close|revert|clear|replace)\b/ }
+
+    /// A path through an app's menus, like ["File", "Export…"]. Every step counts: "Revert To › Last Saved" reverts.
+    public static func check(menu path: [String]) -> Verdict {
+        if let never = path.first(where: neverPresses) { return .refuse("Case never chooses \u{201C}\(never)\u{201D}; the user does that themselves.") }
+        if let closed = path.first(where: { $0.contains(closedMenus) }) {
+            return .refuse("Case doesn't use \u{201C}\(closed)\u{201D}; the user does that themselves.")
+        }
+        let written = path.joined(separator: " \u{203A} ")
+        let isCareful = path.contains { ClickPolicy.asksFirst($0) || $0.contains(carefulMenus) }
+        return isCareful ? .ask("Choose \(written)?") : .go
+    }
+
     // MARK: Keys
 
     /// Shortcuts that lock, log out or force quit.
@@ -86,11 +104,16 @@ public enum ControlPolicy {
         var verdicts: [Verdict] = []
         for combo in combos {
             verdicts.append(check(key: combo, focus: focusKnown ? focus : .other))
-            let isCharacter = combo.count == 1 || combo.hasPrefix("shift+") && combo.count == 7
-            if !isCharacter && !staysPut.contains(combo) { focusKnown = false }
+            if !typesCharacter(combo) && !staysPut.contains(combo) { focusKnown = false }
         }
         if let refusal = verdicts.lazy.compactMap(\.refusal).first { return .refuse(refusal) }
         return verdicts.lazy.compactMap(\.question).first.map(Verdict.ask) ?? .go
+    }
+
+    /// A key that types something, like "a" or "shift+a", rather than a command or a move.
+    private static func typesCharacter(_ combo: String) -> Bool {
+        let parts = combo.split(separator: "+", omittingEmptySubsequences: false)
+        return parts.last?.count == 1 && parts.dropLast().allSatisfy { $0 == "shift" }
     }
 
     private static func check(key combo: String, focus: Focus) -> Verdict {

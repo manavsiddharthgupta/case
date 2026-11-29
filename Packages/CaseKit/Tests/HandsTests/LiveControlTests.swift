@@ -84,14 +84,19 @@ struct LiveControlTests {
         _ = try await NSWorkspace.shared.open([Self.page], withApplicationAt: chromeApp, configuration: .init())
         try await Task.sleep(for: .seconds(1))
         _ = try await AppleScript.run("Application(\"Google Chrome\").windows[0].activeTab.reload()", app: "Chrome")
-        try await Task.sleep(for: .seconds(1))
+        // Chrome can take a few seconds to come forward and show the page.
+        for _ in 0 ..< 10 {
+            try await Task.sleep(for: .milliseconds(500))
+            if let items = try? await listed() { return items }
+        }
         return try await listed()
     }
 
     private func listed() async throws -> [Control.Item] {
         let items = try await Control.controls(in: chrome).items
-        let first = try #require(items.firstIndex { $0.label == "Full name" })
-        let last = try #require(items.lastIndex { $0.label == "Submit application" })
+        guard let first = items.firstIndex(where: { $0.label == "Full name" }),
+              let last = items.lastIndex(where: { $0.label == "Submit application" })
+        else { throw ScreenError.empty("the test page") }
         return Array(items[first ... last])
     }
 

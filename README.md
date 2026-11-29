@@ -71,7 +71,10 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     `1995-04-12`. Before typing, fill makes sure the cursor is in that field, so no key lands on the page.
   - `press_keys` sends keys like `tab`, `return` or `cmd+s` to that app only, with exactly the modifiers asked
     for, using the user's keyboard layout for letters.
-  - Safety (`ControlPolicy`): buttons and menu items that send, pay, buy, delete, submit or sign out ask first;
+  - `menu` lists an app's menus and chooses items (`File > Export`), even while the app is behind others; the
+    Apple menu is never reached. Apps like Chrome show their items dimmed until they're in front, and Case says so.
+  - Safety (`ControlPolicy`): buttons and menu items that send, pay, buy, delete, submit or sign out ask first, and
+    so do menu items that quit, close, revert or clear; Services and password menu items are never chosen;
     Return asks unless it's in a search field (and Space unless it's in a text field) before any key that moves
     focus; Return with a modifier, ⌘Q, ⌘W and ⌘⌫ ask; Shut Down, Restart, Sleep, Lock Screen, Force
     Quit and logging out of the Mac are never pressed; Passwords, Keychain Access and the Settings panes that hand

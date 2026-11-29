@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 
 public enum FillError: LocalizedError {
-    case notAField(String, kind: String)
+    case notAField(String, kind: Control.Kind)
     case notADate(String)
     case noSuchOption(String, options: [String])
     case notFocused(String)
@@ -35,9 +35,9 @@ extension Control {
         try await bringIntoView(control)
         let name = control.label.isEmpty ? "that field" : control.label
         switch control.kind {
-        case "text field", "text box": return try await fillText(value, control, name: name)
-        case "dropdown": return try await choose(value, control)
-        case "date": return try await fillDate(value, control)
+        case .textField, .textBox: return try await fillText(value, control, name: name)
+        case .dropdown: return try await choose(value, control)
+        case .date: return try await fillDate(value, control)
         default: throw FillError.notAField(name, kind: control.kind)
         }
     }

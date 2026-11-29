@@ -16,7 +16,7 @@ public enum Toolbox {
     /// What's on the user's screen, in their messages and in their notes stays out of the log; only its length is kept.
     private static let unloggedReplies: Set = [
         "read_page", "read_messages", "list_controls", "search_notes", "day", "records", "remove_note", "list_reminders", "finish_reminder",
-        "read_file", "noted_files", "read_noted_file", "add_up",
+        "read_file", "noted_files", "read_noted_file", "add_up", "menu",
     ]
     /// Replies that repeat what the user's fields hold, even when they fail ("it shows India").
     private static let privateReplies: Set = ["fill"]
@@ -65,6 +65,7 @@ public enum Toolbox {
         case "click": controlLabel(input).map { "Clicking \($0)" } ?? "Clicking"
         case "fill": fillLabel(input)
         case "press_keys": "Pressing " + KeysLabel.spoken(input["keys"]?.string ?? "keys")
+        case "menu": menuLabel(input)
         case "add_note": "Saving a note"
         case "remove_note": "Removing a note"
         case "search_notes": "Searching your notes"
@@ -91,12 +92,18 @@ public enum Toolbox {
         input["number"]?.int.flatMap(Control.label(of:)).flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    /// "Using File › Export…", or "Looking at the menus".
+    private static func menuLabel(_ input: JSON) -> String {
+        let path = ControlTools.menuPath(input["path"]?.string ?? "")
+        return path.isEmpty ? "Looking at the menus" : "Using " + Control.written(path)
+    }
+
     /// "Typing in Full name", "Choosing India", "Setting Date of birth". What's typed isn't shown.
     private static func fillLabel(_ input: JSON) -> String {
         let label = controlLabel(input)
         return switch input["number"]?.int.flatMap(Control.kind(of:)) {
-        case "dropdown": "Choosing " + (input["value"]?.string ?? label ?? "an option")
-        case "date": "Setting " + (label ?? "the date")
+        case .dropdown: "Choosing " + (input["value"]?.string ?? label ?? "an option")
+        case .date: "Setting " + (label ?? "the date")
         default: label.map { "Typing in \($0)" } ?? "Typing"
         }
     }

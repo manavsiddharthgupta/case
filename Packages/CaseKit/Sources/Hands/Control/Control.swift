@@ -1,16 +1,31 @@
 import AppKit
 import ApplicationServices
 import CaseCore
+import Safety
 import Synchronization
 
 /// Case using an app's window like a person would, through Accessibility and without moving the user's pointer.
 /// `controls` lists what's in the front window, numbered; the actions take those numbers.
 public enum Control {
+    /// What sort of control something is, named the way Claude reads it in a list.
+    public enum Kind: String, Sendable, CustomStringConvertible {
+        case button, link, checkbox, option, dropdown, menu, slider, toggle, tab, date
+        case textField = "text field"
+        case textBox = "text box"
+
+        public var description: String { rawValue }
+
+        /// Takes typed text: a one-line field or a box.
+        public var takesText: Bool { self == .textField || self == .textBox }
+
+        /// Ticked or chosen, or not: a checkbox, or one option of several.
+        public var canBeOn: Bool { self == .checkbox || self == .option }
+    }
+
     /// One thing in a window that can be used: a button, a field, a dropdown.
     public struct Item: Sendable, Equatable {
         public var number: Int
-        /// "button", "text field", "dropdown", "date", "checkbox", …
-        public var kind: String
+        public var kind: Kind
         public var label: String
         /// What a field or dropdown shows. A date reads like "1995-04-12".
         public var value: String?
@@ -20,7 +35,7 @@ public enum Control {
         /// Further down (or up) the page; acting on it scrolls it into view first.
         public var isOutOfView: Bool
 
-        public init(number: Int, kind: String, label: String, value: String? = nil, isOn: Bool? = nil,
+        public init(number: Int, kind: Kind, label: String, value: String? = nil, isOn: Bool? = nil,
                     isEnabled: Bool = true, isOutOfView: Bool = false) {
             self.number = number
             self.kind = kind
@@ -50,11 +65,11 @@ public enum Control {
 
     // MARK: Listing
 
-    private static let kinds: [String: String] = [
-        kAXButtonRole: "button", "AXLink": "link", kAXCheckBoxRole: "checkbox", kAXRadioButtonRole: "option",
-        kAXPopUpButtonRole: "dropdown", kAXMenuButtonRole: "menu", kAXTextFieldRole: "text field", kAXTextAreaRole: "text box",
-        kAXComboBoxRole: "text field", kAXSliderRole: "slider", kAXDisclosureTriangleRole: "toggle", "AXTab": "tab",
-        "AXDateField": "date", "AXDateTimeArea": "date",
+    private static let kinds: [String: Kind] = [
+        kAXButtonRole: .button, "AXLink": .link, kAXCheckBoxRole: .checkbox, kAXRadioButtonRole: .option,
+        kAXPopUpButtonRole: .dropdown, kAXMenuButtonRole: .menu, kAXTextFieldRole: .textField, kAXTextAreaRole: .textBox,
+        kAXComboBoxRole: .textField, kAXSliderRole: .slider, kAXDisclosureTriangleRole: .toggle, "AXTab": .tab,
+        "AXDateField": .date, nativeDate: .date,
     ]
     private static let mostControls = 150
     private static let mostElements = 8_000
@@ -63,7 +78,7 @@ public enum Control {
     private static let listed = Mutex<[Int: Listed]>([:])
     struct Listed: @unchecked Sendable {
         var element: AXUIElement
-        var kind: String
+        var kind: Kind
         var label: String
     }
 
@@ -76,12 +91,12 @@ public enum Control {
         while let element = stack.popLast(), seen.count < mostElements {
             guard seen.insert(Accessibility.Element(element: element)).inserted else { continue }
             let info = Accessibility.attributes(of: element)
-            if let kind = kinds[info.role] ?? (info.subrole == "AXTabButton" ? "tab" : nil) {
+            if let kind = kinds[info.role] ?? (info.subrole == "AXTabButton" ? .tab : nil) {
                 let label = label(of: element, info)
                 // A control scrolled out of view has no height. Positions aren't checked: Chrome's go stale when its window moves.
                 let isOutOfView = info.frame.height <= 0
                 let canReach = !isOutOfView || actionNames(element).contains(scrollToVisible)
-                if canReach, !label.isEmpty || kind.hasPrefix("text") || kind == "date", found.count < mostControls {
+                if canReach, !label.isEmpty || kind.takesText || kind == .date, found.count < mostControls {
                     let item = Item(number: found.count + 1, kind: kind, label: label, value: value(of: element, kind, info),
                                     isOn: isOn(element, kind), isEnabled: info.isEnabled, isOutOfView: isOutOfView)
                     found.append((item, element))
@@ -89,7 +104,7 @@ public enum Control {
                     leftOut += 1
                 }
                 // The text inside a button, and the day, month and year inside a date, aren't controls of their own.
-                if kind != "menu" && !kind.hasPrefix("text") { continue }
+                if kind != .menu && !kind.takesText { continue }
             }
             stack += info.children.reversed()
         }
@@ -117,18 +132,18 @@ public enum Control {
     }
 
     /// What it shows: a field's text (never a password's), a dropdown's choice, a date's parts.
-    private static func value(of element: AXUIElement, _ kind: String, _ info: Accessibility.Attributes) -> String? {
+    private static func value(of element: AXUIElement, _ kind: Kind, _ info: Accessibility.Attributes) -> String? {
         switch kind {
-        case "text field", "text box": info.isSecure ? nil : info.value ?? ""
-        case "dropdown": info.value
-        case "date": info.role == nativeDate ? nativeDay(of: element) : DateParts(in: element).shown
+        case .textField, .textBox: info.isSecure ? nil : info.value ?? ""
+        case .dropdown: info.value
+        case .date: info.role == nativeDate ? nativeDay(of: element) : DateParts(in: element).shown
         default: nil
         }
     }
 
     /// Checkboxes and options report the number 1 when ticked or chosen.
-    private static func isOn(_ element: AXUIElement, _ kind: String) -> Bool? {
-        guard kind == "checkbox" || kind == "option" else { return nil }
+    private static func isOn(_ element: AXUIElement, _ kind: Kind) -> Bool? {
+        guard kind.canBeOn else { return nil }
         return (Accessibility.value(element, kAXValueAttribute) as NSNumber?)?.intValue == 1
     }
 
@@ -153,8 +168,8 @@ public enum Control {
         listed.withLock { $0[number]?.label }
     }
 
-    /// "text field", "dropdown", "date", …, from the last list.
-    public static func kind(of number: Int) -> String? {
+    /// What sort of control a number was in the last list.
+    public static func kind(of number: Int) -> Kind? {
         listed.withLock { $0[number]?.kind }
     }
 
@@ -193,6 +208,30 @@ public enum Control {
             if frame.height > 0 { break }
         }
         return frame
+    }
+
+    // MARK: Where Case may work
+
+    /// An app, window or action Case stays out of; the reason is for Claude.
+    public struct Refused: LocalizedError {
+        public let reason: String
+        public var errorDescription: String? { reason }
+    }
+
+    /// Case never works in itself, in Passwords or Keychain Access, or in the settings that hand out permissions.
+    static func checkAllowed(_ app: NSRunningApplication, window title: String) throws {
+        if app == .current { throw Refused(reason: "Case doesn't use its own window.") }
+        if let reason = ControlPolicy.refusal(app: app.bundleIdentifier, window: title) {
+            forgetList()
+            throw Refused(reason: reason)
+        }
+    }
+
+    /// The title of the window the app has in front, without waiting for it like `Accessibility.frontWindow`.
+    static func frontWindowTitle(of app: NSRunningApplication) -> String {
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        let window: AXUIElement? = Accessibility.value(root, kAXFocusedWindowAttribute)
+        return window.flatMap { Accessibility.value($0, kAXTitleAttribute) } ?? ""
     }
 
     /// After a refusal, nothing from an earlier list can be acted on.

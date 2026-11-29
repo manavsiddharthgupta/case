@@ -77,3 +77,22 @@ struct ControlPolicyTests {
         #expect(ControlPolicy.refusal(app: "com.google.Chrome", window: "Passwords - Google Chrome") == nil, "only the Settings app's panes")
     }
 }
+
+struct MenuPolicyTests {
+    @Test(arguments: [["File", "Export…"], ["View", "Zoom In"], ["File", "Open Recent", "Quarterly plan.md"], ["Edit", "Copy"]])
+    func everydayItemsGo(_ path: [String]) {
+        #expect(ControlPolicy.check(menu: path) == .go)
+    }
+
+    @Test(arguments: [["Chrome", "Quit Google Chrome"], ["File", "Close Window"], ["File", "Revert To", "Last Saved"],
+                      ["Edit", "Delete"], ["Finder", "Empty Trash…"], ["History", "Clear Browsing Data…"], ["Message", "Send"]])
+    func itemsThatEndOrUndoWorkAsk(_ path: [String]) {
+        #expect(ControlPolicy.check(menu: path).question == "Choose \(path.joined(separator: " › "))?")
+    }
+
+    @Test(arguments: [["Notes", "Services", "New Terminal at Folder"], ["Edit", "AutoFill", "Passwords…"], ["Chrome", "Log Out Riya…"],
+                      ["Window", "Restart…"]])
+    func servicesPasswordsAndSystemActionsAreRefused(_ path: [String]) {
+        #expect(ControlPolicy.check(menu: path).refusal != nil)
+    }
+}

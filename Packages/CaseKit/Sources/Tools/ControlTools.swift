@@ -6,7 +6,7 @@ import Safety
 /// Using an app's window like a person would: seeing what's in it, clicking and typing.
 enum ControlTools {
     static func all(confirm: @escaping Confirm) -> [Tool] {
-        [listControls, click(confirm: confirm), fill, pressKeys(confirm: confirm)]
+        [listControls, click(confirm: confirm), fill, pressKeys(confirm: confirm), menu(confirm: confirm)]
     }
 
     private static let listControls = Tool(
@@ -62,8 +62,11 @@ enum ControlTools {
         }
         do {
             let shown = try await Control.fill(value, into: number)
-            return Tool.Result(Control.kind(of: number) == "text field" || Control.kind(of: number) == "text box"
-                ? "Filled it." : "Done; it shows \u{201C}\(shown)\u{201D}.")
+            // A dropdown or date may show the value its own way ("India", "1995-04-12"); text is just what was given.
+            return switch Control.kind(of: number) {
+            case .dropdown, .date: Tool.Result("Done; it shows \u{201C}\(shown)\u{201D}.")
+            default: Tool.Result("Filled it.")
+            }
         } catch {
             return .error(error.localizedDescription)
         }
@@ -102,7 +105,57 @@ enum ControlTools {
         }
     }
 
+    private static func menu(confirm: @escaping Confirm) -> Tool {
+        Tool(
+            name: "menu",
+            description: "Uses an app's menu bar, even while the app is behind others. Leave path out to see its menus; give a "
+                + "menu (\"File\") to see what's in it, with shortcuts; give an item (\"File > Export\", \"View > Zoom In\", "
+                + "\"File > Open Recent > plan.md\") to choose it. The start of a name is enough when only one fits. Items that "
+                + "quit, close, delete, send or clear ask the user first.",
+            schema: Toolbox.schema(["path": ["type": "string"], "app": TargetApp.input], optional: ["path", "app"])
+        ) { input in
+            let path = menuPath(input["path"]?.string ?? "")
+            do {
+                let app = try await TargetApp.named(input["app"]?.string)
+                switch try await Control.menu(path, in: app) {
+                case .menu(let found, let entries):
+                    return Tool.Result(describe(menu: found, entries: entries, app: app.localizedName ?? "The app", isBehind: !app.isActive))
+                case .item(let found, let isEnabled):
+                    guard isEnabled else { return .error(Control.dimmed(found, in: app).localizedDescription) }
+                    let verdict = ControlPolicy.check(menu: found)
+                    if let reason = verdict.refusal { return .error(reason) }
+                    if let question = verdict.question {
+                        guard await confirm(Confirmation(title: question, detail: app.localizedName, action: "Choose")) else {
+                            return .error("The user said no, so Case didn't choose \(Control.written(found)).")
+                        }
+                    }
+                    try await Control.chooseMenu(found, in: app)
+                    return Tool.Result("Chose \(Control.written(found)). List the controls to see what it opened.")
+                }
+            } catch {
+                return .error(error.localizedDescription)
+            }
+        }
+    }
+
+    /// "File > Export…" or "File › Export…" as names.
+    static func menuPath(_ text: String) -> [String] {
+        text.split(whereSeparator: { $0 == ">" || $0 == "\u{203A}" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
     // MARK: Describing
+
+    /// The menu bar's menus on one line, or a menu's items one a line.
+    static func describe(menu path: [String], entries: [Control.MenuEntry], app: String, isBehind: Bool = false) -> String {
+        if path.isEmpty { return "\(app)'s menus: " + entries.map(\.title).joined(separator: ", ") }
+        let note = isBehind && entries.contains { !$0.isEnabled }
+            ? "\n(\(app) is behind other apps; some apps show items dimmed until they're in front.)" : ""
+        let lines = entries.map { entry in
+            "- \(entry.title)" + (entry.hasSubmenu ? " \u{203A}" : "") + (entry.shortcut.map { " (\($0))" } ?? "")
+                + (entry.isEnabled ? "" : " (dimmed)")
+        }
+        return "\(Control.written(path)):\n" + lines.joined(separator: "\n") + note
+    }
 
     /// "[3] text field “Email” = “riya@example.com”", one control a line, as Claude reads them.
     static func describe(_ listing: Control.Listing) -> String {
@@ -111,7 +164,7 @@ enum ControlTools {
         let lines = listing.items.map { item in
             let label = item.label.isEmpty ? "" : " \u{201C}\(item.label)\u{201D}"
             let notes = [
-                item.isOn.map { $0 ? (item.kind == "checkbox" ? "ticked" : "chosen") : (item.kind == "checkbox" ? "not ticked" : "not chosen") },
+                item.isOn.map { isOn in (isOn ? "" : "not ") + (item.kind == .checkbox ? "ticked" : "chosen") },
                 item.isEnabled ? nil : "dimmed",
                 item.isOutOfView ? "out of view" : nil,
             ].compactMap(\.self)
