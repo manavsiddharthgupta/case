@@ -10,6 +10,11 @@ struct ClaudeOutput {
     }
 
     private var turnHasText = false
+    /// A message has started since the last text. Its paragraph break waits for its text: most messages after a
+    /// tool step are only another tool call, and a break for each would leave rows of empty lines.
+    private var breakPending = false
+    /// How many line breaks the text so far ends with, so a paragraph break never stacks on Claude's own.
+    private var endingBreaks = 0
 
     mutating func read(_ line: Data) -> [Item] {
         guard let json = try? JSON(data: line) else { return [] }
@@ -34,6 +39,8 @@ struct ClaudeOutput {
 
         case "result":
             turnHasText = false
+            breakPending = false
+            endingBreaks = 0
             let isError = json["is_error"]?.bool ?? false
             return [.finished(error: isError ? (json["result"]?.string ?? json["subtype"]?.string ?? "") : nil)]
 
@@ -45,12 +52,24 @@ struct ClaudeOutput {
     private mutating func streamEvent(_ event: JSON) -> [Item] {
         switch event["type"]?.string {
         case "message_start" where turnHasText:
-            // A new message after a tool step starts a new paragraph instead of running on.
-            return [.event(.text("\n\n"))]
+            // A new message after a tool step starts a new paragraph instead of running on, once it has text.
+            breakPending = true
+            return []
         case "content_block_delta":
-            guard event["delta"]?["type"]?.string == "text_delta", let text = event["delta"]?["text"]?.string else { return [] }
+            guard event["delta"]?["type"]?.string == "text_delta", var text = event["delta"]?["text"]?.string else { return [] }
+            var items: [Item] = []
+            if breakPending {
+                // The new paragraph starts at its first word, one empty line after the last, however Claude spaced it.
+                text = String(text.drop(while: \.isNewline))
+                guard !text.isEmpty else { return [] }
+                breakPending = false
+                if endingBreaks < 2 { items.append(.event(.text(String(repeating: "\n", count: 2 - endingBreaks)))) }
+            }
+            guard !text.isEmpty else { return [] }
             turnHasText = true
-            return [.event(.text(text))]
+            let breaks = text.reversed().prefix(while: \.isNewline).count
+            endingBreaks = breaks == text.count ? endingBreaks + breaks : breaks
+            return items + [.event(.text(text))]
         default:
             return []
         }

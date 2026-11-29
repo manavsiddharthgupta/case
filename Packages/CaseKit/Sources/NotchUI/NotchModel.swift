@@ -1,5 +1,5 @@
+import AppKit
 import CaseCore
-import Foundation
 import Observation
 
 @Observable
@@ -24,6 +24,9 @@ public final class NotchModel {
     /// A reminder that's due. It shows above whatever else is in the notch, so it's never held back.
     public var reminder: ReminderCard?
     public var notchSize = CGSize(width: 180, height: 32)
+    /// The height of the screen the notch is on, which a long answer takes a share of. Set again each time the notch
+    /// shows, in case it moved to another screen.
+    public var screenHeight: CGFloat = NSScreen.main?.frame.height ?? 900
     /// False on screens without a notch, where Case stays hidden at rest.
     public var hasNotch = true
 

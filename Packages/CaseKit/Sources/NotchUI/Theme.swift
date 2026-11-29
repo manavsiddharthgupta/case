@@ -25,7 +25,22 @@ enum Theme {
     static let restingCorner: CGFloat = 10
     static let dot: CGFloat = 7
     static let lineHeight: CGFloat = 18
-    static let longestAnswer: CGFloat = 360
+    /// Room above what the notch shows, under the notch itself.
+    static let contentTop: CGFloat = 4
+    /// In a chat: between the question and its answer, and between the answer and the line below.
+    static let questionGap: CGFloat = 8
+    static let inputGap: CGFloat = 14
+
+    /// The whole notch, a long answer and all, takes at most this share of the screen's height.
+    static let tallestShare: CGFloat = 0.25
+
+    /// How tall the answer grows before it scrolls: whatever a quarter of the screen leaves once the notch, the
+    /// question, the line below and the spacing have theirs. Never under three lines, so a small screen or a long
+    /// question still leaves some answer to read.
+    static func longestAnswer(screenHeight: CGFloat, notchHeight: CGFloat, besides others: CGFloat) -> CGFloat {
+        let spacing = contentTop + padding + questionGap + inputGap
+        return max(3 * lineHeight, screenHeight * tallestShare - notchHeight - spacing - others)
+    }
 
     static let motion = Animation.smooth(duration: 0.28)
 }

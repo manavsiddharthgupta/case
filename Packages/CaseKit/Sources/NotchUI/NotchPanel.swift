@@ -29,6 +29,7 @@ public final class NotchPanel: NSPanel {
         let geometry = NotchGeometry(screen: screen)
         notch = geometry.notch
         model.notchSize = notch.size
+        model.screenHeight = screen.frame.height
         model.hasNotch = geometry.hasNotch
         fit(frame.size)
         orderFrontRegardless()

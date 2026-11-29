@@ -55,6 +55,13 @@ extension Control {
         try checkAllowed(app, window: window.title)
         let start = try number.map { try find($0) }
         let area = if let start { enclosingScrollArea(of: start.element) } else { largestScrollArea(in: window.element) }
+        // The cursor shows what scrolls: the control it starts from, or a list or panel. A whole page has no one
+        // spot, so, as with keys, the cursor stays away.
+        if let start {
+            try await pointCursor(at: start.element)
+        } else if let area, !isMostOf(Accessibility.attributes(of: window.element).frame, Accessibility.attributes(of: area).frame) {
+            try await pointCursor(at: area)
+        }
         if let area, let bar = verticalBar(of: area) {
             return try await moveBar(bar, of: area, direction)
         }
@@ -88,6 +95,7 @@ extension Control {
     @concurrent
     public static func scroll(_ direction: ScrollDirection, in app: NSRunningApplication, at spot: CGPoint) async throws -> Scrolled {
         let found = try await Control.spot(spot, in: app)
+        try await pointCursor(at: found.point, in: app.processIdentifier)
         if !isOnWebPage(found.element), let area = enclosingScrollArea(of: found.element), let bar = verticalBar(of: area) {
             return try await moveBar(bar, of: area, direction)
         }

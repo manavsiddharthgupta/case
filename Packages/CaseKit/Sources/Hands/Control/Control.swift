@@ -227,6 +227,7 @@ public enum Control {
         try checkNotStopped()
         let control = try find(number)
         try await bringIntoView(control)
+        try await pointCursor(at: control.element)
         let actions = actionNames(control.element)
         let action = actions.contains(kAXPressAction) ? kAXPressAction : actions.contains("AXPick") ? "AXPick" : nil
         guard let action, AXUIElementPerformAction(control.element, action as CFString) == .success else {

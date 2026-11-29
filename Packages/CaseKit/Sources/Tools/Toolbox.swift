@@ -23,7 +23,7 @@ public enum Toolbox {
     private static let privateReplies: Set = ["fill", "click"]
     private static let unloggedInputs = [
         "send_message": "text", "fill": "value", "click": "name", "add_note": "text", "add_reminder": "text", "add_smart_reminder": "text",
-        "add_up": "items",
+        "add_up": "items", "press_keys": "text",
     ]
 
     /// Each call goes into the activity log with its input and the start of its reply.
@@ -66,7 +66,8 @@ public enum Toolbox {
         case "look": input["app"]?.string.map { "Seeing \($0)" } ?? "Seeing your screen"
         case "click": controlLabel(input).map { "Clicking \($0)" } ?? "Clicking"
         case "fill": fillLabel(input)
-        case "press_keys": "Pressing " + KeysLabel.spoken(input["keys"]?.string ?? "keys")
+        case "press_keys":
+            input["text"] != nil && input["keys"] == nil ? "Typing" : "Pressing " + KeysLabel.spoken(input["keys"]?.string ?? "keys")
         case "menu": menuLabel(input)
         case "scroll": scrollLabel(input)
         case "add_note": "Saving a note"

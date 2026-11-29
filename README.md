@@ -107,7 +107,13 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     minimized window brought back. When the answer ends, Case switches the user back to the app they were in, unless
     they've since gone to another app or clicked in the one Case brought forward. Since every step now ends with a
     picture, Chrome-like apps (which only draw a window in front) come forward at the first step of a task, clicks
-    included, and macOS asks for Screen Recording at the first step too.
+    included, and macOS asks for Screen Recording at the first step too. Case has to be reopened once it's turned on,
+    and macOS's own Quit & Reopen may only quit it.
+  - **Case's cursor** (`Control/Cursor.swift`, drawn by `NotchUI/CaseCursor.swift`): an amber arrow with a "Case" tag
+    glides to each control Case clicks, fills, types into or scrolls, a moment before it acts. Esc while it glides
+    stops that action. It fades when the answer ends, when the user goes to another app, or after 3 seconds with no
+    new step. Keys point it at the field with focus, never at a whole page. It never takes clicks, shows on every
+    Space, and only appears where the app Case is using is the one showing; the user's own pointer stays theirs.
   - When a window has more than 150 controls, the ones showing are listed first, so a long page's header and
     sidebar don't crowd out the rows the user scrolled to.
   - Safety (`ControlPolicy`): buttons and menu items that send, pay, buy, delete, submit or sign out ask first, and

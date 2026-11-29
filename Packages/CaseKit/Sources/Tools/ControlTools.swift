@@ -143,9 +143,17 @@ enum ControlTools {
             description: "Presses keys in an app, in order, without touching the user's keyboard: like \"tab\", \"down down return\", "
                 + "\"cmd+s\" or \"shift+cmd+n\". They go to whatever has focus in that app, like the field fill just used. "
                 + "Return asks the user first unless it's in a search field, and Space unless it's in a text field; "
-                + "so do shortcuts that quit, close, delete or send.",
-            schema: Toolbox.schema(["keys": ["type": "string"], "app": TargetApp.input], optional: ["app"])
+                + "so do shortcuts that quit, close, delete or send. For words, give text instead of keys: it's typed "
+                + "exactly as written, capitals and all, into the field or box that has focus, like a document after "
+                + "File > New. A new line in text starts a new line in a box without sending.",
+            schema: Toolbox.schema(["keys": ["type": "string"], "text": ["type": "string"], "app": TargetApp.input],
+                                   optional: ["keys", "text", "app"])
         ) { input in
+            switch (input["keys"]?.string, input["text"]?.string) {
+            case (nil, let text?): return await typeText(text, app: input["app"]?.string)
+            case (_?, _?): return .error("Give keys or text, not both.")
+            default: break
+            }
             let words = (input["keys"]?.string ?? "").split(separator: " ").map(String.init)
             let combos = words.compactMap(KeyCombo.init)
             guard !combos.isEmpty, combos.count == words.count else {
@@ -167,6 +175,19 @@ enum ControlTools {
             } catch {
                 return .error(error.localizedDescription)
             }
+        }
+    }
+
+    /// Words typed into what has focus. They only go into something that takes text, so no safety question: a new
+    /// line goes in as shift+Return, which doesn't send.
+    private static func typeText(_ text: String, app name: String?) async -> Tool.Result {
+        guard !text.isEmpty else { return .error("Give the words to type in text.") }
+        do {
+            let app = try await TargetApp.named(name)
+            try await Control.type(text, in: app)
+            return await afterAction("Typed it.", in: app, settling: true)
+        } catch {
+            return .error(error.localizedDescription)
         }
     }
 

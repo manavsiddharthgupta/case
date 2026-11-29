@@ -29,7 +29,8 @@ extension Control {
             switch self {
             case .notAllowed:
                 "Case isn't allowed to see the screen yet. The user can turn on Case in System Settings › Privacy & "
-                    + "Security › Screen & System Audio Recording."
+                    + "Security › Screen & System Audio Recording, then quit and reopen Case: macOS only lets it see the "
+                    + "screen after that."
             case .cantCapture(let app): "Case couldn't take a picture of \(app)'s window."
             }
         }

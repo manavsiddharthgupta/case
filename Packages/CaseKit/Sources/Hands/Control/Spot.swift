@@ -107,19 +107,28 @@ extension Control {
     public static func click(_ spot: Spot) async throws {
         try checkNotStopped()
         guard isSameFrame(Accessibility.attributes(of: spot.window).frame, spot.windowFrame) else { throw SpotError.windowChanged }
+        try await pointCursor(at: spot.point, in: spot.app.processIdentifier)
         if let control = spot.control, AXUIElementPerformAction(control, kAXPressAction as CFString) == .success { return }
         try await pointerClick(at: spot.point, in: spot.app, window: spot.window)
     }
 
     // MARK: Helpers
 
-    /// What a click at a point would reach, when it's in this window. Asked of Accessibility for the whole screen,
-    /// which, like a click, passes through the see-through windows some apps lay over everything.
-    static func element(at point: CGPoint, inside window: AXUIElement) -> AXUIElement? {
+    /// What a click at a point would reach. Asked of Accessibility for the whole screen, which, like a click,
+    /// passes through the see-through windows some apps lay over everything.
+    static func hit(at point: CGPoint) -> AXUIElement? {
         var found: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &found) == .success,
-              let found, CFEqual(found, window) || ancestors(of: found).contains(where: { CFEqual($0, window) })
-        else { return nil }
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &found) == .success else {
+            return nil
+        }
+        return found
+    }
+
+    /// What a click at a point would reach, when it's in this window.
+    static func element(at point: CGPoint, inside window: AXUIElement) -> AXUIElement? {
+        guard let found = hit(at: point), CFEqual(found, window) || ancestors(of: found).contains(where: { CFEqual($0, window) }) else {
+            return nil
+        }
         return found
     }
 
@@ -135,7 +144,7 @@ extension Control {
     /// pointer at the exact spot, and so are fields, so the cursor lands where it was put.
     static func isPressable(_ kind: Kind, frame: CGRect, window: CGRect, point: CGPoint) -> Bool {
         guard pressedKinds.contains(kind), frame.contains(point) else { return false }
-        return frame.width * frame.height <= window.width * window.height / 20
+        return isSmallPart(frame, of: window)
     }
 
     /// Controls a press uses whole. A field, a date's parts and a slider depend on where they're clicked.

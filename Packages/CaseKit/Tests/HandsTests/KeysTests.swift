@@ -6,7 +6,7 @@ struct KeysTests {
         ("return", "return"), ("Enter", "return"), ("esc", "escape"), ("cmd+s", "cmd+s"), ("Command+S", "cmd+s"),
         ("cmd+shift+n", "shift+cmd+n"), ("⌘⇧N", nil), ("shift+cmd+delete", "shift+cmd+delete"), ("ctrl+option+cmd+q", "ctrl+option+cmd+q"),
         ("tab", "tab"), ("pagedown", "pagedown"), ("backspace", "delete"), ("cmd++", "cmd++"), ("cmd+=", "cmd+="), ("é", "é"),
-        ("cmd+", nil), ("hyper+s", nil), ("f13", nil), ("", nil), ("cmd+ab", nil),
+        ("C", "shift+c"), ("cmd+S", "cmd+s"), ("cmd+", nil), ("hyper+s", nil), ("f13", nil), ("", nil), ("cmd+ab", nil),
     ])
     func keysAreReadTheSameHoweverTheyreWritten(_ text: String, _ written: String?) {
         #expect(KeyCombo(text)?.description == written)
@@ -17,6 +17,13 @@ struct KeysTests {
         #expect(layout.count > 40)
         #expect(Set(["a", "q", "w", "z", "s"].compactMap { layout[Character($0)] }).count == 5, "each letter its own key")
         #expect(!layout.values.contains(Key.special["return"]!))
+    }
+
+    /// Shift+c types "C", so a capital comes out as one.
+    @MainActor @Test func shiftGivesTheCapital() throws {
+        let c = try #require(Key.layout()["c"])
+        #expect(Key.character(of: c, shift: true) == "C")
+        #expect(Key.character(of: c, shift: false) == "c")
     }
 
     @Test func datesMustBeReal() {

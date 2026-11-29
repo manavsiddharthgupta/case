@@ -18,6 +18,15 @@ struct RenderExport {
         try data.write(to: folder.appending(path: name + ".png"))
     }
 
+    @Test func cursor() throws {
+        // On a white page and a dark one, where it has to show up on both.
+        let pair = HStack(spacing: 0) {
+            CaseCursorView().padding(20).background(.white)
+            CaseCursorView().padding(20).background(Color(white: 0.12))
+        }
+        try save(pair, "cursor", scale: 4)
+    }
+
     @Test func marks() throws {
         try save(CaseMark().frame(width: 256, height: 256).padding(40).background(.black), "mark-large")
         try save(CaseMark().frame(width: 12, height: 12).padding(8).background(.black), "mark-notch", scale: 8)
@@ -62,6 +71,144 @@ struct RenderExport {
         }, "done")
         try save(notch { model, _ in model.mode = .notice(.sample) }, "notice")
         try save(notch { model, _ in model.mode = .meeting(.sample) }, "meeting")
+    }
+
+    /// Answers written around many tool steps, spaced every way Claude can space them: none should show a gap.
+    /// The first eight are answers as Case's reader puts them together; the last four are messy text the notch
+    /// tidies itself, in case any ever gets through.
+    @Test func answerSpacing() throws {
+        func notch(_ question: String, _ answer: String, step: String? = nil) -> some View {
+            let model = NotchModel()
+            model.notchSize = CGSize(width: 180, height: 32)
+            var exchange = Exchange(question: question)
+            exchange.answer = answer
+            exchange.step = step
+            exchange.status = step == nil ? .done : .working
+            model.exchanges = [exchange]
+            model.mode = .conversation
+            return NotchView(model: model, confirmations: Confirmations()) { _ in }
+                .frame(width: 480, height: 420)
+                .background(Color(white: 0.85))
+        }
+        let hampi = "In Chrome, search Wikipedia for Hampi and tell me which empire built it."
+        let first = "The search box had leftover text in it, so I cleared it. I'm typing \"Hampi\" and submitting."
+        let last = "The **Vijayanagara Empire** built Hampi. It was the empire's capital from 1336 to 1565."
+        let cases: [(name: String, question: String, answer: String, step: String?)] = [
+            ("01 ten tool steps between two paragraphs", hampi, first + "\n\n" + last, nil),
+            ("02 tools first then text", hampi, last, nil),
+            ("03 text then only tools, still working", hampi, "Looking at Wikipedia now.", "Clicking Search"),
+            ("04 three paragraphs", hampi, "I opened Wikipedia.\n\nI searched for Hampi.\n\n" + last, nil),
+            ("05 Claude's own empty line before a tool", hampi, "Let me look.\n\n" + last, nil),
+            ("06 a paragraph arriving in pieces", hampi, first + "\n\nHampi was built by the Vijayanagara Empire.", nil),
+            ("07 thinking with no words", hampi, "I'm checking the page.\n\n" + last, nil),
+            ("08 a follow-up question starts fresh", "And Badami?", "Badami was the capital of the **Chalukyas** from 543 to 757.", nil),
+            ("09 messy - rows of empty lines", hampi, first + String(repeating: "\n", count: 20) + last, nil),
+            ("10 messy - spaces on empty lines", hampi, first + "\n  \n \n\n" + last, nil),
+            ("11 messy - empty lines at start and end", hampi, "\n\n" + last + "\n\n\n", nil),
+            ("12 working - step line under the text", hampi, first + "\n\n", "Reading Google Chrome"),
+        ]
+        for item in cases {
+            try saveDrawn(notch(item.question, item.answer, step: item.step), item.name)
+        }
+    }
+
+    /// The notch on a full-size screen like the user's, 1470 × 956, for a short answer up to the tallest it gets.
+    /// Each picture's name says how much of the screen the notch takes.
+    @Test func notchHeights() throws {
+        let screen = CGSize(width: 1470, height: 956)
+        func notch(_ question: String, _ answer: String, typing: Bool = false) -> NotchView {
+            let model = NotchModel()
+            model.notchSize = CGSize(width: 180, height: 32)
+            model.screenHeight = screen.height
+            var exchange = Exchange(question: question)
+            exchange.answer = answer
+            exchange.status = .done
+            model.exchanges = [exchange]
+            model.mode = typing ? .typing : .conversation
+            if typing { model.draft = "And can you also tell me which of these is closest to Bengaluru, and how long the drive takes?" }
+            return NotchView(model: model, confirmations: Confirmations()) { _ in }
+        }
+        let question = "Tell me about the temples of Hampi."
+        let longQuestion = "Tell me about the temples of Hampi: which are the oldest, which are the most visited, and which ones "
+            + "I can see in a single day if I start early in the morning from Hospet?"
+        let paragraph = "The **Virupaksha Temple** is the oldest, from the 7th century, and still in use today. "
+            + "The **Vittala Temple** has the stone chariot and the musical pillars that ring when tapped. "
+        let cases: [(name: String, view: NotchView)] = [
+            ("short answer", notch(question, "The Virupaksha Temple is the oldest.")),
+            ("medium answer", notch(question, paragraph)),
+            ("long answer, scrolls", notch(question, String(repeating: paragraph + "\n\n", count: 8))),
+            ("long answer and long question", notch(longQuestion, String(repeating: paragraph + "\n\n", count: 8))),
+            ("everything at once, typing a follow-up", notch(longQuestion, String(repeating: paragraph + "\n\n", count: 8), typing: true)),
+        ]
+        for (index, item) in cases.enumerated() {
+            // Measured once the question and the line below have told the answer how much room they take.
+            let measured = NSHostingView(rootView: item.view.frame(width: Theme.width + 2 * Theme.padding))
+            measured.frame.size = measured.fittingSize
+            measured.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: .now + 1)
+            let height = measured.fittingSize.height
+            let share = Int((height / screen.height * 100).rounded())
+            print("NOTCH \(item.name): \(Int(height)) pt, \(share)% of the screen")
+            let onScreen = ZStack(alignment: .top) {
+                LinearGradient(colors: [Color(red: 0.25, green: 0.3, blue: 0.45), Color(red: 0.55, green: 0.45, blue: 0.5)],
+                               startPoint: .top, endPoint: .bottom)
+                item.view.frame(width: Theme.width + 2 * Theme.padding)
+                Rectangle().fill(.white.opacity(0.5)).frame(height: 1).offset(y: screen.height / 4)
+                Text("25% of the screen").font(.caption).foregroundStyle(.white.opacity(0.7)).offset(x: 600, y: screen.height / 4 + 4)
+            }
+            .frame(width: screen.width, height: screen.height)
+            try saveDrawn(onScreen, "\(index + 1) \(item.name) - \(share)% of the screen")
+        }
+    }
+
+    /// A long answer's fade, at each place it can be scrolled to. The notch opens at an answer's end, so only its
+    /// top fades; scrolled up, the bottom fades too, and at the very top only the bottom does.
+    @Test func answerFades() throws {
+        let paragraph = "The **Virupaksha Temple** is the oldest, from the 7th century, and still in use today. "
+            + "The **Vittala Temple** has the stone chariot and the musical pillars that ring when tapped."
+        let long = String(repeating: paragraph + "\n\n", count: 8)
+        let model = NotchModel()
+        model.notchSize = CGSize(width: 180, height: 32)
+        model.screenHeight = 956
+        var exchange = Exchange(question: "Tell me about the temples of Hampi.")
+        exchange.answer = long
+        exchange.status = .done
+        model.exchanges = [exchange]
+        model.mode = .conversation
+        try saveDrawn(NotchView(model: model, confirmations: Confirmations()) { _ in }.frame(width: 480, height: 300, alignment: .top)
+            .background(Color(white: 0.85)), "1 the notch, opened at the end - top fades")
+        // The answer area alone, as it looks scrolled to the middle and to the top.
+        func area(_ alignment: Alignment, _ edges: EdgeFade.Edges) -> some View {
+            // One long paragraph, so a line is cut at both edges rather than an empty line between paragraphs.
+            Text(AnswerView.markdown(String(repeating: paragraph + " ", count: 6))).font(Theme.body).foregroundStyle(Theme.ink)
+                .frame(width: 380, alignment: .leading)
+                // Its full height, overflowing and clipped like a scroll view does, not shortened with an ellipsis.
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 380, height: 131, alignment: alignment)
+                .clipped()
+                .edgeFade(edges)
+                .padding(24)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.corner))
+                .padding(20)
+                .background(Color(white: 0.85))
+        }
+        try saveDrawn(area(.center, EdgeFade.Edges(top: true, bottom: true)), "2 scrolled to the middle - both fade")
+        try saveDrawn(area(.top, EdgeFade.Edges(bottom: true)), "3 scrolled to the top - bottom fades")
+        try saveDrawn(area(.top, EdgeFade.Edges()), "4 before - cut off with no fade")
+    }
+
+    /// Drawn the way a window draws it. ImageRenderer leaves what's inside a scroll view out, like the answer.
+    private func saveDrawn(_ view: some View, _ name: String) throws {
+        let host = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
+        host.frame = CGRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: .now + 1)
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let data = try #require(bitmap.representation(using: .png, properties: [:]))
+        try data.write(to: folder.appending(path: name + ".png"))
     }
 
     /// Every notice about files from Downloads, built by a NoticeBoard the way the app does.

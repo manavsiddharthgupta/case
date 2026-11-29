@@ -33,6 +33,7 @@ extension Control {
         try checkNotStopped()
         let control = try find(number)
         try await bringIntoView(control)
+        try await pointCursor(at: control.element)
         let name = control.label.isEmpty ? "that field" : control.label
         switch control.kind {
         case .textField, .textBox: return try await fillText(value, control, name: name)

@@ -5,16 +5,22 @@ import SwiftUI
 struct ChatCard: View {
     @Bindable var model: NotchModel
     @FocusState private var focused: Bool
+    /// How tall the question and the line below are now, so the answer gets the rest of the notch's room.
+    @State private var questionHeight = Theme.lineHeight
+    @State private var inputHeight = Theme.lineHeight
+    /// Which edges of a long answer have more text past them, to fade there instead of cutting a line in half.
+    @State private var hidden = EdgeFade.Edges()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Theme.inputGap) {
             if let latest = model.exchanges.last {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Theme.questionGap) {
                     Line(dot: latest.status == .working ? Theme.accent : Theme.muted, pulsing: latest.status == .working) {
                         Text(latest.question).lineLimit(3)
                     } trailing: {
                         closeButton
                     }
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { questionHeight = $0 }
                     ScrollView {
                         AnswerView(exchange: latest, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile)
                             .padding(.leading, Theme.dot + 10)
@@ -22,14 +28,18 @@ struct ChatCard: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .id(latest.id)
+                    .onScrollGeometryChange(for: EdgeFade.Edges.self, of: EdgeFade.Edges.init) { _, edges in hidden = edges }
+                    .edgeFade(hidden)
                     .scrollBounceBehavior(.basedOnSize)
                     .defaultScrollAnchor(.bottom)
                     .defaultScrollAnchor(.bottom, for: .sizeChanges)
-                    .frame(maxHeight: Theme.longestAnswer)
+                    .frame(maxHeight: Theme.longestAnswer(screenHeight: model.screenHeight, notchHeight: model.notchSize.height,
+                                                          besides: questionHeight + inputHeight))
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
             input
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { inputHeight = $0 }
         }
     }
 
@@ -94,7 +104,7 @@ struct ChatCard: View {
 }
 
 /// Everything under the question: what Claude is doing, the answer with its files, and how it ended.
-private struct AnswerView: View {
+struct AnswerView: View {
     var exchange: Exchange
     var lookUpFile: (String) -> FileRef?
     var onOpenFile: (URL) -> Void
@@ -133,7 +143,8 @@ private struct AnswerView: View {
                 .tracking(Theme.detailTracking)
                 .foregroundStyle(Theme.muted)
                 .id(exchange.step)
-                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .opacity))
+                // Gone at once: fading in place, it would sit over the answer that has already moved up into its room.
+                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .identity))
         case .stopped:
             Text("Stopped").font(Theme.detail).foregroundStyle(Theme.muted)
         case .failed(let message):
@@ -143,9 +154,15 @@ private struct AnswerView: View {
         }
     }
 
-    private static func markdown(_ text: String) -> AttributedString {
+    static func markdown(_ text: String) -> AttributedString {
+        let spaced = Self.spaced(text)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        return (try? AttributedString(markdown: spaced, options: options)) ?? AttributedString(spaced)
+    }
+
+    /// Paragraphs one empty line apart, with nothing empty below the last, however the answer arrived.
+    static func spaced(_ text: String) -> String {
+        text.replacing(/\n[ \t]*(?:\n[ \t]*)+\n/, with: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

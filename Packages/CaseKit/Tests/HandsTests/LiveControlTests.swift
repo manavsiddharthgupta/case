@@ -17,7 +17,7 @@ struct LiveControlTests {
         let items = try await openPage()
         let kinds = items.map { "\($0.kind): \($0.label)" }
         #expect(kinds == [
-            "text field: Full name", "text field: Nickname (records typing only)", "text field: Invite code (keys only)", "dropdown: Country", "date: Date of birth",
+            "text field: Full name", "text field: Nickname (records typing only)", "text field: Invite code (keys only)", "text field: Password", "dropdown: Country", "date: Date of birth",
             "option: Email", "option: Phone", "text field: Search the site", "button: First message", "button: Last message", "checkbox: I agree to the terms",
             "button: Submit application",
         ])
@@ -60,6 +60,34 @@ struct LiveControlTests {
         #expect(Control.focus(in: chrome) == .searchField)
         try await Control.press([KeyCombo("return")!], in: chrome)
         #expect(try await title() == "Searched: upi")
+    }
+
+    /// Words are typed exactly as written, capitals included, and so are capitals pressed as keys.
+    @Test func typingKeepsCapitals() async throws {
+        let items = try await openPage()
+        _ = try await Control.fill("CASE", into: number("Invite code", items))
+        try await Control.type("-42 Ok", in: chrome)
+        try await Control.press([KeyCombo("C")!, KeyCombo("shift+d")!], in: chrome)
+        #expect(try await listed().first { $0.label.hasPrefix("Invite code") }?.value == "CASE-42 OkCD")
+        await #expect(throws: Control.TypeError.self, "a field takes one line") { try await Control.type("a\nb", in: chrome) }
+    }
+
+    @Test func typingNeverGoesIntoAPassword() async throws {
+        let items = try await openPage()
+        // Tab from the field above, as a person would: pressing a field doesn't give it focus in Chrome.
+        _ = try await Control.fill("CASE", into: number("Invite code", items))
+        try await Control.press([KeyCombo("tab")!], in: chrome)
+        await #expect {
+            try await Control.type("hunter2", in: chrome)
+        } throws: { error in
+            if case .password = error as? Control.TypeError { true } else { false }
+        }
+    }
+
+    @Test func typingOnlyGoesIntoAField() async throws {
+        let items = try await openPage()
+        try await Control.click(number("First message", items))
+        await #expect(throws: Control.TypeError.self) { try await Control.type("hello", in: chrome) }
     }
 
     @Test func escStopsCaseBeforeItsNextStep() async throws {
@@ -216,6 +244,37 @@ struct LiveControlTests {
         #expect(try await frame(ofID: "full_name_field") == name, "the page didn't move")
         let after = try #require(CGEvent(source: nil)?.location)
         #expect(abs(after.x - pointer.x) <= 1 && abs(after.y - pointer.y) <= 1, "the pointer is back")
+    }
+
+    @Test func cursor_goesToWhatCaseClicksThenAway() async throws {
+        let items = try await openPage()
+        let moves = Control.cursorMoves()
+        var heard = moves.makeAsyncIterator()
+        let number = try number("Email", items)
+        let button = try #require(Control.listedControls(in: try await Accessibility.frontWindow(of: chrome).element)[number])
+        try await Control.click(number)
+        guard case .to(let point) = await heard.next() else { Issue.record("no move"); return }
+        #expect(Accessibility.attributes(of: button.element).frame.insetBy(dx: -1, dy: -1).contains(point), "on the option it clicked")
+        Control.hideCursor()
+        #expect(await heard.next() == .away)
+        withExtendedLifetime(moves) {}
+    }
+
+    /// Esc while the cursor glides to a control is the user seeing where Case is about to click and saying no.
+    @Test func cursor_escWhileItGlidesStopsTheClick() async throws {
+        let items = try await openPage()
+        let moves = Control.cursorMoves()
+        defer { Control.resume() }
+        var heard = moves.makeAsyncIterator()
+        let phone = try number("Phone", items)
+        let clicking = Task { try await Control.click(phone) }
+        guard case .to = await heard.next() else { Issue.record("no move"); return }
+        Control.stop()
+        await #expect(throws: Control.Stopped.self) { try await clicking.value }
+        #expect(await heard.next() == .away, "the cursor went")
+        Control.resume()
+        #expect(try await listed().first { $0.label == "Phone" }?.isOn == false, "Phone wasn't chosen")
+        withExtendedLifetime(moves) {}
     }
 
     @Test func spot_anOldPictureDoesntCount() async throws {

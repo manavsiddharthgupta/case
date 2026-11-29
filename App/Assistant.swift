@@ -29,6 +29,8 @@ final class Assistant {
     private let keyboard = Keyboard()
     private let speech = SpeechInput()
     private lazy var panel = NotchPanel(model: model, confirmations: confirmations)
+    /// Shows where Case acts while it uses an app.
+    private let cursor = CursorPanel()
     private var agent: ClaudeAgent?
     private var toolServer: ToolServer?
     private var answering: Task<Void, Never>?
@@ -60,6 +62,7 @@ final class Assistant {
         speech.onLevel = { [weak self] in self?.model.level = $0 }
 
         Task { await prepareSpeech() }
+        Task { await followCursor() }
         await waitForAccessibility()
         keyboard.start()
         // Reminders don't need Claude, so they run even while it's being set up.
@@ -307,8 +310,19 @@ final class Assistant {
                 await checkClaude()
             }
             // Apps Case brought forward to work in give way to the one the user was in.
+            Control.hideCursor()
             await Control.switchBack()
             lastActive = .now
+        }
+    }
+
+    /// Moves Case's cursor wherever Control acts, for as long as Case runs.
+    private func followCursor() async {
+        for await move in Control.cursorMoves() {
+            switch move {
+            case .to(let point): cursor.move(to: point, glide: Control.cursorGlide)
+            case .away: cursor.hide()
+            }
         }
     }
 

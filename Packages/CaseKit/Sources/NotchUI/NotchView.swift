@@ -16,7 +16,7 @@ struct NotchView: View {
             if !isResting {
                 content
                     .padding([.horizontal, .bottom], Theme.padding)
-                    .padding(.top, 4)
+                    .padding(.top, Theme.contentTop)
                     .frame(width: Theme.width, alignment: .leading)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
             }

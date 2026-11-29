@@ -60,9 +60,17 @@ enum AppTools {
             }
             return switch await Apps.quit(app) {
             case .quit(let name): Tool.Result("Quit \(name).")
-            case .stillOpen(let name): Tool.Result("\(name) is still open. It may be asking the user to save; leave that to them.")
+            case .stillOpen(let name): Tool.Result(stillOpen(name))
             case .notRunning: Tool.Result("\(name) isn't open.")
             }
         }
+    }
+
+    /// An app that didn't quit is asking to save, or has something open that holds it, like a panel or a viewer.
+    /// Only its window tells which, so Claude looks.
+    static func stillOpen(_ name: String) -> String {
+        "\(name) didn't quit. Look at its window to see why. If it's asking to save, leave that to the user and tell "
+            + "them. If something else is open, like a panel, a viewer or a menu, close it (Esc often does), then use "
+            + "close_app again."
     }
 }
