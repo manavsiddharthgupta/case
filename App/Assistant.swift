@@ -306,6 +306,8 @@ final class Assistant {
                 hideLater(exchange.id)
                 await checkClaude()
             }
+            // Apps Case brought forward to work in give way to the one the user was in.
+            await Control.switchBack()
             lastActive = .now
         }
     }

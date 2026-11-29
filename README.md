@@ -72,12 +72,18 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   - `press_keys` sends keys like `tab`, `return` or `cmd+s` to that app only, with exactly the modifiers asked
     for, using the user's keyboard layout for letters.
   - `menu` lists an app's menus and chooses items (`File > Export`), even while the app is behind others; the
-    Apple menu is never reached. Apps like Chrome show their items dimmed until they're in front, and Case says so.
+    Apple menu is never reached. Apps like Chrome show their items dimmed until they're in front, so Case brings
+    them forward and reads the menus again once they've updated (about a second).
   - `scroll` moves a window's main part, or the part holding a given control, up or down a screenful or to the top
     or bottom, without the user's mouse: a Mac app's scroll bar is moved (and Case reports how far down it is); a web
     page gets Page Down, Page Up, Home or End, never in a field. Web apps like Gmail scroll a part of the page, so
     when the page doesn't move, the part holding the control nearest the middle is scrolled. Movement is judged by
     whether the page's controls moved; when nothing did, Case says so.
+  - **In front only when needed** (`Front.swift`): clicks, Mac apps' fields, scroll bars and menus work behind other
+    apps. Web pages don't take keys behind, Chrome dims its menus, and an app on another Space (like a full-screen
+    one) isn't drawn, so for those Case brings the app forward first: after the user pauses typing (up to 3 s), with a
+    minimized window brought back. When the answer ends, Case switches the user back to the app they were in, unless
+    they've since gone to another app or clicked in the one Case brought forward.
   - When a window has more than 150 controls, the ones showing are listed first, so a long page's header and
     sidebar don't crowd out the rows the user scrolled to.
   - Safety (`ControlPolicy`): buttons and menu items that send, pay, buy, delete, submit or sign out ask first, and

@@ -108,7 +108,7 @@ enum ControlTools {
     private static func menu(confirm: @escaping Confirm) -> Tool {
         Tool(
             name: "menu",
-            description: "Uses an app's menu bar, even while the app is behind others. Leave path out to see its menus; give a "
+            description: "Uses an app's menu bar. Leave path out to see its menus; give a "
                 + "menu (\"File\") to see what's in it, with shortcuts; give an item (\"File > Export\", \"View > Zoom In\", "
                 + "\"File > Open Recent > plan.md\") to choose it. The start of a name is enough when only one fits. Items that "
                 + "quit, close, delete, send or clear ask the user first.",
@@ -119,9 +119,9 @@ enum ControlTools {
                 let app = try await TargetApp.named(input["app"]?.string)
                 switch try await Control.menu(path, in: app) {
                 case .menu(let found, let entries):
-                    return Tool.Result(describe(menu: found, entries: entries, app: app.localizedName ?? "The app", isBehind: !app.isActive))
+                    return Tool.Result(describe(menu: found, entries: entries, app: app.localizedName ?? "The app"))
                 case .item(let found, let isEnabled):
-                    guard isEnabled else { return .error(Control.dimmed(found, in: app).localizedDescription) }
+                    guard isEnabled else { return .error(MenuError.dimmed(found).localizedDescription) }
                     let verdict = ControlPolicy.check(menu: found)
                     if let reason = verdict.refusal { return .error(reason) }
                     if let question = verdict.question {
@@ -167,9 +167,6 @@ enum ControlTools {
         case .stayed:
             return "Nothing moved: it's already at the \(end), or that part doesn't scroll. To scroll another part of the "
                 + "window, give the number of a control inside it."
-        case .stayedBehind(let app):
-            return "Nothing moved. \(app) is behind other apps, and web pages often only scroll while their app is in front. "
-                + "Bring it forward with open_app, then scroll again."
         case .moved(let position):
             let place = switch position {
             case nil: ""
@@ -190,15 +187,13 @@ enum ControlTools {
     // MARK: Describing
 
     /// The menu bar's menus on one line, or a menu's items one a line.
-    static func describe(menu path: [String], entries: [Control.MenuEntry], app: String, isBehind: Bool = false) -> String {
+    static func describe(menu path: [String], entries: [Control.MenuEntry], app: String) -> String {
         if path.isEmpty { return "\(app)'s menus: " + entries.map(\.title).joined(separator: ", ") }
-        let note = isBehind && entries.contains { !$0.isEnabled }
-            ? "\n(\(app) is behind other apps; some apps show items dimmed until they're in front.)" : ""
         let lines = entries.map { entry in
             "- \(entry.title)" + (entry.hasSubmenu ? " \u{203A}" : "") + (entry.shortcut.map { " (\($0))" } ?? "")
                 + (entry.isEnabled ? "" : " (dimmed)")
         }
-        return "\(Control.written(path)):\n" + lines.joined(separator: "\n") + note
+        return "\(Control.written(path)):\n" + lines.joined(separator: "\n")
     }
 
     /// "[3] text field “Email” = “riya@example.com”", one control a line, as Claude reads them.

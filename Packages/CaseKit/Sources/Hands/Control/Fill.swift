@@ -104,17 +104,6 @@ extension Control {
         Accessibility.children(dropdown).first { Accessibility.value($0, kAXRoleAttribute) == kAXMenuRole as String }
     }
 
-    /// Whether a control is part of a web page, in a browser or an app built from one.
-    private static func isOnWebPage(_ element: AXUIElement) -> Bool {
-        var current = element
-        for _ in 0 ..< 60 {
-            guard let parent: AXUIElement = Accessibility.value(current, kAXParentAttribute) else { return false }
-            if Accessibility.value(parent, kAXRoleAttribute) == "AXWebArea" { return true }
-            current = parent
-        }
-        return false
-    }
-
     private static func fillDate(_ value: String, _ control: Listed) async throws -> String {
         guard let (year, month, day) = Self.date(value) else { throw FillError.notADate(value) }
         let wantedDay = DateParts.written(year: year, month: month, day: day)
@@ -166,6 +155,10 @@ extension Control {
     /// a page can be shortcuts, like "e" archiving an email. Returns the app to send the keys to.
     private static func focus(_ element: AXUIElement, name: String) async throws -> pid_t {
         let app = try owner(of: element)
+        // Web pages take keys only while their app is in front.
+        if isOnWebPage(element), let running = NSRunningApplication(processIdentifier: app) {
+            try await bringForward(running)
+        }
         AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         for _ in 0 ..< 10 {
             if let focused: AXUIElement = Accessibility.value(AXUIElementCreateApplication(app), kAXFocusedUIElementAttribute),

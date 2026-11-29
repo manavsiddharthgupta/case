@@ -5,8 +5,6 @@ public enum MenuError: LocalizedError {
     case noMenuBar(String)
     case noSuchItem(String, under: [String], options: [String])
     case dimmed([String])
-    /// Apps like Chrome only update their menus while they're in front; behind others, everything reads dimmed.
-    case dimmedBehind([String], app: String)
 
     public var errorDescription: String? {
         switch self {
@@ -15,9 +13,6 @@ public enum MenuError: LocalizedError {
             (path.isEmpty ? "There's no \u{201C}\(name)\u{201D} menu." : "\(Control.written(path)) has no \u{201C}\(name)\u{201D}.")
                 + " It has: " + options.joined(separator: ", ") + "."
         case .dimmed(let path): "\(Control.written(path)) is dimmed right now; it may need something selected or open first."
-        case .dimmedBehind(let path, let app):
-            "\(Control.written(path)) shows dimmed while \(app) is behind other apps, which may only be because it's behind. "
-                + "Bring \(app) to the front (open_app), then choose it again."
         }
     }
 }
@@ -48,16 +43,11 @@ extension Control {
         case item(path: [String], isEnabled: Bool)
     }
 
-    /// Why an item can't be chosen now: dimmed, or perhaps only seeming so because the app is behind others.
-    public static func dimmed(_ path: [String], in app: NSRunningApplication) -> MenuError {
-        app.isActive ? .dimmed(path) : .dimmedBehind(path, app: app.localizedName ?? "the app")
-    }
-
     /// Follows a path like ["File", "Export"] through the app's menus. Names match without minding case or a
     /// trailing "…", and the start of a name is enough when only one fits. The Apple menu is never part of it.
     @concurrent
     public static func menu(_ path: [String], in app: NSRunningApplication) async throws -> MenuPlace {
-        let found = try follow(path, in: app)
+        let found = try await followInFront(path, in: app)
         if found.isMenu { return .menu(path: found.path, entries: entries(of: found.element, isMenuBar: found.path.isEmpty)) }
         return .item(path: found.path, isEnabled: Accessibility.attributes(of: found.element).isEnabled)
     }
@@ -66,10 +56,10 @@ extension Control {
     @concurrent
     public static func chooseMenu(_ path: [String], in app: NSRunningApplication) async throws {
         try checkNotStopped()
-        let found = try follow(path, in: app)
+        let found = try await followInFront(path, in: app)
         guard !found.isMenu else { throw MenuError.noSuchItem("", under: found.path, options: []) }
         // A dimmed item says it was pressed, then does nothing.
-        guard Accessibility.attributes(of: found.element).isEnabled else { throw dimmed(found.path, in: app) }
+        guard Accessibility.attributes(of: found.element).isEnabled else { throw MenuError.dimmed(found.path) }
         guard AXUIElementPerformAction(found.element, kAXPressAction as CFString) == .success else {
             throw ScreenError.cantClick(written(found.path))
         }
@@ -82,7 +72,34 @@ extension Control {
 
     // MARK: Following a path
 
-    private static func follow(_ path: [String], in app: NSRunningApplication) throws -> (element: AXUIElement, path: [String], isMenu: Bool) {
+    /// Where a path leads: a menu, or an item to choose.
+    private typealias Found = (element: AXUIElement, path: [String], isMenu: Bool)
+
+    /// Follows a path. Chrome and apps built like it update their menus only while they're in front, a second or two
+    /// after coming forward; behind others, nearly everything reads dimmed. So for them, when something there is
+    /// dimmed, the app is brought forward and the path read again. Other apps' menus read right even behind others.
+    private static func followInFront(_ path: [String], in app: NSRunningApplication) async throws -> Found {
+        let found = try follow(path, in: app)
+        let before = enabledCount(found)
+        guard before.enabled < before.all, Accessibility.isChromium(app), await !isFront(app) else { return found }
+        try await bringForward(app)
+        for _ in 0 ..< 25 {
+            let now = try follow(path, in: app)
+            if enabledCount(now).enabled > before.enabled { return now }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        // Still dimmed in front: really dimmed.
+        return try follow(path, in: app)
+    }
+
+    /// How many of a menu's items, or of the one item, can be chosen.
+    private static func enabledCount(_ found: Found) -> (enabled: Int, all: Int) {
+        guard found.isMenu else { return (Accessibility.attributes(of: found.element).isEnabled ? 1 : 0, 1) }
+        let all = entries(of: found.element, isMenuBar: found.path.isEmpty)
+        return (all.count { $0.isEnabled }, all.count)
+    }
+
+    private static func follow(_ path: [String], in app: NSRunningApplication) throws -> Found {
         try checkAllowed(app, window: frontWindowTitle(of: app))
         let root = AXUIElementCreateApplication(app.processIdentifier)
         guard let bar: AXUIElement = Accessibility.value(root, kAXMenuBarAttribute) else {

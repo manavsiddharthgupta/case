@@ -36,11 +36,4 @@ struct MenuToolTests {
             - Print… (⌘P) (dimmed)
             """)
     }
-
-    @Test func saysWhenDimmedMayOnlyMeanBehind() {
-        let entries = [Control.MenuEntry(title: "Reload This Page", shortcut: "⌘R", isEnabled: false)]
-        #expect(ControlTools.describe(menu: ["View"], entries: entries, app: "Google Chrome", isBehind: true).hasSuffix(
-            "(Google Chrome is behind other apps; some apps show items dimmed until they're in front.)"))
-        #expect(!ControlTools.describe(menu: ["View"], entries: entries, app: "Google Chrome", isBehind: false).contains("behind"))
-    }
 }

@@ -103,6 +103,45 @@ struct LiveControlTests {
         await #expect(throws: Control.Stopped.self) { try await Control.scroll(.down, in: chrome) }
     }
 
+    // MARK: Behind other apps
+
+    @Test func behind_scrollingBringsChromeForwardThenSwitchesBack() async throws {
+        _ = try await openPage()
+        let user = try await putChromeBehind()
+        #expect(try await Control.scroll(.bottom, in: chrome) == .moved(position: nil))
+        #expect(await Control.isFront(chrome))
+        await Control.switchBack()
+        #expect(await Control.isFront(user), "back where the user was")
+    }
+
+    @Test func behind_keysReachThePage() async throws {
+        let items = try await openPage()
+        let user = try await putChromeBehind()
+        _ = try await Control.fill("upi", into: number("Search the site", items))
+        try await Control.press([KeyCombo("return")!], in: chrome)
+        #expect(try await title() == "Searched: upi")
+        await Control.switchBack()
+        #expect(await Control.isFront(user))
+    }
+
+    @Test func behind_menusAreReadOnceChromeIsInFront() async throws {
+        _ = try await openPage()
+        let user = try await putChromeBehind()
+        #expect(try await Control.menu(["View", "Reload This Page"], in: chrome) == .item(path: ["View", "Reload This Page"], isEnabled: true))
+        await Control.switchBack()
+        #expect(await Control.isFront(user))
+    }
+
+    @Test func behind_nothingToSwitchBackFromWhenNothingCameForward() async throws {
+        _ = try await openPage()
+        let user = try await putChromeBehind()
+        // Clicking works behind, so Chrome stays where it is.
+        try await Control.click(number("Full name", try await listed()))
+        #expect(await Control.isFront(user))
+        await Control.switchBack()
+        #expect(await Control.isFront(user))
+    }
+
     @Test func lastly_closeThePage() async throws {
         _ = try await AppleScript.run("""
             const chrome = Application("Google Chrome");
@@ -136,6 +175,17 @@ struct LiveControlTests {
 
     private func number(_ label: String, _ items: [Control.Item]) throws -> Int {
         try #require(items.first { $0.label.hasPrefix(label) }).number
+    }
+
+    /// The terminal running the tests comes to the front, as if the user went back to work; Chrome goes behind it.
+    private func putChromeBehind() async throws -> NSRunningApplication {
+        let terminal = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: "com.mitchellh.ghostty").first)
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(terminal.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        for _ in 0 ..< 30 where await !Control.isFront(terminal) { try await Task.sleep(for: .milliseconds(100)) }
+        // The Space switch finishes, and the keys that started the tests are long enough ago.
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(await !Control.isFront(chrome))
+        return terminal
     }
 
     private func title() async throws -> String {

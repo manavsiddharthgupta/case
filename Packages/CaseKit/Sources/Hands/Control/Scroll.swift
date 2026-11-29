@@ -25,9 +25,6 @@ extension Control {
         case moved(position: Double?)
         /// Nothing moved: it was already at the end, or that part doesn't scroll.
         case stayed
-        /// Nothing moved on a web page whose app is behind others. Pages in Notion, and whole pages in Chrome, only
-        /// scroll while their app is in front.
-        case stayedBehind(app: String)
     }
 
     public enum CantScroll: LocalizedError {
@@ -45,13 +42,14 @@ extension Control {
 
     /// Scrolls the window's main part, or the part holding control `number`, without touching the user's mouse.
     /// - A Mac app: its scroll bar is moved, the way dragging it would.
-    /// - A web page: Page Down, Page Up, Home or End are pressed, the way a person would. They scroll the part that
-    ///   holds focus: the control asked about, or the page. Web apps like Gmail scroll a part of the page instead of
-    ///   the page itself, so when the page doesn't move, the part in the middle of the window is tried.
+    /// - A web page: Page Down, Page Up, Home or End are pressed, the way a person would, with the app brought to the
+    ///   front, since pages ignore keys behind others. They scroll the part that holds focus: the control asked about,
+    ///   or the page. Web apps like Gmail scroll a part of the page instead of the page itself, so when the page doesn't
+    ///   move, the part in the middle of the window is tried.
     @concurrent
     public static func scroll(_ direction: ScrollDirection, in app: NSRunningApplication, near number: Int? = nil) async throws -> Scrolled {
         try checkNotStopped()
-        let window = try await Accessibility.frontWindow(of: app)
+        let window = try await shownWindow(of: app)
         try checkAllowed(app, window: window.title)
         let start = try number.map { try find($0) }
         let area = if let start { enclosingScrollArea(of: start.element) } else { largestScrollArea(in: window.element) }
@@ -61,11 +59,11 @@ extension Control {
         guard let page = start.map(\.element).flatMap(webArea(holding:)) ?? area.flatMap(webArea(in:)) else {
             throw CantScroll.nothingScrolls
         }
+        try await bringForward(app)
         let controls = WebControls(in: page)
         if let start {
             // A field would take the keys as moving its cursor, so a field's part is scrolled from the page.
-            let scrolled = try await press(direction, on: start.kind.takesText ? page : start.element, watching: controls, in: app)
-            return behind(scrolled, app)
+            return try await press(direction, on: start.kind.takesText ? page : start.element, watching: controls, in: app)
         }
         // Sites found to scroll a part of the page start there, so each scroll doesn't first wait on the page.
         let site = Site(app: app, page: page)
@@ -79,11 +77,7 @@ extension Control {
                 return .moved(position: nil)
             }
         }
-        return behind(.stayed, app)
-    }
-
-    private static func behind(_ scrolled: Scrolled, _ app: NSRunningApplication) -> Scrolled {
-        scrolled == .stayed && !app.isActive ? .stayedBehind(app: app.localizedName ?? "The app") : scrolled
+        return .stayed
     }
 
     /// Sites like Gmail and Notion, whose pages scroll a part instead of the whole.
@@ -172,21 +166,8 @@ extension Control {
         return best?.element
     }
 
-    private static func webArea(holding element: AXUIElement) -> AXUIElement? {
-        ([element] + ancestors(of: element)).first { Accessibility.value($0, kAXRoleAttribute) == "AXWebArea" }
-    }
-
     private static func webArea(in area: AXUIElement) -> AXUIElement? {
         Accessibility.children(area).first { Accessibility.value($0, kAXRoleAttribute) == "AXWebArea" }
-    }
-
-    private static func ancestors(of element: AXUIElement) -> [AXUIElement] {
-        var found: [AXUIElement] = [], current = element
-        while found.count < 60, let parent: AXUIElement = Accessibility.value(current, kAXParentAttribute) {
-            found.append(parent)
-            current = parent
-        }
-        return found
     }
 
     /// Focuses something to scroll, and says whether focus ended up outside every field.

@@ -29,6 +29,5 @@ struct ScrollToolTests {
         #expect(ControlTools.describe(.moved(position: nil), .down).hasPrefix("Scrolled down. List"))
         #expect(ControlTools.describe(.stayed, .bottom).hasPrefix("Nothing moved: it's already at the bottom"))
         #expect(ControlTools.describe(.stayed, .up).hasPrefix("Nothing moved: it's already at the top"))
-        #expect(ControlTools.describe(.stayedBehind(app: "Notion"), .down).contains("Notion is behind other apps"))
     }
 }

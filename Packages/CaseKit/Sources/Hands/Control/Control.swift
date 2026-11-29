@@ -98,7 +98,7 @@ public enum Control {
 
     @concurrent
     public static func controls(in app: NSRunningApplication) async throws -> Listing {
-        let window = try await Accessibility.frontWindow(of: app)
+        let window = try await shownWindow(of: app)
         try checkAllowed(app, window: window.title)
         var found: [(item: Item, element: AXUIElement)] = [], leftOut = 0
         var stack = [window.element], seen: Set<Accessibility.Element> = []
@@ -256,6 +256,17 @@ public enum Control {
         }
     }
 
+    /// The app's front window. Chrome and apps built like it share a page only while it's drawn, so one that hasn't
+    /// yet is brought forward first.
+    static func shownWindow(of app: NSRunningApplication) async throws -> Accessibility.Window {
+        do {
+            return try await Accessibility.frontWindow(of: app)
+        } catch ScreenError.hidden {
+            try await bringForward(app)
+            return try await Accessibility.frontWindow(of: app)
+        }
+    }
+
     /// The title of the window the app has in front, without waiting for it like `Accessibility.frontWindow`.
     static func frontWindowTitle(of app: NSRunningApplication) -> String {
         let root = AXUIElementCreateApplication(app.processIdentifier)
@@ -274,6 +285,25 @@ public enum Control {
               Accessibility.value(control.element, kAXRoleAttribute) as String? != nil
         else { throw ScreenError.staleControl }
         return control
+    }
+
+    /// The web page an element is part of, or is: in a browser, or an app built from one.
+    static func webArea(holding element: AXUIElement) -> AXUIElement? {
+        ([element] + ancestors(of: element)).first { Accessibility.value($0, kAXRoleAttribute) == "AXWebArea" }
+    }
+
+    static func isOnWebPage(_ element: AXUIElement) -> Bool {
+        webArea(holding: element) != nil
+    }
+
+    /// Its parent, the parent's parent, and so on up to the window.
+    static func ancestors(of element: AXUIElement) -> [AXUIElement] {
+        var found: [AXUIElement] = [], current = element
+        while found.count < 60, let parent: AXUIElement = Accessibility.value(current, kAXParentAttribute) {
+            found.append(parent)
+            current = parent
+        }
+        return found
     }
 
     static func actionNames(_ element: AXUIElement) -> [String] {
