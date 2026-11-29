@@ -30,7 +30,11 @@ struct MCPHandler: Sendable {
                 return Self.error(id: id, code: -32602, "Unknown tool")
             }
             let result = await tool.run(params["arguments"] ?? [:])
-            return Self.result(id: id, ["content": [["type": "text", "text": .string(result.text)]], "isError": .bool(result.isError)])
+            var content: [JSON] = [["type": "text", "text": .string(result.text)]]
+            if let image = result.image {
+                content.append(["type": "image", "data": .string(image.data.base64EncodedString()), "mimeType": .string(image.type)])
+            }
+            return Self.result(id: id, ["content": .array(content), "isError": .bool(result.isError)])
         default:
             return Self.error(id: id, code: -32601, "Method not found")
         }

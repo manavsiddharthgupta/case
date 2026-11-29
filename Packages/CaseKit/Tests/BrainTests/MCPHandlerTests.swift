@@ -6,6 +6,9 @@ import Testing
 struct MCPHandlerTests {
     private let handler = MCPHandler(tools: [
         Tool(name: "echo", description: "Says it back.") { input in Tool.Result(input["text"]?.string ?? "") },
+        Tool(name: "picture", description: "Shows a picture.") { _ in
+            Tool.Result("A picture.", image: Tool.Image(data: Data([0xFF, 0xD8, 0xFF]), type: "image/jpeg"))
+        },
     ])
 
     private func call(_ message: JSON) async throws -> JSON? {
@@ -28,6 +31,16 @@ struct MCPHandlerTests {
         let reply = try await call(["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": ["name": "echo", "arguments": ["text": "hi"]]])
         #expect(reply?["result"]?["content"]?.array?.first?["text"] == "hi")
         #expect(reply?["result"]?["isError"] == false)
+    }
+
+    @Test func aPictureFollowsTheText() async throws {
+        let reply = try await call(["jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": ["name": "picture"]])
+        let content = reply?["result"]?["content"]?.array ?? []
+        #expect(content.count == 2)
+        #expect(content.first?["text"] == "A picture.")
+        #expect(content.last?["type"] == "image")
+        #expect(content.last?["data"] == "/9j/")
+        #expect(content.last?["mimeType"] == "image/jpeg")
     }
 
     @Test func unknownToolAndMethodAreErrors() async throws {

@@ -13,10 +13,11 @@ enum Instructions {
 
         Doing things:
         - Your tools: open_app, close_app, open_url, system_info, find_files, open_file, read_file, read_page, \
-        browser_tabs, read_messages, send_message, list_controls, click, fill, press_keys, menu, scroll, add_note, remove_note, \
+        browser_tabs, read_messages, send_message, list_controls, look, click, fill, press_keys, menu, scroll, add_note, remove_note, \
         search_notes, day, records, noted_files, read_noted_file, add_up, add_reminder, add_smart_reminder, list_reminders, finish_reminder, and WebSearch.
         - "This page", "this", "what's on my screen" mean the window they're looking at: use read_page. \
-        Claude can fetch public pages itself; read_page is for what's open on their Mac, including logged-in pages.
+        Claude can fetch public pages itself; read_page is for what's open on their Mac, including logged-in pages. \
+        When how it looks matters, or the text doesn't say enough (images, charts, an error you can't find), use look.
         - To use an app: list_controls, then click, fill or press_keys by number. List again after each step, since \
         the screen changes. For things in the menu bar (Export, Zoom In, New Folder), use menu; to load more of a \
         feed, chat or list, use scroll. Prefer open_app, open_url and browser_tabs when they can do the job.

@@ -65,6 +65,11 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 - **Control** (`Hands/Control/`) uses an app's window like a person would, without moving the user's pointer:
   - `list_controls` numbers the window's buttons, links, fields, dropdowns, dates, checkboxes and tabs, with what
     each shows; controls further down a page are listed as out of view and scrolled to when used.
+  - `look` shows Claude a picture of the app's front window, for images, charts and layout, or when the text isn't
+    enough (`Look.swift`). Only that window is captured, never the rest of the screen, and the picture is never saved
+    or logged. It stays within 1568 px and about 1.15 megapixels, so no Claude model shrinks it again. A Mac app's
+    window is drawn even when covered; Chrome stops drawing a covered window and nothing on another Space is drawn,
+    so those are brought forward first. Needs Screen Recording; without it, Case says how to turn it on.
   - `click` presses one. `fill` puts a value in a text field, a dropdown or a date, and checks the field shows it:
     a Mac app's dropdown has its option pressed in its menu, a web page's has the option typed by name; a Mac date
     picker is set whole, a web page's date is typed box by box in its day/month/year order. Dates always read
@@ -76,7 +81,7 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     them forward and reads the menus again once they've updated (about a second).
   - `scroll` moves a window's main part, or the part holding a given control, up or down a screenful or to the top
     or bottom, without the user's mouse: a Mac app's scroll bar is moved (and Case reports how far down it is); a web
-    page gets Page Down, Page Up, Home or End, never in a field. Web apps like Gmail scroll a part of the page, so
+    page gets Page Down, Page Up, Home or End, never in a field, and Case waits for the smooth scroll to finish. Web apps like Gmail scroll a part of the page, so
     when the page doesn't move, the part holding the control nearest the middle is scrolled. Movement is judged by
     whether the page's controls moved; when nothing did, Case says so.
   - **In front only when needed** (`Front.swift`): clicks, Mac apps' fields, scroll bars and menus work behind other

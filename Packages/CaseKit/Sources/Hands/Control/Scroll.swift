@@ -94,7 +94,8 @@ extension Control {
         }
     }
 
-    /// Focuses `element` and presses the key; then watches whether anything on the page moved.
+    /// Focuses `element` and presses the key; then watches whether anything on the page moved, and once it has,
+    /// waits for it to stop: pages scroll smoothly, and a list taken mid-way would show where it was passing.
     private static func press(_ direction: ScrollDirection, on element: AXUIElement, watching controls: WebControls,
                               in app: NSRunningApplication) async throws -> Scrolled {
         guard try await focusOutsideFields(element, app: app) else { throw CantScroll.stuckInField }
@@ -104,7 +105,10 @@ extension Control {
         // no control given, the part in the middle would be scrolled as well.
         for _ in 0 ..< 10 {
             try await Task.sleep(for: .milliseconds(100))
-            if controls.places() != before { return .moved(position: nil) }
+            if controls.places() != before {
+                try await controls.waitUntilStill()
+                return .moved(position: nil)
+            }
         }
         return .stayed
     }
@@ -207,6 +211,17 @@ private struct WebControls {
             var point = CGPoint.zero
             AXValueGetValue(value, .cgPoint, &point)
             return point.y
+        }
+    }
+
+    /// Waits until nothing has moved for a moment, for up to a second and a half.
+    func waitUntilStill() async throws {
+        var last = places()
+        for _ in 0 ..< 15 {
+            try await Task.sleep(for: .milliseconds(100))
+            let now = places()
+            if now == last { return }
+            last = now
         }
     }
 

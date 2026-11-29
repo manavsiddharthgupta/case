@@ -16,7 +16,7 @@ public enum Toolbox {
     /// What's on the user's screen, in their messages and in their notes stays out of the log; only its length is kept.
     private static let unloggedReplies: Set = [
         "read_page", "read_messages", "list_controls", "search_notes", "day", "records", "remove_note", "list_reminders", "finish_reminder",
-        "read_file", "noted_files", "read_noted_file", "add_up", "menu",
+        "read_file", "noted_files", "read_noted_file", "add_up", "menu", "look",
     ]
     /// Replies that repeat what the user's fields hold, even when they fail ("it shows India").
     private static let privateReplies: Set = ["fill"]
@@ -62,6 +62,7 @@ public enum Toolbox {
         case "read_messages": input["person"]?.string.map { "Reading messages with \($0)" } ?? "Reading your messages"
         case "send_message": "Sending to \(input["to"]?.string ?? "them")"
         case "list_controls": input["app"]?.string.map { "Looking at \($0)" } ?? "Looking at your screen"
+        case "look": input["app"]?.string.map { "Seeing \($0)" } ?? "Seeing your screen"
         case "click": controlLabel(input).map { "Clicking \($0)" } ?? "Clicking"
         case "fill": fillLabel(input)
         case "press_keys": "Pressing " + KeysLabel.spoken(input["keys"]?.string ?? "keys")

@@ -107,6 +107,8 @@ struct LiveControlTests {
 
     @Test func behind_scrollingBringsChromeForwardThenSwitchesBack() async throws {
         _ = try await openPage()
+        // Chrome keeps a page's place when it reloads, and an earlier test may have left it at the bottom.
+        _ = try await Control.scroll(.top, in: chrome)
         let user = try await putChromeBehind()
         #expect(try await Control.scroll(.bottom, in: chrome) == .moved(position: nil))
         #expect(await Control.isFront(chrome))
@@ -138,6 +140,28 @@ struct LiveControlTests {
         // Clicking works behind, so Chrome stays where it is.
         try await Control.click(number("Full name", try await listed()))
         #expect(await Control.isFront(user))
+        await Control.switchBack()
+        #expect(await Control.isFront(user))
+    }
+
+    // MARK: Pictures
+
+    @Test func look_showsTheWindowAsItIsNow() async throws {
+        let items = try await openPage()
+        let before = try await Control.look(at: chrome)
+        #expect(before.width > 300 && before.height > 200)
+        #expect(Double(before.width * before.height) <= Control.mostPixels + 1)
+        _ = try await Control.fill("WWWWWWWWWWWWWWWWWWWW", into: number("Full name", items))
+        let after = try await Control.look(at: chrome)
+        #expect(after.data != before.data, "the typing shows")
+    }
+
+    @Test func look_bringsChromeForwardFromBehind() async throws {
+        _ = try await openPage()
+        let user = try await putChromeBehind()
+        let picture = try await Control.look(at: chrome)
+        #expect(picture.data.count > 10_000, "a real picture, not an empty one")
+        #expect(await Control.isFront(chrome))
         await Control.switchBack()
         #expect(await Control.isFront(user))
     }
