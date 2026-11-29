@@ -153,8 +153,10 @@ struct RenderExport {
                 LinearGradient(colors: [Color(red: 0.25, green: 0.3, blue: 0.45), Color(red: 0.55, green: 0.45, blue: 0.5)],
                                startPoint: .top, endPoint: .bottom)
                 item.view.frame(width: Theme.width + 2 * Theme.padding)
-                Rectangle().fill(.white.opacity(0.5)).frame(height: 1).offset(y: screen.height / 4)
-                Text("25% of the screen").font(.caption).foregroundStyle(.white.opacity(0.7)).offset(x: 600, y: screen.height / 4 + 4)
+                let limit = screen.height * Theme.tallestShare
+                Rectangle().fill(.white.opacity(0.5)).frame(height: 1).offset(y: limit)
+                Text("\(Int((Theme.tallestShare * 100).rounded()))% of the screen").font(.caption).foregroundStyle(.white.opacity(0.7))
+                    .offset(x: 600, y: limit + 4)
             }
             .frame(width: screen.width, height: screen.height)
             try saveDrawn(onScreen, "\(index + 1) \(item.name) - \(share)% of the screen")

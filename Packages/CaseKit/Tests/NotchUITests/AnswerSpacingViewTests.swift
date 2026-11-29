@@ -21,15 +21,15 @@ struct AnswerSpacingViewTests {
     }
 }
 
-/// A long answer's whole notch is a quarter of the screen, and still shows a few lines however tight it gets.
+/// A long answer's whole notch is 30% of the screen, and still shows a few lines however tight it gets.
 struct LongestAnswerTests {
-    @Test func aQuarterOfTheScreen() {
-        // 956 × 0.25 = 239: less the notch (32), the spacing (42), a one-line question (16) and the hint (18).
-        #expect(Theme.longestAnswer(screenHeight: 956, notchHeight: 32, besides: 16 + 18) == 131)
+    @Test func thirtyPercentOfTheScreen() {
+        // 1000 × 0.30 = 300: less the notch (32), the spacing (42), a one-line question (16) and the hint (18).
+        #expect(Theme.longestAnswer(screenHeight: 1000, notchHeight: 32, besides: 16 + 18) == 192)
     }
 
     @Test func aLongQuestionLeavesTheAnswerLess() {
-        #expect(Theme.longestAnswer(screenHeight: 956, notchHeight: 32, besides: 48 + 18) == 99)
+        #expect(Theme.longestAnswer(screenHeight: 1000, notchHeight: 32, besides: 48 + 18) == 160)
     }
 
     @Test func neverUnderThreeLines() {

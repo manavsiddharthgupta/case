@@ -32,9 +32,9 @@ enum Theme {
     static let inputGap: CGFloat = 14
 
     /// The whole notch, a long answer and all, takes at most this share of the screen's height.
-    static let tallestShare: CGFloat = 0.25
+    static let tallestShare: CGFloat = 0.30
 
-    /// How tall the answer grows before it scrolls: whatever a quarter of the screen leaves once the notch, the
+    /// How tall the answer grows before it scrolls: whatever that share of the screen leaves once the notch, the
     /// question, the line below and the spacing have theirs. Never under three lines, so a small screen or a long
     /// question still leaves some answer to read.
     static func longestAnswer(screenHeight: CGFloat, notchHeight: CGFloat, besides others: CGFloat) -> CGFloat {
