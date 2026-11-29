@@ -29,6 +29,8 @@ extension Control {
         /// Where the window was, so a click after the user's yes can tell it hasn't moved.
         let windowFrame: CGRect
         let point: CGPoint
+        /// What Accessibility found at the point, whatever it is.
+        let element: AXUIElement
         /// A control Accessibility can press at the spot. Nil when only the pointer can click there.
         let control: AXUIElement?
         /// What Accessibility calls the thing at the spot, or something around it, for the safety check. Empty
@@ -96,7 +98,7 @@ extension Control {
         let around = [hit] + ancestors(of: hit).prefix(while: { !CFEqual($0, window.element) })
         let control = around.first { canPress($0, at: point, in: frame) }
         let name = around.prefix(5).lazy.map { label(of: $0, Accessibility.attributes(of: $0)) }.first { !$0.isEmpty } ?? ""
-        return Spot(app: app, window: window.element, windowFrame: frame, point: point, control: control, label: name)
+        return Spot(app: app, window: window.element, windowFrame: frame, point: point, element: hit, control: control, label: name)
     }
 
     /// Clicks what `spot` found: presses its control, or else clicks there with the pointer. The user may have taken

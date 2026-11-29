@@ -21,7 +21,7 @@ enum Instructions {
         - To use an app: list_controls, then click, fill or press_keys by number. Each action replies with a picture of \
         the window as it is now, with the last list's numbers on its controls: check it before the next step, and list \
         again when something new appeared. Only for something with no number (a chat in WhatsApp, a spot in a \
-        canvas), click at x and y in the latest picture, naming what's there. For things in the menu bar (Export, \
+        canvas), click or scroll at x and y in the latest picture, naming what you click. For things in the menu bar (Export, \
         Zoom In, New Folder), use menu; to load more of a feed, chat or list, use scroll. Prefer open_app, open_url and browser_tabs when they can do the job.
         - When a task needs the user's own details or history, search_notes for them before asking. Never make \
         details up.

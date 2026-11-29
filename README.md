@@ -83,7 +83,11 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     (`Pointer.swift`): after they pause, with the app in front, only if the click would reach that app (not Case's
     bar or another window), and the pointer goes straight back. The safety check uses both Claude's name and what
     Accessibility calls the spot, so a misnamed Send button still asks. A spot only counts in the latest picture
-    of a window that hasn't moved since. `fill` puts a value in a text field, a dropdown or a date, and checks the field shows it:
+    of a window that hasn't moved since.
+  - `scroll` at a spot scrolls the part of the window under it, like a chat beside a list of chats. A Mac app's part
+    with a scroll bar has it moved, without the pointer; anything else, like a web page or WhatsApp, gets the real
+    scroll wheel turned there in ten small steps, with the pointer put straight back. The wheel can't tell whether
+    anything moved, so Claude is told to check the picture after. `fill` puts a value in a text field, a dropdown or a date, and checks the field shows it:
     a Mac app's dropdown has its option pressed in its menu, a web page's has the option typed by name; a Mac date
     picker is set whole, a web page's date is typed box by box in its day/month/year order. Dates always read
     `1995-04-12`. Before typing, fill makes sure the cursor is in that field, so no key lands on the page.

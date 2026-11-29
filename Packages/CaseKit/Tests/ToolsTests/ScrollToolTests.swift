@@ -31,3 +31,19 @@ struct ScrollToolTests {
         #expect(ControlTools.describe(.stayed, .up).hasPrefix("Nothing moved: it's already at the top"))
     }
 }
+
+/// Scrolling at a spot, as Claude reads it.
+struct SpotScrollToolTests {
+    @Test func theWheelSaysThePictureShowsWhetherItMoved() {
+        #expect(ControlTools.describe(.wheeled, .up).hasPrefix("Turned the scroll wheel up there."))
+        #expect(ControlTools.describe(.wheeled, .bottom).contains("far toward the bottom"))
+    }
+
+    @Test func aNumberAndASpotTogetherAreRefused() async {
+        let scroll = Toolbox.tools(notes: nil, reminders: nil) { _ in false }.first { $0.name == "scroll" }!
+        let result = await scroll.run(["direction": "down", "number": 2, "x": 10, "y": 10])
+        #expect(result.isError && result.text.contains("either"))
+        let half = await scroll.run(["direction": "down", "y": 10])
+        #expect(half.isError)
+    }
+}

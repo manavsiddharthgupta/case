@@ -199,6 +199,25 @@ struct LiveControlTests {
         #expect(abs(after.x - pointer.x) <= 1 && abs(after.y - pointer.y) <= 1, "the pointer is back")
     }
 
+    @Test func spot_scrollsThePartUnderItWithTheWheel() async throws {
+        let items = try await openPage()
+        // The panel, like a chat beside a list of chats, scrolls on its own; the page around it stays put.
+        let first = try #require(items.first { $0.label == "First message" })
+        let field = try #require(Control.listedControls(in: try await Accessibility.frontWindow(of: chrome).element)[first.number])
+        let panel = try await frame(ofID: "panel")
+        let name = try await frame(ofID: "full_name_field")
+        let picture = try await Control.look(at: chrome)
+        let pointer = try #require(CGEvent(source: nil)?.location)
+        let scale = Double(picture.width) / picture.area.width
+        let spot = CGPoint(x: (panel.midX - picture.area.minX) * scale, y: (panel.midY - picture.area.minY) * scale)
+        #expect(try await Control.scroll(.down, in: chrome, at: spot) == .wheeled)
+        let moved = Accessibility.attributes(of: field.element).frame
+        #expect(Control.isOutOfView(moved) || moved.minY < panel.minY, "the panel's first message went up out of view")
+        #expect(try await frame(ofID: "full_name_field") == name, "the page didn't move")
+        let after = try #require(CGEvent(source: nil)?.location)
+        #expect(abs(after.x - pointer.x) <= 1 && abs(after.y - pointer.y) <= 1, "the pointer is back")
+    }
+
     @Test func spot_anOldPictureDoesntCount() async throws {
         _ = try await openPage()
         let picture = try await Control.look(at: chrome)

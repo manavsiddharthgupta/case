@@ -57,3 +57,19 @@ struct SpotTests {
         #expect(Control.appOfPicture() == nil, "after an action, no picture counts")
     }
 }
+
+/// Turning the scroll wheel at a spot: how far, and which way.
+struct WheelTests {
+    @Test func aScreenfulIsMostOfTheWindowAndTheEndIsTenOfThem() {
+        let window = CGRect(x: 0, y: 0, width: 800, height: 500)
+        #expect(Control.wheelDistance(.down, window: window) == 400)
+        #expect(Control.wheelDistance(.top, window: window) == 4000)
+    }
+
+    @Test func theWheelTurnsInTenEvenSteps() {
+        let down = Control.wheelTurns(.down, by: 400)
+        #expect(down.count == 10 && down.allSatisfy { $0 == -40 }, "down is negative")
+        #expect(Control.wheelTurns(.up, by: 400).allSatisfy { $0 == 40 })
+        #expect(Control.wheelTurns(.top, by: 4000).reduce(0, +) == 4000)
+    }
+}

@@ -205,21 +205,32 @@ enum ControlTools {
 
     private static let scroll = Tool(
         name: "scroll",
-        description: "Scrolls an app's window without touching the user's mouse: down or up about a screenful, or to the top or "
-            + "bottom. Use it to load more in feeds, chats and long lists, or to show the user part of a page. Give number (from "
-            + "list_controls) to scroll the part of the window that holds that control, like a sidebar or a chat. To use a "
-            + "control further down, just click or fill it; that scrolls to it by itself.",
+        description: "Scrolls an app's window: down or up about a screenful, or to the top or bottom. Use it to load more in "
+            + "feeds, chats and long lists, or to show the user part of a page. Give number (from list_controls) to scroll "
+            + "the part of the window that holds that control, like a sidebar or a chat. For a part with no numbers in it, "
+            + "like a chat in WhatsApp, give x and y of a spot inside it in the latest picture instead. To use a control "
+            + "further down, just click or fill it; that scrolls to it by itself.",
         schema: Toolbox.schema([
             "direction": ["type": "string", "enum": .array(Control.ScrollDirection.allCases.map { .string($0.rawValue) })],
-            "number": ["type": "integer"], "app": TargetApp.input,
-        ], optional: ["number", "app"])
+            "number": ["type": "integer"], "x": ["type": "number"], "y": ["type": "number"], "app": TargetApp.input,
+        ], optional: ["number", "x", "y", "app"])
     ) { input in
         guard let direction = input["direction"]?.string.flatMap(Control.ScrollDirection.init) else {
             return .error("Say which way: up, down, top or bottom.")
         }
+        let number = input["number"]?.int, x = input["x"]?.number, y = input["y"]?.number, name = input["app"]?.string
         do {
-            let app = try await TargetApp.named(input["app"]?.string)
-            let scrolled = try await Control.scroll(direction, in: app, near: input["number"]?.int)
+            let app: NSRunningApplication, scrolled: Control.Scrolled
+            switch (number, x, y) {
+            case (_, nil, nil):
+                app = try await TargetApp.named(name)
+                scrolled = try await Control.scroll(direction, in: app, near: number)
+            case (nil, let x?, let y?):
+                app = try await spotApp(named: name)
+                scrolled = try await Control.scroll(direction, in: app, at: CGPoint(x: x, y: y))
+            default:
+                return .error("Give either a number from list_controls, or x and y in the latest picture, or neither.")
+            }
             return await afterAction(describe(scrolled, direction), in: app)
         } catch {
             return .error(error.localizedDescription)
@@ -233,6 +244,9 @@ enum ControlTools {
         case .stayed:
             return "Nothing moved: it's already at the \(end), or that part doesn't scroll. To scroll another part of the "
                 + "window, give the number of a control inside it."
+        case .wheeled:
+            let way = direction == .top || direction == .bottom ? "far toward the \(end)" : direction.rawValue
+            return "Turned the scroll wheel \(way) there. The wheel can't tell whether it moved; the picture shows it."
         case .moved(let position):
             let place = switch position {
             case nil: ""

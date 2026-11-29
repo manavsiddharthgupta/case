@@ -25,6 +25,8 @@ extension Control {
         case moved(position: Double?)
         /// Nothing moved: it was already at the end, or that part doesn't scroll.
         case stayed
+        /// The scroll wheel was turned there, which can't tell whether anything moved; the picture after shows it.
+        case wheeled
     }
 
     public enum CantScroll: LocalizedError {
@@ -78,6 +80,26 @@ extension Control {
             }
         }
         return .stayed
+    }
+
+    /// Scrolls the part of the window at a spot in the latest picture, like a chat beside a list of chats. A Mac app's
+    /// part with a scroll bar has it moved, without touching the pointer. Anything else, a web page or an app that
+    /// keeps its lists to itself, gets the real scroll wheel turned at the spot, the way a person would.
+    @concurrent
+    public static func scroll(_ direction: ScrollDirection, in app: NSRunningApplication, at spot: CGPoint) async throws -> Scrolled {
+        let found = try await Control.spot(spot, in: app)
+        if !isOnWebPage(found.element), let area = enclosingScrollArea(of: found.element), let bar = verticalBar(of: area) {
+            return try await moveBar(bar, of: area, direction)
+        }
+        try await pointerScroll(direction, by: wheelDistance(direction, window: found.windowFrame), at: found.point, in: app,
+                                window: found.window)
+        return .wheeled
+    }
+
+    /// A screenful is most of the window; the top or bottom is ten of them, far enough for most lists and chats.
+    static func wheelDistance(_ direction: ScrollDirection, window: CGRect) -> Double {
+        let screenful = 0.8 * window.height
+        return direction == .top || direction == .bottom ? 10 * screenful : screenful
     }
 
     /// Sites like Gmail and Notion, whose pages scroll a part instead of the whole.
