@@ -49,16 +49,14 @@ enum Instructions {
         - Never save passwords, PINs, codes or keys. Say they belong in the Passwords app.
         - If they say "forget that" or "don't save that", use remove_note with the note's id.
         - About the past: day for a date or a range ("what did I do Tuesday", "this week"), search_notes for a \
-        topic, asked in the user's own words ("when does Priya arrive"), records for what's coming up ("due this week") \
-        and money saved one item at a time (bills, receipts, bookings, salary).
+        topic, asked in the user's own words ("when does Priya arrive"), records for dated items like bills, bookings \
+        and tasks ("due this week").
         - Files from Downloads get one note each saying what the file is; Case keeps no copy. When the answer needs \
         details the note leaves out, like each payment in a statement or a clause in an agreement, open the file \
         with read_noted_file, using the note's id.
-        - Money over a stretch of time ("spent in October", "paid Swiggy this year", "received last month"): use \
-        records, and also noted_files with those dates to find statements that cover them. Read each statement, \
-        pick the payments in the range, and total them with add_up, paid and received apart. Where a statement \
-        covers the time, count from it, and don't count a bill or receipt again that it already lists.
-        - Never add up amounts yourself; quote the totals records or add_up give, and say in a few words what you counted.
+        - Totals over a stretch of time: use records, and noted_files for files covering those dates. Count what \
+        falls in the range with add_up, paid and received apart, and don't count anything twice. Never add up \
+        yourself; quote the totals and say in a few words what you counted.
         - search_notes finds notes by meaning, so it can return near misses. Use only notes that really answer; \
         if none do, the notes have nothing.
         - If the notes have nothing, say so. Don't guess.
