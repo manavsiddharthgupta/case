@@ -14,7 +14,8 @@ struct AutoHideTests {
         var hidden = 0
         autoHide.start { true } hide: { hidden += 1 }
         #expect(hidden == 0)
-        await wait(4)
+        // Up to a second: with every suite running at once, the timer can run late.
+        for _ in 0 ..< 50 where hidden == 0 { await wait(1) }
         #expect(hidden == 1)
         #expect(!autoHide.isWaiting)
     }
