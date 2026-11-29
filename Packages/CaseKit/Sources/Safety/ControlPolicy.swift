@@ -51,6 +51,14 @@ public enum ControlPolicy {
         return ClickPolicy.asksFirst(label) ? .ask("Click \u{201C}\(label)\u{201D}?") : .go
     }
 
+    /// A click at a spot goes by every name it has: what Claude says is there, and what Accessibility calls it or
+    /// the things around it. The strictest answer wins, so a misnamed Send button still asks.
+    public static func check(press labels: [String]) -> Verdict {
+        let verdicts = labels.filter { !$0.isEmpty }.map { check(press: $0) }
+        if let refusal = verdicts.lazy.compactMap(\.refusal).first { return .refuse(refusal) }
+        return verdicts.lazy.compactMap(\.question).first.map(Verdict.ask) ?? .go
+    }
+
     // MARK: Menus
 
     /// Menu items that hand work to other apps (Services) or fill in passwords.

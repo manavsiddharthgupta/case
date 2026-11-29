@@ -96,3 +96,13 @@ struct MenuPolicyTests {
         #expect(ControlPolicy.check(menu: path).refusal != nil)
     }
 }
+
+/// A click at a spot is checked by every name it has.
+struct SpotPolicyTests {
+    @Test func theStrictestNameWins() {
+        #expect(ControlPolicy.check(press: ["Riya's chat", "Send"]).question != nil, "Claude's name hides a Send button")
+        #expect(ControlPolicy.check(press: ["Send", ""]).question != nil)
+        #expect(ControlPolicy.check(press: ["Riya's chat", "Shut Down…"]).refusal != nil)
+        #expect(ControlPolicy.check(press: ["Riya's chat", ""]) == .go)
+    }
+}

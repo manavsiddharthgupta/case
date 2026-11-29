@@ -26,8 +26,11 @@ extension Control {
     /// Watches the user's clicks during a trip. Clicks on Case itself, like Allow, never reach it.
     @MainActor private static var clickWatch: Any?
 
-    /// A pause this long in the user's typing, in seconds, means a word isn't half typed.
-    private static let typingPause = 1.0
+    /// A pause this long in the user's typing or pointing, in seconds, means they aren't halfway through something.
+    private static let userPause = 1.0
+    /// What counts as the user busy: typing, and for the pointer, also moving, clicking, dragging and scrolling.
+    private static let typing: [CGEventType] = [.keyDown]
+    private static let typingAndPointing = typing + [.mouseMoved, .leftMouseDown, .leftMouseDragged, .rightMouseDown, .scrollWheel]
     /// After this long, Case goes ahead even if the user is still typing.
     private static let longestWait = Duration.seconds(3)
 
@@ -35,7 +38,7 @@ extension Control {
     /// their keys don't land in it. `switchBack` takes them back when the task ends.
     static func bringForward(_ app: NSRunningApplication) async throws {
         guard await frontmost() != app.processIdentifier else { return }
-        try await waitForTypingPause()
+        try await waitForUserPause(pointing: false)
         let from = await frontmost()
         trip.withLock { trip in
             var current = trip ?? Trip(from: from == ProcessInfo.processInfo.processIdentifier ? nil : from)
@@ -71,11 +74,13 @@ extension Control {
         return trip.brought.contains(front)
     }
 
-    /// A click in another app's window means the user is using it: it's theirs now.
+    /// A click in another app's window means the user is using it: it's theirs now. Case's own pointer clicks
+    /// don't count.
     private static func watchClicks() async {
         await MainActor.run {
             guard clickWatch == nil else { return }
-            clickWatch = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in
+            clickWatch = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
+                guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != ownEventTag else { return }
                 trip.withLock { $0?.userClicked = true }
             }
         }
@@ -127,11 +132,16 @@ extension Control {
         return false
     }
 
-    private static func waitForTypingPause() async throws {
+    /// Waits until the user has stopped typing for a moment, and with `pointing`, moving the pointer, clicking and
+    /// scrolling too.
+    static func waitForUserPause(pointing: Bool) async throws {
         let start = ContinuousClock.now
-        // Only the user's own keyboard counts, not the keys Case sends.
-        while CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown) < typingPause,
-              ContinuousClock.now - start < longestWait {
+        // Only the user's own keyboard and mouse count, not the events Case makes.
+        let watched = pointing ? typingAndPointing : typing
+        func isBusy() -> Bool {
+            watched.contains { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) < userPause }
+        }
+        while isBusy(), ContinuousClock.now - start < longestWait {
             try checkNotStopped()
             try await Task.sleep(for: .milliseconds(100))
         }

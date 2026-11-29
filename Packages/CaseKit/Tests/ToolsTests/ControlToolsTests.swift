@@ -76,3 +76,23 @@ struct PictureReplyTests {
         #expect(result.image == nil)
     }
 }
+
+/// The click tool takes a number or a spot, never both.
+struct ClickInputTests {
+    private let click = Toolbox.tools(notes: nil, reminders: nil) { _ in false }.first { $0.name == "click" }!
+
+    @Test func aNumberAndASpotTogetherAreRefused() async {
+        let result = await click.run(["number": 3, "x": 10, "y": 20, "name": "Riya"])
+        #expect(result.isError && result.text.contains("either"))
+    }
+
+    @Test func aSpotNeedsAName() async {
+        let result = await click.run(["x": 10, "y": 20])
+        #expect(result.isError && result.text.contains("name"))
+    }
+
+    @Test func halfASpotIsRefused() async {
+        let result = await click.run(["x": 10, "name": "Riya"])
+        #expect(result.isError && result.text.contains("either"))
+    }
+}

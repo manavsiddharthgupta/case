@@ -51,27 +51,67 @@ enum ControlTools {
     private static func click(confirm: @escaping Confirm) -> Tool {
         Tool(
             name: "click",
-            description: "Clicks a control by its number from list_controls, without moving the user's pointer. "
+            description: "Clicks a control by its number from list_controls, without moving the user's pointer. For "
+                + "something with no number, like a chat in a list or a spot in a canvas, give x and y instead: its "
+                + "middle in pixels in the latest picture of the window, with name saying what's there (\"Riya's chat\"). "
                 + "Buttons that send, pay, buy, delete, submit or sign out ask the user first.",
-            schema: Toolbox.schema(["number": ["type": "integer"]])
+            schema: Toolbox.schema([
+                "number": ["type": "integer"], "x": ["type": "number"], "y": ["type": "number"], "name": ["type": "string"],
+                "app": TargetApp.input,
+            ], optional: ["number", "x", "y", "name", "app"])
         ) { input in
-            guard let number = input["number"]?.int, let label = Control.label(of: number) else {
-                return .error(ScreenError.staleControl.localizedDescription)
-            }
-            let verdict = ControlPolicy.check(press: label)
-            if let reason = verdict.refusal { return .error(reason) }
-            if let question = verdict.question {
-                guard await confirm(Confirmation(title: question, action: "Click")) else {
-                    return .error("The user said no, so Case didn't click \(label).")
+            let number = input["number"]?.int, x = input["x"]?.number, y = input["y"]?.number
+            switch (number, x, y) {
+            case (let number?, nil, nil): return await clickNumber(number, confirm: confirm)
+            case (nil, let x?, let y?):
+                guard let name = input["name"]?.string, !name.isEmpty else {
+                    return .error("Say what's at the spot in name, like \"Riya's chat\".")
                 }
-            }
-            do {
-                try await Control.click(number)
-                return await afterAction("Clicked \(label.isEmpty ? "it" : label).", in: Control.appOfList(), settling: true)
-            } catch {
-                return .error(error.localizedDescription)
+                return await clickSpot(CGPoint(x: x, y: y), named: name, app: input["app"]?.string, confirm: confirm)
+            default: return .error("Give either a number from list_controls, or x and y in the latest picture.")
             }
         }
+    }
+
+    private static func clickNumber(_ number: Int, confirm: Confirm) async -> Tool.Result {
+        guard let label = Control.label(of: number) else { return .error(ScreenError.staleControl.localizedDescription) }
+        if let stop = await stopped(by: ControlPolicy.check(press: label), clicking: label, confirm: confirm) { return stop }
+        do {
+            try await Control.click(number)
+            return await afterAction("Clicked \(label.isEmpty ? "it" : label).", in: Control.appOfList(), settling: true)
+        } catch {
+            return .error(error.localizedDescription)
+        }
+    }
+
+    /// Accessibility is asked what's at the spot before anything is clicked, so the safety check knows its names.
+    private static func clickSpot(_ point: CGPoint, named name: String, app: String?, confirm: Confirm) async -> Tool.Result {
+        do {
+            let app = try await spotApp(named: app)
+            let spot = try await Control.spot(point, in: app)
+            if let stop = await stopped(by: ControlPolicy.check(press: [name, spot.label]), clicking: name, confirm: confirm) {
+                return stop
+            }
+            try await Control.click(spot)
+            return await afterAction("Clicked \(name).", in: app, settling: true)
+        } catch {
+            return .error(error.localizedDescription)
+        }
+    }
+
+    /// A spot is in the latest picture, so that's its app, unless Claude names another.
+    private static func spotApp(named name: String?) async throws -> NSRunningApplication {
+        if name == nil, let pictured = Control.appOfPicture() { return pictured }
+        return try await TargetApp.named(name)
+    }
+
+    /// Claude's reply when the safety check stops a click: it's refused, or it asks and the user says no. Nil when
+    /// the click can go ahead.
+    private static func stopped(by verdict: ControlPolicy.Verdict, clicking label: String, confirm: Confirm) async -> Tool.Result? {
+        if let reason = verdict.refusal { return .error(reason) }
+        guard let question = verdict.question else { return nil }
+        let said = await confirm(Confirmation(title: question, action: "Click"))
+        return said ? nil : .error("The user said no, so Case didn't click \(label.isEmpty ? "it" : label).")
     }
 
     private static let fill = Tool(
@@ -222,6 +262,8 @@ enum ControlTools {
     /// or nothing at all. Clicks, keys and menu items get a moment first for the app to react; fill and scroll have
     /// already waited for their result.
     static func afterAction(_ said: String, in app: NSRunningApplication?, settling: Bool = false) async -> Tool.Result {
+        // The screen has changed, so the old picture's spots no longer count, even if no new one can be taken.
+        Control.forgetPicture()
         guard let app else { return Tool.Result(said) }
         if settling { try? await Task.sleep(for: settleTime) }
         do {

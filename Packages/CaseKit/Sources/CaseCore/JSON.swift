@@ -21,6 +21,10 @@ public enum JSON: Sendable, Hashable {
         if case .bool(let value) = self { value } else { nil }
     }
 
+    public var number: Double? {
+        if case .number(let value) = self { value } else { nil }
+    }
+
     public var int: Int? {
         if case .number(let value) = self, let int = Int(exactly: value) { int } else { nil }
     }

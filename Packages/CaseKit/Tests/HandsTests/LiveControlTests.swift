@@ -170,6 +170,43 @@ struct LiveControlTests {
         #expect(try await Control.look(at: chrome).numbers == 0, "no list, no numbers")
     }
 
+    @Test func spot_pressesAButtonWithoutThePointer() async throws {
+        _ = try await openPage()
+        let picture = try await Control.look(at: chrome)
+        let pointer = CGEvent(source: nil)?.location
+        let spot = try await Control.spot(try pixel(of: "Spot button", in: picture), in: chrome)
+        #expect(spot.control != nil && spot.label == "Spot button")
+        try await Control.click(spot)
+        #expect(try await waitForTitle { $0 == "Pressed spot button" })
+        #expect(CGEvent(source: nil)?.location == pointer, "the pointer never moved")
+    }
+
+    @Test func spot_clicksACanvasWithThePointerAndPutsItBack() async throws {
+        _ = try await openPage()
+        let picture = try await Control.look(at: chrome)
+        let canvas = try await frame(ofID: "spot")
+        let pointer = try #require(CGEvent(source: nil)?.location)
+        // 60 points in from the canvas's left, in its middle.
+        let target = CGPoint(x: canvas.minX + 60, y: canvas.midY)
+        let scale = Double(picture.width) / picture.area.width
+        let spot = try await Control.spot(CGPoint(x: (target.x - picture.area.minX) * scale, y: (target.y - picture.area.minY) * scale), in: chrome)
+        #expect(spot.control == nil, "a canvas has nothing to press")
+        try await Control.click(spot)
+        #expect(try await waitForTitle { $0.hasPrefix("Spot: ") })
+        let clicked = try await currentTitle().dropFirst("Spot: ".count).split(separator: ",").compactMap { Double($0) }
+        #expect(clicked.count == 2 && abs(clicked[0] - 60) <= 3 && abs(clicked[1] - canvas.height / 2) <= 3, "at the spot")
+        let after = try #require(CGEvent(source: nil)?.location)
+        #expect(abs(after.x - pointer.x) <= 1 && abs(after.y - pointer.y) <= 1, "the pointer is back")
+    }
+
+    @Test func spot_anOldPictureDoesntCount() async throws {
+        _ = try await openPage()
+        let picture = try await Control.look(at: chrome)
+        let place = try pixel(of: "Spot button", in: picture)
+        Control.forgetPicture()
+        await #expect(throws: Control.SpotError.self) { try await Control.spot(place, in: chrome) }
+    }
+
     @Test func look_bringsChromeForwardFromBehind() async throws {
         _ = try await openPage()
         let user = try await putChromeBehind()
@@ -224,6 +261,45 @@ struct LiveControlTests {
         try await Task.sleep(for: .seconds(1.5))
         #expect(await !Control.isFront(chrome))
         return terminal
+    }
+
+    /// Where an element of the page with this HTML id is on the screen.
+    private func frame(ofID id: String) async throws -> CGRect {
+        let window = try await Accessibility.frontWindow(of: chrome)
+        var stack = [window.element]
+        while let element = stack.popLast() {
+            if Accessibility.value(element, "AXDOMIdentifier") as String? == id { return Accessibility.attributes(of: element).frame }
+            stack += Accessibility.attributes(of: element).children
+        }
+        throw ScreenError.empty("#\(id)")
+    }
+
+    /// The middle of the page's control with this label, in the picture's pixels.
+    private func pixel(of label: String, in picture: Control.Picture) throws -> CGPoint {
+        let window = try #require(Accessibility.value(AXUIElementCreateApplication(chrome.processIdentifier), kAXFocusedWindowAttribute) as AXUIElement?)
+        var stack = [window]
+        while let element = stack.popLast() {
+            let info = Accessibility.attributes(of: element)
+            if Control.label(of: element, info) == label, Control.kind(ofRole: info.role) != nil {
+                let scale = Double(picture.width) / picture.area.width
+                return CGPoint(x: (info.frame.midX - picture.area.minX) * scale, y: (info.frame.midY - picture.area.minY) * scale)
+            }
+            stack += info.children
+        }
+        throw ScreenError.empty(label)
+    }
+
+    private func currentTitle() async throws -> String {
+        try await AppleScript.run("Application(\"Google Chrome\").windows[0].activeTab.title()", app: "Chrome")
+    }
+
+    /// Waits up to 2 s for the page's title to show what happened.
+    private func waitForTitle(_ done: (String) -> Bool) async throws -> Bool {
+        for _ in 0 ..< 20 {
+            if done(try await currentTitle()) { return true }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return false
     }
 
     private func title() async throws -> String {

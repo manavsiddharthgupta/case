@@ -59,6 +59,8 @@ extension Control {
         let tags = tags(for: window.element, in: shot.area, scale: shot.scale)
         let image = tags.isEmpty ? shot.image : drawing(tags, on: shot.image) ?? shot.image
         guard let data = jpeg(image) else { throw cantCapture }
+        remember(Shot(app: app.processIdentifier, window: window.element, windowFrame: Accessibility.attributes(of: window.element).frame,
+                      area: shot.area, scale: shot.scale, size: CGSize(width: image.width, height: image.height)))
         return Picture(data: data, width: image.width, height: image.height, numbers: tags.count, area: shot.area)
     }
 
@@ -190,7 +192,7 @@ extension Control {
         }
     }
 
-    private static func isSameFrame(_ one: CGRect, _ other: CGRect) -> Bool {
+    static func isSameFrame(_ one: CGRect, _ other: CGRect) -> Bool {
         abs(one.minX - other.minX) < 2 && abs(one.minY - other.minY) < 2
             && abs(one.width - other.width) < 2 && abs(one.height - other.height) < 2
     }

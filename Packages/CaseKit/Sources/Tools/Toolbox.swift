@@ -18,10 +18,11 @@ public enum Toolbox {
         "read_page", "read_messages", "list_controls", "search_notes", "day", "records", "remove_note", "list_reminders", "finish_reminder",
         "read_file", "noted_files", "read_noted_file", "add_up", "menu", "look",
     ]
-    /// Replies that repeat what the user's fields hold, even when they fail ("it shows India").
-    private static let privateReplies: Set = ["fill"]
+    /// Replies that repeat what the user's fields hold, even when they fail ("it shows India"), and clicks, which
+    /// can name a chat or a person ("Clicked Riya's chat").
+    private static let privateReplies: Set = ["fill", "click"]
     private static let unloggedInputs = [
-        "send_message": "text", "fill": "value", "add_note": "text", "add_reminder": "text", "add_smart_reminder": "text",
+        "send_message": "text", "fill": "value", "click": "name", "add_note": "text", "add_reminder": "text", "add_smart_reminder": "text",
         "add_up": "items",
     ]
 
@@ -89,9 +90,11 @@ public enum Toolbox {
         return "Searching your files"
     }
 
-    /// The name of the control a click or fill is about, from the last list: "Submit application".
+    /// The name of the control a click or fill is about: from the last list ("Submit application"), or what Claude
+    /// says is at the spot it clicks ("Riya's chat").
     private static func controlLabel(_ input: JSON) -> String? {
-        input["number"]?.int.flatMap(Control.label(of:)).flatMap { $0.isEmpty ? nil : $0 }
+        let label = input["number"]?.int.flatMap(Control.label(of:)) ?? input["name"]?.string
+        return label.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// "Using File › Export…", or "Looking at the menus".

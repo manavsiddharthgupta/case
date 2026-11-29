@@ -77,7 +77,13 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     as it is afterwards (`afterAction` in `Tools/ControlTools.swift`), so Claude sees what happened: a new page, an
     error, or nothing at all. A window that lists fewer than 12 controls, like a terminal or an app that keeps its
     content to itself, gets a picture with its list too. Without Screen Recording, replies are text only.
-  - `click` presses one. `fill` puts a value in a text field, a dropdown or a date, and checks the field shows it:
+  - `click` presses one. For something with no number, like a chat in WhatsApp or a spot in a canvas, Claude gives
+    x and y in the latest picture and names what's there (`Spot.swift`). Accessibility is asked what's at that spot
+    first: a small control there is pressed without touching the pointer. Otherwise the user's real pointer clicks it
+    (`Pointer.swift`): after they pause, with the app in front, only if the click would reach that app (not Case's
+    bar or another window), and the pointer goes straight back. The safety check uses both Claude's name and what
+    Accessibility calls the spot, so a misnamed Send button still asks. A spot only counts in the latest picture
+    of a window that hasn't moved since. `fill` puts a value in a text field, a dropdown or a date, and checks the field shows it:
     a Mac app's dropdown has its option pressed in its menu, a web page's has the option typed by name; a Mac date
     picker is set whole, a web page's date is typed box by box in its day/month/year order. Dates always read
     `1995-04-12`. Before typing, fill makes sure the cursor is in that field, so no key lands on the page.

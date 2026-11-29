@@ -1,6 +1,8 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Case control test</title>
 <style>body{font-family:-apple-system;max-width:560px;margin:30px auto}label{display:block;margin-top:14px}input,select,textarea{font-size:15px}</style></head><body>
 <h1>Control test</h1>
+<!-- Like a chat list or a drawing: no control Accessibility can press, so only a real click at the spot works. -->
+<canvas id="spot" width="240" height="40" style="border:1px solid #999"></canvas> <button id="spotButton">Spot button</button>
 <label>Full name <input type="text" name="full_name"></label>
 <label>Nickname (records typing only) <input type="text" id="nick"></label>
 <label>Invite code (keys only) <input type="text" id="code"></label>
@@ -32,5 +34,7 @@ document.getElementById("go").onclick = () => {
   document.title = "Sent: " + JSON.stringify({ name: document.querySelector("[name=full_name]").value, nick, code, country: v("country").value,
     dob: v("dob").value, contact: (document.querySelector("[name=contact]:checked")||{}).value || "", agree: v("agree").checked });
 };
+document.getElementById("spot").addEventListener("click", e => document.title = "Spot: " + Math.round(e.offsetX) + "," + Math.round(e.offsetY));
+document.getElementById("spotButton").onclick = () => document.title = "Pressed spot button";
 document.getElementById("q").addEventListener("keydown", e => { if (e.key === "Enter") document.title = "Searched: " + e.target.value; });
 </script></body></html>
