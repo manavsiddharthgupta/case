@@ -295,6 +295,35 @@ struct LiveControlTests {
         #expect(await Control.isFront(user))
     }
 
+    // MARK: A page that swaps its field
+
+    /// Like Wikipedia's search box: once the field has focus, the page puts a new one in its place.
+    @Test func swap_fillsAFieldThePageSwapsAndSaysSo() async throws {
+        let items = try await openSwapPage()
+        #expect(try await Control.fill("Mysuru", into: number("Search the wiki", items)) == "Mysuru")
+        try await Control.press([KeyCombo("return")!], in: chrome)
+        #expect(try await title() == "Searched wiki: Mysuru")
+    }
+
+    @Test func swap_typesIntoTheNewFieldWhenItStartsEmpty() async throws {
+        let items = try await openSwapPage()
+        #expect(try await Control.fill("Mysuru", into: number("Search the docs", items)) == "Mysuru")
+        try await Control.press([KeyCombo("return")!], in: chrome)
+        #expect(try await title() == "Searched docs: Mysuru")
+    }
+
+    /// Once clicked, the field's number means the new one.
+    @Test func swap_clickThenFillUsesTheSameNumber() async throws {
+        let items = try await openSwapPage()
+        let wiki = try number("Search the wiki", items)
+        try await Control.click(wiki)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try await Control.fill("Hampi", into: wiki) == "Hampi")
+        try await Control.press([KeyCombo("return")!], in: chrome)
+        #expect(try await title() == "Searched wiki: Hampi")
+        try await closeTabs("swap-field.html")
+    }
+
     @Test func lastly_closeThePage() async throws {
         _ = try await AppleScript.run("""
             const chrome = Application("Google Chrome");
@@ -316,6 +345,29 @@ struct LiveControlTests {
             if let items = try? await listed() { return items }
         }
         return try await listed()
+    }
+
+    private static let swapPage = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Pages/swap-field.html")
+
+    /// The swap page, fresh, in Chrome's front tab; then its two fields.
+    private func openSwapPage() async throws -> [Control.Item] {
+        let chromeApp = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome"))
+        _ = try await NSWorkspace.shared.open([Self.swapPage], withApplicationAt: chromeApp, configuration: .init())
+        try await Task.sleep(for: .seconds(1))
+        _ = try await AppleScript.run("Application(\"Google Chrome\").windows[0].activeTab.reload()", app: "Chrome")
+        for _ in 0 ..< 10 {
+            try await Task.sleep(for: .milliseconds(500))
+            let items = try await Control.controls(in: chrome).items.filter { $0.label.hasPrefix("Search the ") }
+            if items.count == 2 { return items }
+        }
+        throw ScreenError.empty("the swap page")
+    }
+
+    private func closeTabs(_ part: String) async throws {
+        _ = try await AppleScript.run("""
+            const chrome = Application("Google Chrome");
+            chrome.windows().forEach(w => w.tabs().slice().reverse().forEach(t => { if (t.url().includes("\(part)")) t.close() }));
+            """, app: "Chrome")
     }
 
     private func listed() async throws -> [Control.Item] {

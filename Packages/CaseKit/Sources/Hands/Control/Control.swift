@@ -100,13 +100,15 @@ public enum Control {
         var element: AXUIElement
         var kind: Kind
         var label: String
+        /// Where it was when listed, for finding a field the page swapped for a new one in the same spot.
+        var frame: CGRect
     }
 
     @concurrent
     public static func controls(in app: NSRunningApplication) async throws -> Listing {
         let window = try await shownWindow(of: app)
         try checkAllowed(app, window: window.title)
-        var found: [(item: Item, element: AXUIElement)] = [], leftOut = 0
+        var found: [(item: Item, element: AXUIElement, frame: CGRect)] = [], leftOut = 0
         var stack = [window.element], seen: Set<Accessibility.Element> = []
         while let element = stack.popLast(), seen.count < mostElements {
             guard seen.insert(Accessibility.Element(element: element)).inserted else { continue }
@@ -118,7 +120,7 @@ public enum Control {
                 if canReach, !label.isEmpty || kind.takesText || kind == .date, found.count < mostCandidates {
                     let item = Item(number: 0, kind: kind, label: label, value: value(of: element, kind, info),
                                     isOn: isOn(element, kind), isEnabled: info.isEnabled, isOutOfView: isOutOfView)
-                    found.append((item, element))
+                    found.append((item, element, info.frame))
                 } else {
                     leftOut += 1
                 }
@@ -135,7 +137,7 @@ public enum Control {
             return control
         }
         let controls = Dictionary(uniqueKeysWithValues: found.map {
-            ($0.item.number, Listed(element: $0.element, kind: $0.item.kind, label: $0.item.label))
+            ($0.item.number, Listed(element: $0.element, kind: $0.item.kind, label: $0.item.label, frame: $0.frame))
         })
         listed.withLock { $0 = LastList(app: app.processIdentifier, window: window.element, controls: controls) }
         return Listing(app: window.app, title: window.title, items: found.map(\.item), leftOut: leftOut)
@@ -301,10 +303,22 @@ public enum Control {
     }
 
     static func find(_ number: Int) throws -> Listed {
-        guard let control = listed.withLock({ $0.controls[number] }),
-              // A control that's been removed stops answering.
-              Accessibility.value(control.element, kAXRoleAttribute) as String? != nil
+        guard let (app, listedControl) = listed.withLock({ last in last.app.flatMap { app in last.controls[number].map { (app, $0) } } })
         else { throw ScreenError.staleControl }
+        var control = listedControl
+        // A control that's been removed stops answering.
+        if Accessibility.value(control.element, kAXRoleAttribute) as String? != nil { return control }
+        // Unless it's a field the page swapped for a new one in the same spot, like Wikipedia's search box once
+        // it's clicked: then the number means the new one.
+        guard control.kind.takesText, let replacement = replacement(at: control.frame, in: app) else {
+            throw ScreenError.staleControl
+        }
+        control.element = replacement
+        listed.withLock { last in
+            if last.controls[number].map({ CFEqual($0.element, listedControl.element) }) == true {
+                last.controls[number]?.element = replacement
+            }
+        }
         return control
     }
 

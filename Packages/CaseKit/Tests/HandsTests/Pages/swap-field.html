@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Case swap test</title>
+<style>body{font-family:-apple-system;max-width:560px;margin:30px auto}label{display:block;margin-top:14px}input{font-size:15px;width:300px}</style></head><body>
+<h1>Swap test</h1>
+<!-- Like Wikipedia's search box: once it has focus, the page puts a new box in its place, keeping what's in it. -->
+<form id="wiki"><label>Search the wiki <input type="search" placeholder="Search the wiki" aria-label="Search the wiki"></label></form>
+<!-- The same, but the new box starts empty. -->
+<form id="docs"><label>Search the docs <input type="search" placeholder="Search the docs" aria-label="Search the docs"></label></form>
+<script>
+for (const [id, keeps] of [["wiki", true], ["docs", false]]) {
+  const form = document.getElementById(id);
+  form.querySelector("input").addEventListener("focus", event => {
+    const old = event.target;
+    // A moment later, as a page's own code would once it has loaded.
+    setTimeout(() => {
+      const fresh = document.createElement("input");
+      fresh.type = "search";
+      fresh.setAttribute("role", "combobox");
+      fresh.setAttribute("aria-label", old.getAttribute("aria-label"));
+      fresh.placeholder = old.placeholder;
+      if (keeps) fresh.value = old.value;
+      old.replaceWith(fresh);
+      fresh.focus();
+    }, 50);
+  }, { once: true });
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    document.title = `Searched ${id}: ${form.querySelector("input").value}`;
+  });
+}
+</script>
+</body></html>
