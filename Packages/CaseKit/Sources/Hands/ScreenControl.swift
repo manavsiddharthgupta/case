@@ -118,9 +118,18 @@ public enum ScreenControl {
         guard AXUIElementSetAttributeValue(control.element, kAXValueAttribute as CFString, text as CFString) == .success else {
             throw ScreenError.cantType(name)
         }
-        // Some web fields accept the call but keep their old text.
-        let now: String? = Accessibility.value(control.element, kAXValueAttribute)
-        guard now == text else { throw ScreenError.cantType(name) }
+        // Chrome takes a moment to report the new text, and some web fields accept the call but keep their old text.
+        for _ in 0 ..< 10 {
+            if let now: String = Accessibility.value(control.element, kAXValueAttribute), sameText(now, text) { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw ScreenError.cantType(name)
+    }
+
+    /// The same letters and digits in the same order. Phone and card fields add their own spaces and dashes.
+    static func sameText(_ shown: String, _ typed: String) -> Bool {
+        let plain = { (text: String) in text.filter { $0.isLetter || $0.isNumber } }
+        return shown == typed || plain(shown) == plain(typed)
     }
 
     private static func find(_ number: Int) throws -> Listed {

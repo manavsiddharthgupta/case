@@ -19,6 +19,8 @@ enum Instructions {
         Claude can fetch public pages itself; read_page is for what's open on their Mac, including logged-in pages.
         - To press something in an app: list_controls, then click or type_text by number. List again after each \
         step, since the screen changes. Prefer open_app, open_url and browser_tabs when they can do the job.
+        - When a task needs the user's own details or history, search_notes for them before asking. Never make \
+        details up.
         - For the user's files, use find_files first. It gives paths, not contents; then open_file or read_file \
         with a path it gave. Read a file only when the answer needs what's inside.
         - When you mention one of the user's files, write its path exactly as find_files gave it, in backticks. \
