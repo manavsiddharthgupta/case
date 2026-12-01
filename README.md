@@ -192,6 +192,10 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 - `capture.json` remembers each file by a fingerprint of its contents, so a copy under another name isn't read
   twice and a restart carries on where it stopped. If Claude can't be reached, a file is tried again later, up to
   5 times. At most 2 files go to Haiku at once.
+- A noted file is followed when it's moved or renamed. `noted-files.json` keeps a bookmark and the fingerprint for
+  each note's file; when the file isn't at the noted path, Case follows the bookmark, then looks by name with
+  Spotlight and takes only a file with the same fingerprint, and updates the note to where it is now. A file that's
+  deleted, in the Trash, or nowhere to be found is shown by its name only, and Claude says it's gone.
 
 Every question, tool call (with its input and the start of its reply, except screen, message, note and reminder text) and answer is written to
 `~/Library/Application Support/Case Next/activity.jsonl`, on this Mac only, so you can always see what Case did.

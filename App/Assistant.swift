@@ -7,6 +7,7 @@ import Hands
 import Input
 import Notes
 import NotchUI
+import Observation
 import os
 import Reminders
 import Safety
@@ -23,6 +24,8 @@ final class Assistant {
     /// Downloads itself on first launch; until then notes are searched by their words alone.
     private let embedder = QwenEmbedder()
     private lazy var notes = try? NotesStore(embedder: embedder)
+    /// Where noted files went after the user moved or renamed them.
+    private let places = FilePlaces()
     private let reminders = ReminderBook(hasReplied: Messages.hasReplied, downloads: Assistant.downloads)
     /// Reminder cards that are due, waiting behind the one showing.
     private var reminderCards: [ReminderCard] = []
@@ -59,6 +62,7 @@ final class Assistant {
         keyboard.onHotkey = { [weak self] in self?.hotkey($0) }
         keyboard.onEscape = { [weak self] in self?.escape() ?? false }
         keyboard.onReturn = { [weak self] in self?.confirmWithReturn() ?? false }
+        claimEscapeWhileNeeded()
         speech.onText = { [weak self] in self?.model.heard = $0 }
         speech.onLevel = { [weak self] in self?.model.level = $0 }
         setup.show = { [weak self] in self?.showSetup($0) }
@@ -140,7 +144,7 @@ final class Assistant {
     }
 
     private func startAgent() async {
-        let tools = Toolbox.tools(notes: notes, reminders: reminders) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
+        let tools = Toolbox.tools(notes: notes, places: places, reminders: reminders) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
         let server = try? ToolServer(tools: tools)
         let config = try? await server?.start()
         toolServer = server
@@ -230,6 +234,24 @@ final class Assistant {
         case .resting, .setup: return false
         }
         return true
+    }
+
+    /// Esc is Case's only while the notch shows something Esc stops or closes: listening, an answer being written or
+    /// shown, a yes-or-no question, a notice. Then the app in front doesn't get it too; the rest of the time it's theirs.
+    private func claimEscapeWhileNeeded() {
+        keyboard.claimsEscape = withObservationTracking {
+            confirmations.current != nil || Self.escapeCloses(model.mode)
+        } onChange: {
+            Task { @MainActor [weak self] in self?.claimEscapeWhileNeeded() }
+        }
+    }
+
+    /// The modes `escape()` acts on.
+    private static func escapeCloses(_ mode: NotchModel.Mode) -> Bool {
+        switch mode {
+        case .resting, .setup: false
+        case .listening, .typing, .conversation, .hint, .notice, .meeting: true
+        }
     }
 
     private func confirmWithReturn() -> Bool {
@@ -371,7 +393,7 @@ final class Assistant {
     /// Reads new files in Downloads as they land, and looks again on wake for any Claude couldn't be reached about.
     private func startCapture() async {
         guard let notes else { return }
-        let capturer = Capturer(notes: notes) { instructions, input in
+        let capturer = Capturer(notes: notes, places: places) { instructions, input in
             try await ClaudeCLI.complete(input, instructions: instructions)
         }
         self.capturer = capturer
@@ -454,14 +476,15 @@ final class Assistant {
     // MARK: Files in answers
 
     /// A path Claude wrote in an answer, if it's a file Case may show: "~/…", "iCloud Drive/…" or a full path.
-    private static func lookUpFile(_ path: String) -> FileRef? {
-        guard ["~/", "/", "iCloud Drive/"].contains(where: path.hasPrefix) else { return nil }
+    private static func lookUpFile(_ path: String) -> FileLookup {
+        guard ["~/", "/", "iCloud Drive/"].contains(where: path.hasPrefix) else { return .notAFile }
         let policy = FilePolicy.standard
         let url = policy.resolve(path)
-        guard policy.check(url) == .allowed, FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard policy.check(url) == .allowed else { return .notAFile }
+        guard FileManager.default.fileExists(atPath: url.path) else { return .missing(url.lastPathComponent) }
         let folder = policy.shortPath(url.deletingLastPathComponent())
         let trail = folder.hasPrefix("~/") ? String(folder.dropFirst(2)) : folder == "~" ? "Home" : folder
-        return FileRef(url: url, folder: trail.split(separator: "/").joined(separator: " › "))
+        return .found(FileRef(url: url, folder: trail.split(separator: "/").joined(separator: " › ")))
     }
 
     /// The user clicked a file card. Files Case won't open (scripts, installers) are shown in Finder instead.

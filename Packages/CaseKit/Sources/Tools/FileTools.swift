@@ -11,7 +11,7 @@ enum FileTools {
         [find, open(confirm: confirm), read]
     }
 
-    private static let policy = FilePolicy.standard
+    static let policy = FilePolicy.standard
     private static let found = FoundFiles()
     /// A part of a long file: about 8k tokens, so each reply still comes quickly.
     private static let longestText = 30_000
@@ -136,17 +136,6 @@ enum FileTools {
             rest = rest[end...]
         }
         return parts + [rest]
-    }
-
-    /// A noted file where it was, or, if it's been moved, the file with its name that Spotlight finds. Nil when it's
-    /// gone, or somewhere Case doesn't read.
-    static func locate(_ path: String) async -> URL? {
-        let url = policy.resolve(path)
-        let name = url.lastPathComponent
-        let place = FileManager.default.fileExists(atPath: url.path)
-            ? url
-            : await FileSearch.run(FileSearch.Request(text: name)).files.first { $0.url.lastPathComponent == name }?.url
-        return place.flatMap { policy.check($0) == .allowed ? $0 : nil }
     }
 
     // MARK: Helpers

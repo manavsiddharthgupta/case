@@ -128,3 +128,20 @@ struct PageLinkTests {
         #expect(!saved.reply.isError)
     }
 }
+
+/// A note whose file is gone says so, so Claude doesn't give the old path as where the file is.
+struct GoneFileLineTests {
+    @Test func aGoneFileIsMarked() {
+        let entry = Entry(id: "a1b2c3d4", at: .now, text: "Spend plan v1.1", file: NoteFile(path: "~/Downloads/plan.docx"))
+        let line = NoteTools.line(entry, withDay: false, calendar: .current, gone: ["a1b2c3d4"])
+        #expect(line.hasSuffix("· file ~/Downloads/plan.docx (not there anymore: moved or deleted; say so, don't give this path as where it is)"))
+        #expect(!NoteTools.line(entry, withDay: false, calendar: .current).contains("not there"))
+    }
+
+    @Test func onlyFilesThatAreMissingCountAsGone() {
+        let here = Entry(id: "here0001", at: .now, text: "Readme", file: NoteFile(path: NSHomeDirectory() + "/Developer/case/README.md"))
+        let away = Entry(id: "away0001", at: .now, text: "Old", file: NoteFile(path: "~/Downloads/case-gone-\(UUID().uuidString).pdf"))
+        let plain = Entry(id: "note0001", at: .now, text: "Priya's birthday")
+        #expect(NoteTools.gone([here, away, plain]) == ["away0001"])
+    }
+}

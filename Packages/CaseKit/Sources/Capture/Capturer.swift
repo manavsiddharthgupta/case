@@ -1,5 +1,4 @@
 import CaseCore
-import CryptoKit
 import Foundation
 import Hands
 import Notes
@@ -44,6 +43,7 @@ public actor Capturer {
     private let concurrency: Int
     private let now: @Sendable () -> Date
     private let ledgerFile: LedgerFile
+    private let places: FilePlaces?
     private var ledger: Ledger
     private var events: @Sendable (Event) -> Void = { _ in }
 
@@ -51,9 +51,10 @@ public actor Capturer {
     private var queued: Task<Void, Never>?
     private var inFlight: Set<String> = []
 
-    public init(folder: URL = Paths.downloads, ledger: URL? = Paths.capture, notes: NotesStore, concurrency: Int = 2,
-                now: @escaping @Sendable () -> Date = { .now }, classify: @escaping Classify) {
+    public init(folder: URL = Paths.downloads, ledger: URL? = Paths.capture, notes: NotesStore, places: FilePlaces? = nil,
+                concurrency: Int = 2, now: @escaping @Sendable () -> Date = { .now }, classify: @escaping Classify) {
         self.folder = folder
+        self.places = places
         self.notes = notes
         self.classify = classify
         self.concurrency = concurrency
@@ -133,7 +134,7 @@ public actor Capturer {
     // MARK: Reading
 
     private func read(_ url: URL) async {
-        guard let file = Self.fingerprint(url), !inFlight.contains(file), ledger.files[file]?.isSettled != true else { return }
+        guard let file = Fingerprint.of(url), !inFlight.contains(file), ledger.files[file]?.isSettled != true else { return }
         inFlight.insert(file)
         defer { inFlight.remove(file) }
 
@@ -167,6 +168,7 @@ public actor Capturer {
             return failed(file)
         }
         self.record(file, .saved(notes: [entry.id]))
+        await places?.remember(url, fingerprint: file, notes: [entry.id])
         events(.saved(Saved(file: file, title: finding.title, label: finding.label, amount: record.flatMap(Self.money), arrived: arrived)))
     }
 
@@ -177,6 +179,7 @@ public actor Capturer {
         for file in files {
             if case .saved(let ids) = ledger.files[file] {
                 for id in ids { _ = try? await notes.remove(id) }
+                await places?.forget(ids)
             }
             record(file, .undone)
         }
@@ -204,12 +207,7 @@ public actor Capturer {
 
     /// What happened to a file, by its contents. For tests.
     func outcome(of url: URL) -> Ledger.Outcome? {
-        Self.fingerprint(url).flatMap { ledger.files[$0] }
-    }
-
-    private static func fingerprint(_ url: URL) -> String? {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
-        return SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
+        Fingerprint.of(url).flatMap { ledger.files[$0] }
     }
 
     /// "~/Downloads/Lease.pdf"

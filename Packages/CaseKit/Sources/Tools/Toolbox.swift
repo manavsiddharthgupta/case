@@ -1,4 +1,5 @@
 import Brain
+import Capture
 import CaseCore
 import Foundation
 import Hands
@@ -7,9 +8,9 @@ import Reminders
 
 /// Every tool Claude can call, and how each call is shown as a step in the notch.
 public enum Toolbox {
-    public static func tools(notes: NotesStore?, reminders: ReminderBook?, confirm: @escaping Confirm) -> [Tool] {
+    public static func tools(notes: NotesStore?, places: FilePlaces? = nil, reminders: ReminderBook?, confirm: @escaping Confirm) -> [Tool] {
         let tools = [AppTools.all, FileTools.all, BrowserTools.all, ControlTools.all, MessageTools.all].flatMap { $0(confirm) } + PageTools.all
-        let memory = (notes.map { NoteTools.all(notes: $0) } ?? []) + ReminderTools.all(book: reminders, confirm: confirm)
+        let memory = (notes.map { NoteTools.all(notes: $0, places: places) } ?? []) + ReminderTools.all(book: reminders, confirm: confirm)
         return (tools + memory).map(recorded)
     }
 

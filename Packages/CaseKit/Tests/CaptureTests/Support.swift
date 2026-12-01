@@ -154,8 +154,8 @@ final class World: @unchecked Sendable {
     }
 
     /// A capture as Case runs one. Several made from one world share the ledger, like restarts.
-    func capturer(concurrency: Int = 2, ahead: Bool = true) async -> Capturer {
-        let capturer = Capturer(folder: downloads, ledger: ledger, notes: notes, concurrency: concurrency,
+    func capturer(concurrency: Int = 2, ahead: Bool = true, places: FilePlaces? = nil) async -> Capturer {
+        let capturer = Capturer(folder: downloads, ledger: ledger, notes: notes, places: places, concurrency: concurrency,
                                 now: { [unowned self] in Date.now.addingTimeInterval(ahead ? self.ahead : 0) },
                                 classify: claude.answer)
         await capturer.onEvent { [weak self] event in self?.lock.withLock { self?._events.append(event) } }

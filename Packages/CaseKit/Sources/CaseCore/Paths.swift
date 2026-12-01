@@ -18,6 +18,8 @@ public enum Paths {
     public static let reminders = support.appending(path: "reminders.json")
     /// Which files in Downloads Case has read, and what came of each.
     public static let capture = support.appending(path: "capture.json")
+    /// A bookmark and a fingerprint for each noted file, to find it again after it's moved or renamed.
+    public static let filePlaces = support.appending(path: "noted-files.json")
     /// Downloaded AI models, one folder each.
     public static let models = support.appending(path: "models", directoryHint: .isDirectory)
 

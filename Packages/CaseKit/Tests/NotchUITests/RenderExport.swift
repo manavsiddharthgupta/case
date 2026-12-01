@@ -50,7 +50,7 @@ struct RenderExport {
             model.notchSize = CGSize(width: 180, height: 32)
             setup(model, confirmations)
             return NotchView(model: model, confirmations: confirmations) { _ in }
-                .frame(width: 480, height: 300)
+                .frame(width: 540, height: 300)
                 .background(Color(white: 0.85))
         }
         try save(notch { model, _ in model.mode = .resting }, "resting")
@@ -80,6 +80,7 @@ struct RenderExport {
         func notch(_ question: String, _ answer: String, step: String? = nil) -> some View {
             let model = NotchModel()
             model.notchSize = CGSize(width: 180, height: 32)
+            model.lookUpFile = { $0.hasPrefix("~/Downloads/") ? .missing(URL(filePath: $0).lastPathComponent) : .notAFile }
             var exchange = Exchange(question: question)
             exchange.answer = answer
             exchange.step = step
@@ -87,7 +88,7 @@ struct RenderExport {
             model.exchanges = [exchange]
             model.mode = .conversation
             return NotchView(model: model, confirmations: Confirmations()) { _ in }
-                .frame(width: 480, height: 420)
+                .frame(width: 540, height: 420)
                 .background(Color(white: 0.85))
         }
         let hampi = "In Chrome, search Wikipedia for Hampi and tell me which empire built it."
@@ -106,6 +107,17 @@ struct RenderExport {
             ("10 messy - spaces on empty lines", hampi, first + "\n  \n \n\n" + last, nil),
             ("11 messy - empty lines at start and end", hampi, "\n\n" + last + "\n\n\n", nil),
             ("12 working - step line under the text", hampi, first + "\n\n", "Reading Google Chrome"),
+            ("13 a list", "What's left on the PMS assistant?", "Three things are left:\n\n- The **login API** details from the PMS team\n"
+                + "- The iframe domain\n- What shore staff can see, which decides how each user is limited to their ships and screens", nil),
+            ("14 a numbered list", "How do I add my PAN on AWS?", "1. Open the Billing console.\n2. Go to **Tax settings**.\n3. Add the PAN and save.", nil),
+            ("15 a draft to send", "Suggest a reply to Saurabh", "Here's one you could send:\n\n> Theek hai, main Claude pe login karke karta hu. "
+                + "Dono docs upload karke prompt dunga.\n\nWant it shorter?", nil),
+            ("17 a file that isn't there", "where is the msme spend plan v1.1?", "It was `~/Downloads/MSMELabh_Technology_Spend_Plan_v1.1.docx`, "
+                + "but it isn't there anymore, so it was probably deleted.", nil),
+            ("18 a missing file with a very long name", "where's the agreement?", "It isn't in Downloads anymore: "
+                + "`~/Downloads/Rental_Agreement_Koramangala_Flat_4B_Signed_Final_Version_2026_November_Copy.pdf`.", nil),
+            ("16 a command", "How do I set up a Python venv?", "From your project folder:\n\n```\npython3 -m venv .venv\nsource .venv/bin/activate\n"
+                + "pip install -r requirements.txt\n```\n\nRun `deactivate` when you're done.", nil),
         ]
         for item in cases {
             try saveDrawn(notch(item.question, item.answer, step: item.step), item.name)
@@ -177,16 +189,16 @@ struct RenderExport {
         exchange.status = .done
         model.exchanges = [exchange]
         model.mode = .conversation
-        try saveDrawn(NotchView(model: model, confirmations: Confirmations()) { _ in }.frame(width: 480, height: 300, alignment: .top)
+        try saveDrawn(NotchView(model: model, confirmations: Confirmations()) { _ in }.frame(width: 540, height: 300, alignment: .top)
             .background(Color(white: 0.85)), "1 the notch, opened at the end - top fades")
         // The answer area alone, as it looks scrolled to the middle and to the top.
         func area(_ alignment: Alignment, _ edges: EdgeFade.Edges) -> some View {
             // One long paragraph, so a line is cut at both edges rather than an empty line between paragraphs.
-            Text(AnswerView.markdown(String(repeating: paragraph + " ", count: 6))).font(Theme.body).foregroundStyle(Theme.ink)
-                .frame(width: 380, alignment: .leading)
+            AnswerText.words(String(repeating: paragraph + " ", count: 6))
+                .frame(width: 440, alignment: .leading)
                 // Its full height, overflowing and clipped like a scroll view does, not shortened with an ellipsis.
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(width: 380, height: 131, alignment: alignment)
+                .frame(width: 440, height: 131, alignment: alignment)
                 .clipped()
                 .edgeFade(edges)
                 .padding(24)
@@ -194,9 +206,10 @@ struct RenderExport {
                 .padding(20)
                 .background(Color(white: 0.85))
         }
-        try saveDrawn(area(.center, EdgeFade.Edges(top: true, bottom: true)), "2 scrolled to the middle - both fade")
-        try saveDrawn(area(.top, EdgeFade.Edges(bottom: true)), "3 scrolled to the top - bottom fades")
-        try saveDrawn(area(.top, EdgeFade.Edges()), "4 before - cut off with no fade")
+        try saveDrawn(area(.center, EdgeFade.Edges(top: 1, bottom: 1)), "2 scrolled to the middle - both fade")
+        try saveDrawn(area(.top, EdgeFade.Edges(bottom: 1)), "3 scrolled to the top - bottom fades")
+        try saveDrawn(area(.center, EdgeFade.Edges(top: 0.3, bottom: 1)), "4 a few points down - top barely fades")
+        try saveDrawn(area(.top, EdgeFade.Edges()), "5 before - cut off with no fade")
     }
 
     /// Drawn the way a window draws it. ImageRenderer leaves what's inside a scroll view out, like the answer.
@@ -227,7 +240,7 @@ struct RenderExport {
             model.notchSize = CGSize(width: 180, height: 32)
             if let notice = board.notice(now: now) { model.mode = .notice(notice) }
             try save(NotchView(model: model, confirmations: Confirmations()) { _ in }
-                .frame(width: 480, height: height).background(Color(white: 0.85)), "notice-" + name)
+                .frame(width: 540, height: height).background(Color(white: 0.85)), "notice-" + name)
         }
         try render("1-record") { $0.saved(file("IndiGo BLR → DEL, 12 Dec", "Booking", "₹6,240")) }
         try render("2-contract") { $0.saved(file("Rent agreement, ends 31 Mar 2027", "Contract", "₹25,000")) }
@@ -260,7 +273,7 @@ struct RenderExport {
             model.reminder = .sample
             setup(model, confirmations)
             return NotchView(model: model, confirmations: confirmations) { _ in }
-                .frame(width: 480, height: 420)
+                .frame(width: 540, height: 420)
                 .background(Color(white: 0.85))
         }
         func exchange(_ status: Exchange.Status, step: String? = nil) -> [Exchange] {

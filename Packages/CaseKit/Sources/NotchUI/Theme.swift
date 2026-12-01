@@ -16,10 +16,23 @@ enum Theme {
     static let title = Font.system(size: 13, weight: .medium)
     static let body = Font.system(size: 13)
     static let detail = Font.system(size: 11, design: .monospaced)
+    /// An answer's words, read at a glance in the notch: a point larger than the rest, a touch of space between
+    /// letters, and room between lines. Its white is a little softer than ink, since bright text on pure black
+    /// looks heavier than it is.
+    static let reading = Font.system(size: 14)
+    static let readingStrong = Font.system(size: 14, weight: .semibold)
+    static let readingTracking: CGFloat = 0.2
+    static let readingLineSpacing: CGFloat = 4
+    static let readingInk = Color(hex: 0xE6E6E2)
+    /// The question above an answer: the answer's size, a step quieter, so the two read as asked and answered.
+    static let questionInk = Color(hex: 0xADADA8)
+    /// Between an answer's paragraphs, and between the items of a list.
+    static let paragraphGap: CGFloat = 12
+    static let itemGap: CGFloat = 5
     /// Mono XS: +4% tracking.
     static let detailTracking: CGFloat = 0.44
 
-    static let width: CGFloat = 420
+    static let width: CGFloat = 480
     static let padding: CGFloat = 16
     static let corner: CGFloat = 28
     static let restingCorner: CGFloat = 10

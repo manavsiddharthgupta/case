@@ -7,19 +7,57 @@ struct FileMentions {
     var text: String
     var files: [FileRef] = []
 
-    init(_ answer: String, lookUp: (String) -> FileRef?) {
+    init(_ answer: String, lookUp: (String) -> FileLookup) {
+        // A line that only points to files, like "`~/a.pdf`" or "Source: `~/a.pdf`", is shown by their cards alone,
+        // so a name isn't shown twice.
+        var kept: [String] = []
+        for line in answer.components(separatedBy: "\n") {
+            guard let found = Self.onlyFiles(line, lookUp: lookUp) else {
+                kept.append(line)
+                continue
+            }
+            for file in found where !files.contains(file) { files.append(file) }
+        }
+        let answer = kept.joined(separator: "\n")
         var text = "", cursor = answer.startIndex
         for match in answer.matches(of: /`([^`\n]+)`/) {
             text += answer[cursor..<match.range.lowerBound]
-            if let file = lookUp(String(match.output.1)) {
-                text += Self.escaped(file.url.lastPathComponent)
+            switch lookUp(String(match.output.1)) {
+            case .found(let file):
+                text += Self.escaped(Self.short(file.url.lastPathComponent))
                 if !files.contains(file) { files.append(file) }
-            } else {
+            case .missing(let name):
+                // Nothing to open, so no card: the sentence says it's gone, and its name is enough.
+                text += Self.escaped(Self.short(name))
+            case .notAFile:
                 text += answer[match.range]
             }
             cursor = match.range.upperBound
         }
         self.text = text + answer[cursor...]
+    }
+
+    /// The files a line points to when that's all it does: paths in backticks, maybe after a bullet or a label of a word
+    /// or two ("Source:", "Saved to:"). Nil when the line says anything more, or a path isn't a file that's there.
+    static func onlyFiles(_ line: String, lookUp: (String) -> FileLookup) -> [FileRef]? {
+        guard let match = line.wholeMatch(of: /\s*(?:[-*•]\s+)?(?:\w+(?:\s\w+)?:\s*)?((?:`[^`\n]+`[\s,;]*(?:and\s+)?)+)\.?\s*/) else {
+            return nil
+        }
+        var found: [FileRef] = []
+        for path in match.output.1.matches(of: /`([^`\n]+)`/) {
+            guard case .found(let file) = lookUp(String(path.output.1)) else { return nil }
+            found.append(file)
+        }
+        return found.isEmpty ? nil : found
+    }
+
+    /// A long name in a sentence keeps its start and its end, with the type: "Rental_Agreement_Kor…Copy.pdf". The file's
+    /// card below has room for more of it.
+    static func short(_ name: String, longest: Int = 36) -> String {
+        guard name.count > longest else { return name }
+        let tail = longest / 3
+        // Word joiners keep the line from breaking at the "…", so the name moves to the next line whole.
+        return String(name.prefix(longest - tail - 1)) + "\u{2060}…\u{2060}" + String(name.suffix(tail))
     }
 
     /// File names often have underscores, which markdown would turn into italics.

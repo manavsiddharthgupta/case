@@ -16,7 +16,11 @@ struct ChatCard: View {
             if let latest = model.exchanges.last {
                 VStack(alignment: .leading, spacing: Theme.questionGap) {
                     Line(dot: latest.status == .working ? Theme.accent : Theme.muted, pulsing: latest.status == .working) {
-                        Text(latest.question).lineLimit(3)
+                        Text(latest.question)
+                            .font(Theme.reading)
+                            .tracking(Theme.readingTracking)
+                            .foregroundStyle(Theme.questionInk)
+                            .lineLimit(3)
                     } trailing: {
                         closeButton
                     }
@@ -25,6 +29,7 @@ struct ChatCard: View {
                         AnswerView(exchange: latest, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile)
                             .padding(.leading, Theme.dot + 10)
                             .padding(.trailing, 18)
+                            .padding(.vertical, hidden.scrolls ? EdgeFade.inset : 0)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .id(latest.id)
@@ -106,7 +111,7 @@ struct ChatCard: View {
 /// Everything under the question: what Claude is doing, the answer with its files, and how it ended.
 struct AnswerView: View {
     var exchange: Exchange
-    var lookUpFile: (String) -> FileRef?
+    var lookUpFile: (String) -> FileLookup
     var onOpenFile: (URL) -> Void
     @State private var showsAllFiles = false
     /// More cards than this fold into a "7 more files" row, so a long list never takes over the card.
@@ -116,10 +121,7 @@ struct AnswerView: View {
         let mentions = FileMentions(exchange.answer, lookUp: lookUpFile)
         VStack(alignment: .leading, spacing: 8) {
             if !mentions.text.isEmpty {
-                Text(Self.markdown(mentions.text))
-                    .font(Theme.body)
-                    .foregroundStyle(Theme.ink)
-                    .textSelection(.enabled)
+                AnswerText(text: Self.spaced(mentions.text))
             }
             let shown = showsAllFiles ? mentions.files : Array(mentions.files.prefix(cardLimit))
             ForEach(shown, id: \.self) { file in

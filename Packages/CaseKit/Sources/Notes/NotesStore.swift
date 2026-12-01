@@ -73,6 +73,19 @@ public actor NotesStore {
         return entry
     }
 
+    /// Points a note at the place its file was moved to. Nil when there's no such note, or it isn't about a file.
+    @discardableResult
+    public func moveFile(of id: String, to path: String) throws -> Entry? {
+        try refresh()
+        guard let name = try index.file(of: id), var entry = try index.entry(id), entry.file != nil, let file = read(name) else { return nil }
+        var lines = file.components(separatedBy: "\n")
+        guard let line = Self.line(of: id, in: lines, file: name) else { return nil }
+        entry.file?.path = path
+        lines[line] = NoteLine.text(of: entry, in: calendar)
+        try write(lines.joined(separator: "\n"), to: name)
+        return entry
+    }
+
     /// A note Case wrote carries its id; one typed in by hand is known by its line number ("2026-11-27.md-4").
     private static func line(of id: String, in lines: [String], file name: String) -> Int? {
         if let line = lines.firstIndex(where: { $0.contains("\"id\":\"\(id)\"") }) { return line }

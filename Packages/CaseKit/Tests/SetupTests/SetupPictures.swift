@@ -62,7 +62,7 @@ struct SetupPictures {
         model.notchSize = CGSize(width: 180, height: 32)
         model.mode = try .setup(#require(setup, "\(name) shows nothing"))
         let view = NotchView(model: model, confirmations: Confirmations()) { _ in }
-            .frame(width: 480, height: 300)
+            .frame(width: 540, height: 300)
             .background(Color(white: 0.85))
         let renderer = ImageRenderer(content: view.environment(\.colorScheme, .dark))
         renderer.scale = 2

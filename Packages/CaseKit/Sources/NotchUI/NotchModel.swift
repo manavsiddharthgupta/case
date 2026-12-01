@@ -36,8 +36,8 @@ public final class NotchModel {
     public var onReminderDone: (String) -> Void = { _ in }
     public var onReminderSnooze: (String) -> Void = { _ in }
     public var onNoticeUndo: () -> Void = {}
-    /// Turns a path Claude wrote into a file the user may open, or nil if it isn't one.
-    public var lookUpFile: (String) -> FileRef? = { _ in nil }
+    /// What a path Claude wrote is: a file the user may open, one that's gone, or not a file at all.
+    public var lookUpFile: (String) -> FileLookup = { _ in .notAFile }
     public var onOpenFile: (URL) -> Void = { _ in }
 
     public init() {}
@@ -61,6 +61,16 @@ public struct Exchange: Equatable, Identifiable {
     public init(question: String) {
         self.question = question
     }
+}
+
+/// What a path in an answer turns out to be.
+public enum FileLookup: Equatable {
+    case found(FileRef)
+    /// A path to one of the user's files that isn't there: moved or deleted. Its name, like "Lease.pdf", shown in
+    /// the sentence instead of the path.
+    case missing(String)
+    /// Code, a command, or a place Case doesn't show.
+    case notAFile
 }
 
 /// A file mentioned in an answer, shown as a card the user can click.

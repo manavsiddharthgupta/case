@@ -276,3 +276,32 @@ struct LinkNoteTests {
         #expect(setup.file("2026-11-27.md")?.contains(#""link""#) == false)
     }
 }
+
+/// A noted file that moved: its note points to the new place, and nothing else in the line changes.
+struct MovedFileTests {
+    @Test func theNoteKeepsEverythingButThePath() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "moved-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let notes = try NotesStore(folder: folder, index: nil)
+        let record = Record(kind: "bill", happens: Day("2026-12-10"), amount: 649, currency: "INR", merchant: "Airtel", category: "bills")
+        let entry = try await notes.add("Airtel bill, ₹649, due 10 Dec", record: record, source: "Downloads — airtel_bill.pdf",
+                                        file: NoteFile(path: "~/Downloads/airtel_bill.pdf"))
+        let name = try #require(FileManager.default.contentsOfDirectory(atPath: folder.path).first { $0.hasSuffix(".md") })
+        let before = try String(contentsOf: folder.appending(path: name), encoding: .utf8)
+
+        let moved = try #require(try await notes.moveFile(of: entry.id, to: "~/Documents/Bills/Airtel Dec 2026.pdf"))
+        let after = try String(contentsOf: folder.appending(path: name), encoding: .utf8)
+        #expect(after == before.replacingOccurrences(of: "~/Downloads/airtel_bill.pdf\"", with: "~/Documents/Bills/Airtel Dec 2026.pdf\""))
+        #expect(moved.file?.path == "~/Documents/Bills/Airtel Dec 2026.pdf")
+        #expect(try await notes.note(entry.id)?.file?.path == "~/Documents/Bills/Airtel Dec 2026.pdf")
+        #expect(try await notes.note(entry.id)?.record == record)
+    }
+
+    @Test func aNoteWithoutAFileIsLeftAlone() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "moved-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let notes = try NotesStore(folder: folder, index: nil)
+        let entry = try await notes.add("Priya's birthday is 4 March")
+        #expect(try await notes.moveFile(of: entry.id, to: "~/a.pdf") == nil)
+    }
+}
