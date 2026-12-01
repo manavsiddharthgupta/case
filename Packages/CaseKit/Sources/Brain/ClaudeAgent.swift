@@ -73,6 +73,17 @@ public actor ClaudeAgent: Agent {
         Task { try? await start() }
     }
 
+    /// Ends the conversation and the process, without starting a new one the way `reset()` does.
+    public func shutDown() {
+        interrupt()
+        generation += 1
+        process?.terminate()
+        process = nil
+        input = nil
+        unanswered = 0
+        output = ClaudeOutput()
+    }
+
     private func begin(_ text: String, _ continuation: AsyncThrowingStream<AgentEvent, any Error>.Continuation) async {
         interrupt()
         do {

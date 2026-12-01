@@ -79,6 +79,10 @@ public final class SetupMemory {
         defaults.map { $0.string(forKey: key) } ?? values[key] as? String
     }
 
+    func bool(_ key: String) -> Bool {
+        defaults.map { $0.bool(forKey: key) } ?? values[key] as? Bool ?? false
+    }
+
     func strings(_ key: String) -> [String] {
         (defaults.map { $0.stringArray(forKey: key) } ?? values[key] as? [String]) ?? []
     }

@@ -30,7 +30,12 @@ public final class NotchModel {
     /// False on screens without a notch, where Case stays hidden at rest.
     public var hasNotch = true
 
+    /// While Case is getting to know the user, right after setup: the chat is onboarding's, so it can't be closed,
+    /// and when Claude can't be reached it offers Try again.
+    public var isOnboarding = false
+
     public var onSubmit: (String) -> Void = { _ in }
+    public var onRetry: () -> Void = {}
     public var onClose: () -> Void = {}
     public var onSetup: (SetupButton) -> Void = { _ in }
     public var onReminderDone: (String) -> Void = { _ in }

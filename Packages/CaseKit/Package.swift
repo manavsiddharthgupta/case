@@ -41,7 +41,7 @@ let package = Package(
         ]),
         .target(name: "Input", dependencies: ["CaseCore"], swiftSettings: mainActor),
         .target(name: "NotchUI", dependencies: ["CaseCore"], swiftSettings: mainActor),
-        .target(name: "Setup", dependencies: ["Brain", "Hands", "NotchUI"], swiftSettings: mainActor),
+        .target(name: "Setup", dependencies: ["CaseCore", "Safety", "Brain", "Hands", "NotchUI"], swiftSettings: mainActor),
 
         .testTarget(name: "BrainTests", dependencies: ["Brain"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SafetyTests", dependencies: ["Safety"]),
@@ -53,6 +53,6 @@ let package = Package(
         .testTarget(name: "CaptureTests", dependencies: ["Capture", "Notes", "CaseCore", "Safety", "Brain"]),
         .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands", "Notes", "Reminders"]),
         .testTarget(name: "NotchUITests", dependencies: ["NotchUI"], swiftSettings: mainActor),
-        .testTarget(name: "SetupTests", dependencies: ["Setup", "Brain", "Hands", "NotchUI"], swiftSettings: mainActor),
+        .testTarget(name: "SetupTests", dependencies: ["Setup", "Brain", "CaseCore", "Hands", "NotchUI"], swiftSettings: mainActor),
     ]
 )

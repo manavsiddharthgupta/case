@@ -114,6 +114,21 @@ public final class SetupFlow {
         return false
     }
 
+    /// Onboarding comes next, so "Case is ready" waits for `announceReady()` instead of showing now.
+    public func postponeReady() {
+        guard isReady else { return }
+        phase = .done
+        present()
+    }
+
+    /// "Case is ready", with how to ask, once onboarding is over: shown however setup went this launch.
+    public func announceReady() {
+        guard isReady else { return }
+        phase = .ready(ticksLeft: Self.readyTicks)
+        present()
+        start()
+    }
+
     public func waitUntilReady() async {
         while !isReady { try? await Task.sleep(for: .milliseconds(300)) }
     }
@@ -194,6 +209,11 @@ public final class SetupFlow {
     public func hold(_ question: String) -> Setup {
         system.memory.set(question, for: Self.heldKey)
         return .held(question: question, detail: checklist.heldDetail)
+    }
+
+    /// Keeps a question to answer once Case can, like one asked during onboarding, without showing anything.
+    public func keep(_ question: String) {
+        system.memory.set(question, for: Self.heldKey)
     }
 
     /// The question kept from before, once; it's forgotten as it's taken.

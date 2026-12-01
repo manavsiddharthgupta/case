@@ -15,16 +15,8 @@ struct ChatCard: View {
         VStack(alignment: .leading, spacing: Theme.inputGap) {
             if let latest = model.exchanges.last {
                 VStack(alignment: .leading, spacing: Theme.questionGap) {
-                    Line(dot: latest.status == .working ? Theme.accent : Theme.muted, pulsing: latest.status == .working) {
-                        Text(latest.question)
-                            .font(Theme.reading)
-                            .tracking(Theme.readingTracking)
-                            .foregroundStyle(Theme.questionInk)
-                            .lineLimit(3)
-                    } trailing: {
-                        closeButton
-                    }
-                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { questionHeight = $0 }
+                    header(latest)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { questionHeight = $0 }
                     ScrollView {
                         AnswerView(exchange: latest, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile)
                             .padding(.leading, Theme.dot + 10)
@@ -41,10 +33,42 @@ struct ChatCard: View {
                     .frame(maxHeight: Theme.longestAnswer(screenHeight: model.screenHeight, notchHeight: model.notchSize.height,
                                                           besides: questionHeight + inputHeight))
                     .fixedSize(horizontal: false, vertical: true)
+                    if model.isOnboarding, case .failed = latest.status {
+                        HStack {
+                            Spacer()
+                            Button("Try again", action: model.onRetry).buttonStyle(.primary)
+                        }
+                    }
                 }
             }
             input
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { inputHeight = $0 }
+        }
+    }
+
+    /// What the turn is about: the question asked, or in onboarding, a title above the user's last answer, with no ✕
+    /// since onboarding can't be closed.
+    @ViewBuilder private func header(_ latest: Exchange) -> some View {
+        let working = latest.status == .working
+        VStack(alignment: .leading, spacing: Theme.questionGap) {
+            if model.isOnboarding {
+                Line(dot: Theme.accent, pulsing: working) {
+                    Text("Getting to know you").font(Theme.title).foregroundStyle(Theme.ink)
+                } trailing: {
+                    EmptyView()
+                }
+            }
+            if !latest.question.isEmpty {
+                Line(dot: working && !model.isOnboarding ? Theme.accent : Theme.muted, pulsing: working && !model.isOnboarding) {
+                    Text(latest.question)
+                        .font(Theme.reading)
+                        .tracking(Theme.readingTracking)
+                        .foregroundStyle(Theme.questionInk)
+                        .lineLimit(3)
+                } trailing: {
+                    if !model.isOnboarding { closeButton }
+                }
+            }
         }
     }
 
@@ -57,7 +81,7 @@ struct ChatCard: View {
         switch model.mode {
         case .typing:
             Line(dot: Theme.ink) {
-                TextField(model.exchanges.isEmpty ? "Ask Case" : "Ask a follow-up", text: $model.draft, axis: .vertical)
+                TextField(placeholder, text: $model.draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...5)
                     .focused($focused)
@@ -75,7 +99,19 @@ struct ChatCard: View {
                 LevelBars(level: model.level)
             }
         default:
-            if let last = model.exchanges.last {
+            if model.isOnboarding {
+                // Nothing to stop or close in onboarding: the line only says how to answer, once there's a question.
+                if model.exchanges.last?.status == .done {
+                    HStack(spacing: 5) {
+                        Text("Tap")
+                        Kbd("⌥⌘")
+                        Text("to answer · hold to talk")
+                    }
+                    .font(Theme.detail)
+                    .foregroundStyle(Theme.faint)
+                    .padding(.leading, Theme.dot + 10)
+                }
+            } else if let last = model.exchanges.last {
                 HStack(spacing: 5) {
                     if last.status == .working {
                         Kbd("esc")
@@ -91,6 +127,10 @@ struct ChatCard: View {
                     .padding(.leading, Theme.dot + 10)
             }
         }
+    }
+
+    private var placeholder: String {
+        model.isOnboarding ? "Type your answer" : model.exchanges.isEmpty ? "Ask Case" : "Ask a follow-up"
     }
 
     private var closeButton: some View {

@@ -43,6 +43,9 @@ final class Assistant {
     private var modeBeforeInput = NotchModel.Mode.resting
     private var lastActive = ContinuousClock.now
     private let setup = SetupFlow(system: .live())
+    /// Case getting to know the user, once, right after setup.
+    private lazy var onboarding = Onboarding(model: model, memory: SetupMemory(defaults: .standard), mac: Self.thisMac,
+                                             keep: { [setup] in setup.keep($0) }, connect: Self.onboardingClaude)
     private var capturer: Capturer?
     private var downloadsWatch: FolderWatch?
     private lazy var fileNotices = FileNotices(model: model) { [unowned self] in
@@ -67,6 +70,8 @@ final class Assistant {
         speech.onLevel = { [weak self] in self?.model.level = $0 }
         setup.show = { [weak self] in self?.showSetup($0) }
         model.onSetup = { [weak self] in self?.setupButton($0) }
+        model.onRetry = { [weak self] in self?.onboarding.retry() }
+        onboarding.onAsked = { [weak self] in self?.onboardingAsked(first: $0) }
 
         Task { await prepareSpeech() }
         Task { await followCursor() }
@@ -76,6 +81,7 @@ final class Assistant {
         // Reminders don't need Claude, so they run even while it's being set up.
         await startReminders()
         await setup.waitUntilReady()
+        await onboard()
         await startAgent()
         if let held = setup.takeHeldQuestion() { ask(held) }
         startEndOfDay()
@@ -148,9 +154,51 @@ final class Assistant {
         let server = try? ToolServer(tools: tools)
         let config = try? await server?.start()
         toolServer = server
-        let agent = ClaudeAgent(.init(instructions: Instructions.main, toolServer: config))
+        let instructions = Instructions.main + Instructions.aboutUser(AboutYou().text)
+        let agent = ClaudeAgent(.init(instructions: instructions, toolServer: config))
         self.agent = agent
         try? await agent.start()
+    }
+
+    // MARK: Onboarding
+
+    /// The first time Case is set up, it gets to know the user before anything else; "Case is ready" comes after.
+    private func onboard() async {
+        guard !onboarding.isDone else { return }
+        setup.postponeReady()
+        model.mode = .conversation
+        await onboarding.run()
+        if model.mode == .typing || model.mode == .listening { speech.cancel() }
+        model.mode = .resting
+        modeBeforeInput = .resting
+        if confirmations.current == nil { panel.releaseKeyboard() }
+        setup.announceReady()
+    }
+
+    /// A question from onboarding is showing: the box to type the answer opens, as it does after a typed question.
+    private func onboardingAsked(first: Bool) {
+        guard model.mode == .conversation else { return }
+        if first || panel.isKeyWindow { startTyping() }
+    }
+
+    /// The name on the Mac's account and the apps in Applications, which onboarding checks with the user.
+    private static var thisMac: Onboarding.Mac {
+        let folders = ["/Applications", NSHomeDirectory() + "/Applications"]
+        let apps = folders.flatMap { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }
+        let names = Set(apps.filter { $0.hasSuffix(".app") }.map { String($0.dropLast(4)) }).sorted()
+        return Onboarding.Mac(accountName: NSFullUserName(), apps: Array(names.prefix(200))) { await ClaudeCLI.status() }
+    }
+
+    /// Onboarding's own Claude: its own instructions, no built-in tools, and only onboarding's tools from Case.
+    private static func onboardingClaude(_ tools: [Tool]) async throws -> Onboarding.Session {
+        let server = try ToolServer(tools: tools)
+        let config = try await server.start()
+        let agent = ClaudeAgent(.init(instructions: Onboarding.instructions, builtInTools: [], toolServer: config))
+        try? await agent.start()
+        return Onboarding.Session(agent: agent) {
+            await agent.shutDown()
+            server.stop()
+        }
     }
 
     // MARK: Hotkey
@@ -170,7 +218,7 @@ final class Assistant {
         if model.mode != .typing, model.mode != .listening { modeBeforeInput = model.mode }
         model.mode = mode
         // Bringing back a finished answer starts its quiet clock again, so it still tucks away if left alone.
-        if let last = model.exchanges.last, last.status != .working { hideLater(last.id) }
+        if !model.isOnboarding, let last = model.exchanges.last, last.status != .working { hideLater(last.id) }
     }
 
     private func endInput() {
@@ -221,6 +269,7 @@ final class Assistant {
             confirmations.answer(false)
             return true
         }
+        if model.isOnboarding { return escapeInOnboarding() }
         if fileNotices.escape() { return true }
         switch model.mode {
         case .listening: cancelListening()
@@ -236,19 +285,36 @@ final class Assistant {
         return true
     }
 
+    /// Onboarding can't be closed or stopped: Esc only puts away the typing box or a hint, or stops listening.
+    private func escapeInOnboarding() -> Bool {
+        switch model.mode {
+        case .listening: cancelListening()
+        case .typing: endInput()
+        case .hint: model.mode = .conversation
+        default: return false
+        }
+        return true
+    }
+
     /// Esc is Case's only while the notch shows something Esc stops or closes: listening, an answer being written or
     /// shown, a yes-or-no question, a notice. Then the app in front doesn't get it too; the rest of the time it's theirs.
     private func claimEscapeWhileNeeded() {
         keyboard.claimsEscape = withObservationTracking {
-            confirmations.current != nil || Self.escapeCloses(model.mode)
+            confirmations.current != nil || Self.escapeCloses(model.mode, onboarding: model.isOnboarding)
         } onChange: {
             Task { @MainActor [weak self] in self?.claimEscapeWhileNeeded() }
         }
     }
 
     /// The modes `escape()` acts on.
-    private static func escapeCloses(_ mode: NotchModel.Mode) -> Bool {
-        switch mode {
+    private static func escapeCloses(_ mode: NotchModel.Mode, onboarding: Bool) -> Bool {
+        if onboarding {
+            return switch mode {
+            case .listening, .typing, .hint: true
+            default: false
+            }
+        }
+        return switch mode {
         case .resting, .setup: false
         case .listening, .typing, .conversation, .hint, .notice, .meeting: true
         }
@@ -263,6 +329,11 @@ final class Assistant {
     // MARK: Conversation
 
     private func ask(_ question: String) {
+        // During onboarding, whatever the user types or says answers its question.
+        if onboarding.isRunning {
+            model.mode = .conversation
+            return onboarding.answer(question)
+        }
         // Before setup is done there's nothing to answer with: the question is kept, and answered once it is.
         guard setup.isReady else { return hold(question) }
         Task {
@@ -520,6 +591,8 @@ final class Assistant {
 
     /// Esc, ✕, or 20 quiet minutes: the conversation ends and the next question starts fresh.
     private func forget() {
+        // Onboarding's chat isn't Case's conversation, so nothing closes it.
+        guard !model.isOnboarding else { return }
         autoHide.cancel()
         model.exchanges = []
         model.mode = .resting
@@ -528,7 +601,7 @@ final class Assistant {
     }
 
     private func forgetIfQuiet() {
-        guard !model.exchanges.isEmpty, model.exchanges.last?.status != .working,
+        guard !model.isOnboarding, !model.exchanges.isEmpty, model.exchanges.last?.status != .working,
               ContinuousClock.now - lastActive > Self.forgetAfter else { return }
         model.exchanges = []
         Task { await agent?.reset() }

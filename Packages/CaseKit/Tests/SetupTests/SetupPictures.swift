@@ -57,10 +57,46 @@ struct SetupPictures {
         try save(flow.hold("What's on my screen right now?"), "17 Asked before setup is done")
     }
 
+    /// Onboarding's chat as it goes: asking, typing, listening, thinking, Claude out of reach, and the closing line.
+    @Test func onboardingScreens() throws {
+        func turn(_ question: String, _ answer: String, _ status: Exchange.Status = .done) -> Exchange {
+            var exchange = Exchange(question: question)
+            exchange.answer = answer
+            exchange.status = status
+            return exchange
+        }
+        let first = turn("", "Hi! I'm Case. This takes about two minutes, so I know who I'm helping. Should I call you Manav?")
+        let people = turn("Yes, Manav. I work at 3S on the PMS assistant, and on CartBook with SkyClad.",
+                          "Nice. Who do you talk to most? Friends, family or people at work, with names spelled the way they write them.")
+        let cases: [(String, NotchModel.Mode, Exchange)] = [
+            ("20 Onboarding - the first question", .conversation, turn("", "", .working)),
+            ("21 Onboarding - the first question", .conversation, first),
+            ("22 Onboarding - typing an answer", .typing, first),
+            ("23 Onboarding - talking", .listening, first),
+            ("24 Onboarding - thinking", .conversation, turn(people.question, "", .working)),
+            ("25 Onboarding - the next question", .conversation, people),
+            ("26 Onboarding - Claude out of reach", .conversation,
+             turn("Devansh and Saurabh", "", .failed("Couldn't reach Claude. Check your internet, then try again."))),
+            ("27 Onboarding - the closing line", .conversation,
+             turn("WhatsApp, Gmail and Google Calendar. Hindi and English.", "You're all set, Manav. Ask me anything with ⌥⌘.")),
+        ]
+        for (name, mode, exchange) in cases {
+            let model = NotchModel()
+            model.isOnboarding = true
+            model.exchanges = [exchange]
+            model.heard = mode == .listening ? "Yes, call me Manav" : ""
+            model.level = 0.6
+            try save(model, mode: mode, name)
+        }
+    }
+
     private func save(_ setup: Setup?, _ name: String) throws {
-        let model = NotchModel()
+        try save(NotchModel(), mode: .setup(#require(setup, "\(name) shows nothing")), name)
+    }
+
+    private func save(_ model: NotchModel, mode: NotchModel.Mode, _ name: String) throws {
         model.notchSize = CGSize(width: 180, height: 32)
-        model.mode = try .setup(#require(setup, "\(name) shows nothing"))
+        model.mode = mode
         let view = NotchView(model: model, confirmations: Confirmations()) { _ in }
             .frame(width: 540, height: 300)
             .background(Color(white: 0.85))

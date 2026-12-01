@@ -20,6 +20,8 @@ public enum Paths {
     public static let capture = support.appending(path: "capture.json")
     /// A bookmark and a fingerprint for each noted file, to find it again after it's moved or renamed.
     public static let filePlaces = support.appending(path: "noted-files.json")
+    /// What Case always knows about the user, learned in onboarding: name, work, people, apps.
+    public static let aboutYou = support.appending(path: "about-you.md")
     /// Downloaded AI models, one folder each.
     public static let models = support.appending(path: "models", directoryHint: .isDirectory)
 

@@ -90,6 +90,18 @@ enum Instructions {
         - Then say in a few words when it'll go off, like "I'll remind you at 6." A reminder isn't also a note.
         """
 
+    /// What onboarding taught Case, for the end of `main`: kept apart so Claude knows where it came from.
+    static func aboutUser(_ about: String?) -> String {
+        guard let about else { return "" }
+        return """
+
+
+            About the user (they told you this when they first set Case up; the notes are newer if the two disagree):
+            \(about)
+            - A misheard name in a spoken message is most likely someone above, or in the notes, who sounds like it.
+            """
+    }
+
     static let summary = """
         You write the end-of-day summary for the user's daily note. You get the day's notes, one per line with its time. \
         Write 2 to 4 short lines of plain text: what they did, decided, bought or planned, keeping names, places, \
