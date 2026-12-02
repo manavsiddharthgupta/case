@@ -8,8 +8,6 @@ struct ChatCard: View {
     /// How tall the question and the line below are now, so the answer gets the rest of the notch's room.
     @State private var questionHeight = Theme.lineHeight
     @State private var inputHeight = Theme.lineHeight
-    /// Which edges of a long answer have more text past them, to fade there instead of cutting a line in half.
-    @State private var hidden = EdgeFade.Edges()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.inputGap) {
@@ -17,22 +15,12 @@ struct ChatCard: View {
                 VStack(alignment: .leading, spacing: Theme.questionGap) {
                     header(latest)
                         .onGeometryChange(for: CGFloat.self, of: \.size.height) { questionHeight = $0 }
-                    ScrollView {
-                        AnswerView(exchange: latest, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile)
-                            .padding(.leading, Theme.dot + 10)
-                            .padding(.trailing, 18)
-                            .padding(.vertical, hidden.scrolls ? EdgeFade.inset : 0)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .id(latest.id)
-                    .onScrollGeometryChange(for: EdgeFade.Edges.self, of: EdgeFade.Edges.init) { _, edges in hidden = edges }
-                    .edgeFade(hidden)
-                    .scrollBounceBehavior(.basedOnSize)
-                    .defaultScrollAnchor(.bottom)
-                    .defaultScrollAnchor(.bottom, for: .sizeChanges)
-                    .frame(maxHeight: Theme.longestAnswer(screenHeight: model.screenHeight, notchHeight: model.notchSize.height,
-                                                          besides: questionHeight + inputHeight))
-                    .fixedSize(horizontal: false, vertical: true)
+                    AnswerScroll(exchange: latest, model: model,
+                                 room: Theme.longestAnswer(screenHeight: model.screenHeight, notchHeight: model.notchSize.height,
+                                                           besides: questionHeight + inputHeight))
+                        // A new turn gets a new scroll view, fades and all, so a short answer never keeps the fades
+                        // of the long one before it.
+                        .id(latest.id)
                     if model.isOnboarding, case .failed = latest.status {
                         HStack {
                             Spacer()
@@ -86,15 +74,20 @@ struct ChatCard: View {
                     .lineLimit(1...5)
                     .focused($focused)
                     .onSubmit(submit)
+                    // Return asks; Shift-Return starts a new line, where the cursor is.
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.contains(.shift) else { return .ignored }
+                        NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
+                        return .handled
+                    }
                     .onAppear { focused = true }
             } trailing: {
                 CardIcon(name: "return")
             }
         case .listening:
             Line(dot: Theme.danger, pulsing: true) {
-                Text(model.heard.isEmpty ? "Listening…" : model.heard)
+                NewestLines(text: model.heard.isEmpty ? "Listening…" : model.heard, limit: 4)
                     .foregroundStyle(model.heard.isEmpty ? Theme.muted : Theme.ink)
-                    .lineLimit(4)
             } trailing: {
                 LevelBars(level: model.level)
             }
@@ -205,6 +198,58 @@ struct AnswerView: View {
     /// Paragraphs one empty line apart, with nothing empty below the last, however the answer arrived.
     static func spaced(_ text: String) -> String {
         text.replacing(/\n[ \t]*(?:\n[ \t]*)+\n/, with: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// A turn's answer, scrolling once it's taller than its room, and opened at its end.
+private struct AnswerScroll: View {
+    var exchange: Exchange
+    var model: NotchModel
+    var room: CGFloat
+    /// Which edges have more text past them, to fade there instead of cutting a line in half.
+    @State private var hidden = EdgeFade.Edges()
+
+    var body: some View {
+        ScrollView {
+            AnswerView(exchange: exchange, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile)
+                .padding(.leading, Theme.dot + 10)
+                .padding(.trailing, 18)
+                .padding(.vertical, hidden.scrolls ? EdgeFade.inset : 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .onScrollGeometryChange(for: EdgeFade.Edges.self, of: EdgeFade.Edges.init) { _, edges in hidden = edges }
+        .edgeFade(hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(.bottom)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .frame(maxHeight: room)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Text that keeps its newest lines in view: up to `limit` lines, and past that the last `limit`, with the older
+/// words moving up out of sight under a soft fade, instead of the newest ones cut off with "…".
+struct NewestLines: View {
+    var text: String
+    var limit: Int
+    @State private var fullHeight: CGFloat = 0
+    @State private var shownHeight: CGFloat = 0
+
+    var body: some View {
+        // As tall as `limit` lines at most, and the whole text sits on its bottom edge, so what's cut off at the top
+        // is always whole lines.
+        Text(text)
+            .lineLimit(limit)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .hidden()
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { shownHeight = $0 }
+            .overlay(alignment: .bottomLeading) {
+                Text(text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { fullHeight = $0 }
+            }
+            .clipped()
+            .edgeFade(EdgeFade.Edges(top: fullHeight > shownHeight + 1 ? 0.5 : 0))
     }
 }
 

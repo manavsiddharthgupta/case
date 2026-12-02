@@ -32,7 +32,7 @@ enum Theme {
     /// Mono XS: +4% tracking.
     static let detailTracking: CGFloat = 0.44
 
-    static let width: CGFloat = 480
+    static let width: CGFloat = 600
     static let padding: CGFloat = 16
     static let corner: CGFloat = 28
     static let restingCorner: CGFloat = 10
