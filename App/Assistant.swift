@@ -33,6 +33,8 @@ final class Assistant {
     private var continuing: ChatLog.Chat?
     /// What's said about the user changed in the window; Claude gets it with the next chat.
     private var aboutYouChanged = false
+    /// Lights a meeting's changed notes down a few seconds after a change.
+    private var changeFades: Task<Void, Never>?
     private var toolConfig: String?
     private var restarting: Task<Void, Never>?
     private var ideasTask: Task<Void, Never>?
@@ -184,13 +186,13 @@ final class Assistant {
         window.onRetryMeetingNotes = { [weak self] id in self?.meetings.retryNotes(id) }
         window.onDeleteMeeting = { [weak self] id in self?.meetings.delete(id) }
         window.onRemindAction = { [weak self] meeting, action in self?.remind(action, of: meeting) }
-        window.onAskAboutMeeting = { [weak self] meeting, question in self?.ask(question, about: meeting) }
+        window.onChangeMeeting = { [weak self] meeting, request in self?.change(meeting, as: request) }
         meetings.start()
         refreshMeetings()
         #if DEBUG
         // For testing calls from the terminal without clicking the notch:
         // `notifyutil`-style posts of "com.manav.case.debug.meeting" with take, decline, stop, room (notes for a
-        // meeting in a room), open (the newest meeting's notes) or transcript.
+        // meeting in a room), open (the newest meeting's notes), transcript, or fix:<words> for the open meeting's box.
         DistributedNotificationCenter.default().addObserver(forName: .init("com.manav.case.debug.meeting"), object: nil, queue: .main) { [weak self] note in
             let command = note.object as? String
             MainActor.assumeIsolated {
@@ -201,6 +203,10 @@ final class Assistant {
                 case "room": self?.meetings.takeNotes()
                 case "open": if let id = self?.meetings.store.all().first?.id { self?.openMeeting(id) }
                 case "transcript": self?.window.showsTranscript.toggle()
+                // "fix:<words>": typed into the open meeting's box.
+                case let command? where command.hasPrefix("fix:"):
+                    guard let self, let meeting = self.window.meetings.first(where: { $0.id == self.window.openMeeting }) else { return }
+                    self.change(meeting, as: String(command.dropFirst(4)))
                 default: break
                 }
             }
@@ -236,15 +242,41 @@ final class Assistant {
         }
     }
 
-    /// Ask about this meeting, from its page: a new chat, told which meeting, so Claude reads its notes and
-    /// transcript with read_meeting. The question shows as asked; the meeting goes along unseen.
-    private func ask(_ question: String, about meeting: MeetingRow) {
-        newChatFromWindow()
-        window.page = .chat
-        let day = meeting.start.formatted(Date.FormatStyle().weekday(.wide).day().month(.wide))
-        let context = "This question is about the user's meeting \"\(meeting.title)\" on \(day) at \(meeting.time) (meeting id \(meeting.id)). "
-            + "Read it with read_meeting before answering."
-        ask(question, source: "meeting page", inNotch: false, context: context)
+    /// Typed on a meeting's page: its notes changed there, or the question answered there. The page stays. One
+    /// at a time; what changed is lit for a few seconds, then fades.
+    private func change(_ meeting: MeetingRow, as request: String) {
+        guard window.meetingChange != .working else { return }
+        changeFades?.cancel()
+        window.meetingChangeID = meeting.id
+        window.meetingChange = .working
+        window.meetingUpdated = []
+        Task {
+            do {
+                switch try await meetings.change(meeting.id, as: request) {
+                case .changed(_, let said):
+                    // The rows were refreshed as the notes were saved.
+                    let after = window.meetings.first { $0.id == meeting.id }
+                    window.meetingUpdated = after?.newlyWritten(since: meeting) ?? []
+                    window.meetingChange = .changed(said)
+                    Self.log.info("Changed a meeting's notes, \(self.window.meetingUpdated.count) parts lit")
+                    window.meetingDraft = ""
+                    changeFades = Task {
+                        try? await Task.sleep(for: .seconds(6))
+                        guard !Task.isCancelled else { return }
+                        window.meetingUpdated = []
+                        window.meetingChange = .idle
+                        Self.log.info("A meeting's changed notes are lit no more")
+                    }
+                case .answered(let answer):
+                    window.meetingChange = .answered(answer)
+                    Self.log.info("Answered about a meeting, its notes unchanged")
+                    window.meetingDraft = ""
+                }
+            } catch {
+                window.meetingChange = .failed(error.localizedDescription)
+                Self.log.error("Couldn't change a meeting's notes: \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 
     /// The menu's Take Meeting Notes, for a meeting with no call app; or Stop, while one is recording.
@@ -751,8 +783,7 @@ final class Assistant {
 
     // MARK: Conversation
 
-    /// `context` goes to Claude ahead of the question without showing in the chat.
-    private func ask(_ question: String, source: String = "notch, typed", inNotch: Bool = true, context: String? = nil) {
+    private func ask(_ question: String, source: String = "notch, typed", inNotch: Bool = true) {
         // During onboarding, whatever the user types or says answers its question.
         if onboarding.isRunning {
             model.mode = .conversation
@@ -768,7 +799,7 @@ final class Assistant {
                 if let held = setup.takeHeldQuestion() { answer(held, source: source, inNotch: true) }
                 return
             }
-            answer(question, source: source, inNotch: inNotch, context: context)
+            answer(question, source: source, inNotch: inNotch)
         }
     }
 
@@ -778,7 +809,7 @@ final class Assistant {
     }
 
     /// `inNotch` is false for a question asked in the window: the notch stays as it is.
-    private func answer(_ question: String, source: String, inNotch: Bool, context: String? = nil) {
+    private func answer(_ question: String, source: String, inNotch: Bool) {
         guard agent != nil else { return showHint("Case is still starting. Try again in a moment.") }
         autoHide.cancel()
         confirmations.denyAll()
@@ -793,7 +824,6 @@ final class Assistant {
         ActivityLog.record("asked", ["question": .string(Redaction.hidingAll(in: question)), "source": .string(source)], in: turn)
         ActivityLog.beginTurn(turn)
         var message = Self.stamped(question)
-        if let context { message = context + "\n\n" + message }
         if let earlier = continuing {
             continuing = nil
             if let context = ChatLog.context(of: earlier) { message = context + "\n\n" + message }

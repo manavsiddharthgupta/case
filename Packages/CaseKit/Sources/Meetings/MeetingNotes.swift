@@ -59,6 +59,15 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
     /// Names for the speakers told apart, like "Speaker 2" → "Priya", only where the meeting said who they were.
     public var speakers: [String: String]
 
+    /// These notes, with any reminder set in `latest` meanwhile kept on the same action item.
+    public func keepingReminders(from latest: MeetingNotes) -> MeetingNotes {
+        var notes = self
+        for index in notes.actions.indices where notes.actions[index].reminderID == nil {
+            notes.actions[index].reminderID = latest.actions.first { $0.id == notes.actions[index].id }?.reminderID
+        }
+        return notes
+    }
+
     public init(title: String, summary: String, sections: [Section] = [], actions: [Action] = [], speakers: [String: String] = [:]) {
         self.title = title
         self.summary = summary
@@ -86,6 +95,9 @@ public enum NotesWriter {
             }
         }
     }
+
+    /// The most action items kept: just what matters, so the user isn't handed a reminder for every step.
+    static let maxActions = 4
 
     /// The most transcript sent, in characters: about four hours of talk.
     static let longest = 250_000
@@ -151,7 +163,9 @@ public enum NotesWriter {
         - summary: 1 to 3 plain sentences: what was decided and what happens next.
         - sections: the main topics, in the order they came up, each with a short heading and 1 to 5 short points. A \
         short meeting has one or two sections; never more than six.
-        - actions: what someone said they or the user would do. "text" starts with a verb. "owner" is "You" for the \
+        - actions: only the few things that really matter after the meeting, at most four, most important first: \
+        commitments with a person or a deadline, not every small step or idea mentioned. Merge steps of the same \
+        piece of work into one. Each is what someone said they or the user would do. "text" starts with a verb. "owner" is "You" for the \
         user, or the name of the person as it was said in the meeting, or null when nobody was named. "when" is the \
         time as it was said, like "by Friday", or null. "due" is that day as YYYY-MM-DD, or YYYY-MM-DDTHH:MM when a \
         time was said, worked out from the date the meeting was on; null when no time was said. No actions is fine.
@@ -176,7 +190,7 @@ public enum NotesWriter {
             let heading = tidy(section.heading ?? "")
             return points.isEmpty || heading.isEmpty ? nil : MeetingNotes.Section(heading: heading, points: points)
         }
-        let actions = (raw.actions ?? []).compactMap { action -> MeetingNotes.Action? in
+        let actions = (raw.actions ?? []).prefix(maxActions).compactMap { action -> MeetingNotes.Action? in
             let text = tidy(action.text ?? "")
             guard !text.isEmpty else { return nil }
             return MeetingNotes.Action(text: text, owner: owner(action.owner, in: said), when: action.when.map(tidy).flatMap { $0.isEmpty ? nil : $0 },

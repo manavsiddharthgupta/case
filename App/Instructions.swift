@@ -79,7 +79,8 @@ enum Instructions {
         yourself; quote the totals and say in a few words what you counted.
         - Meetings and calls Case took notes in: find_meetings to find them by words or dates, then read_meeting \
         for what was said ("what did Priya say about the API", "my action items from yesterday's call"). In a \
-        transcript, "You" is the user.
+        transcript, "You" is the user. You can't change a meeting's notes: when the user wants to fix or change \
+        them, say they can type it in the box on that meeting's page, in Meetings. Don't save the fix as a note.
         - search_notes finds notes by meaning, so it can return near misses. Use only notes that really answer; \
         if none do, the notes have nothing.
         - If the notes have nothing, say so. Don't guess.

@@ -211,15 +211,58 @@ private struct MeetingTile: View {
 
 private struct OpenMeeting: View {
     var meeting: MeetingRow
-    let window: WindowModel
+    @Bindable var window: WindowModel
     var onBack: () -> Void
-    @State private var question = ""
+    /// The page's width, for whether the transcript fits beside the notes or goes over them.
+    @State private var width: CGFloat = 0
 
     private var showsTranscript: Bool { window.showsTranscript }
+    private var change: MeetingChange { window.meetingChangeID == meeting.id ? window.meetingChange : .idle }
+    /// This meeting's notes are being changed.
+    private var isWorking: Bool { change == .working }
+    /// A change is going for some meeting: one at a time, so the box waits on every page.
+    private var isBusy: Bool { window.meetingChange == .working }
+    /// Only written notes can be changed or asked about.
+    private var canChange: Bool { meeting.state == .done }
+
+    /// A piece of the notes the last change wrote, lit for a moment.
+    private func isNew(_ text: String) -> Bool { window.meetingChangeID == meeting.id && window.meetingUpdated.contains(text) }
+
+    /// Where a piece of the notes is, to scroll to.
+    private static func place(of text: String) -> String { "notes: " + text }
+
+    /// The notes need this much beside the transcript; narrower, the transcript goes over them.
+    private static let notesNeed: CGFloat = 440
+    private var transcriptWidth: CGFloat { min(360, max(280, width - Self.notesNeed)) }
+    private var transcriptFits: Bool { width - transcriptWidth >= Self.notesNeed }
 
     var body: some View {
         HStack(spacing: 0) {
-            ZStack(alignment: .bottom) {
+            page
+            if showsTranscript, transcriptFits { transcript }
+        }
+        .overlay(alignment: .trailing) {
+            if showsTranscript, !transcriptFits { transcript.shadow(color: .black.opacity(0.7), radius: 24) }
+        }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+        .animation(Theme.motion, value: showsTranscript)
+        // What was typed for one meeting isn't left in the box of the next.
+        .onChange(of: meeting.id) { if !isBusy { window.meetingDraft = "" } }
+    }
+
+    private var transcript: some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(Theme.line.opacity(0.7)).frame(width: 1)
+            TranscriptPanel(meeting: meeting) { window.showsTranscript = false }
+        }
+        .frame(width: transcriptWidth)
+        .transition(.move(edge: .trailing))
+    }
+
+    /// The notes, and under them the box to fix them or ask about the meeting, the same box as a chat's.
+    private var page: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { scroll in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 26) {
                         header
@@ -228,24 +271,74 @@ private struct OpenMeeting: View {
                     .frame(maxWidth: WindowStyle.column, alignment: .leading)
                     .padding(.horizontal, 48)
                     .padding(.top, 22)
-                    .padding(.bottom, 120)
+                    .padding(.bottom, 28)
                     .frame(maxWidth: .infinity)
+                    .opacity(isWorking ? 0.5 : 1)
+                    .animation(Theme.motion, value: isWorking)
+                    // The new notes fade in where the old were, the changed parts lit, then the light fades.
+                    .animation(.smooth(duration: 0.5), value: meeting)
+                    .animation(.smooth(duration: 0.8), value: window.meetingUpdated)
                 }
                 .scrollIndicators(.never)
-                // The notes fade out under the bar instead of showing through it.
-                LinearGradient(colors: [Theme.surface.opacity(0), Theme.surface], startPoint: .top, endPoint: .init(x: 0.5, y: 0.55))
-                    .frame(height: 110)
-                    .allowsHitTesting(false)
-                bar.padding(.bottom, 22)
+                .fadesAboveBox()
+                // A change below the fold is brought into view, so it's seen lighting up.
+                .onChange(of: window.meetingUpdated) { _, updated in
+                    guard let first = meeting.written.first(where: updated.contains) else { return }
+                    withAnimation(.smooth(duration: 0.5)) { scroll.scrollTo(Self.place(of: first), anchor: .center) }
+                }
             }
-            if showsTranscript {
-                Rectangle().fill(Theme.line.opacity(0.7)).frame(width: 1)
-                TranscriptPanel(meeting: meeting) { window.showsTranscript = false }
-                    .frame(width: 360)
-                    .transition(.move(edge: .trailing))
-            }
+            status.padding(.horizontal, 48).padding(.bottom, 10)
+            ChatBox(text: $window.meetingDraft,
+                    placeholder: canChange ? "Fix the notes or ask about this meeting" : "The notes can be changed once they're written",
+                    hint: "Changes only this meeting's notes", sendHelp: "Send (Return)", isDisabled: !canChange, isWorking: isBusy,
+                    onSend: send)
+                .padding(.horizontal, 48)
+                .padding(.bottom, 20)
+                .padding(.top, 8)
         }
-        .animation(Theme.motion, value: showsTranscript)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// What Case changed, or its answer, just above the box.
+    @ViewBuilder private var status: some View {
+        switch change {
+        case .idle:
+            EmptyView()
+        case .working:
+            HStack(spacing: 8) {
+                StatusDot(color: Theme.accent, pulsing: true)
+                Text("Updating the notes…").font(WindowStyle.small).foregroundStyle(Theme.muted)
+            }
+        case .changed(let said):
+            Label(said, systemImage: "checkmark").font(WindowStyle.small).foregroundStyle(Theme.accent)
+                .frame(maxWidth: WindowStyle.column)
+        case .answered(let answer):
+            HStack(alignment: .top, spacing: 10) {
+                Text(answer).font(Theme.reading).lineSpacing(Theme.readingLineSpacing).foregroundStyle(Theme.readingInk)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button { window.meetingChange = .idle } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
+                        .frame(width: 20, height: 20).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Close")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(WindowStyle.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.line.opacity(0.8)))
+            .frame(maxWidth: WindowStyle.column)
+        case .failed(let message):
+            Text(message).font(WindowStyle.small).foregroundStyle(Theme.danger).lineLimit(2)
+        }
+    }
+
+    private func send() {
+        let text = window.meetingDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canChange, !isBusy, !text.isEmpty else { return }
+        window.onChangeMeeting(meeting, text)
     }
 
     private var header: some View {
@@ -262,10 +355,13 @@ private struct OpenMeeting: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .trailing) { transcriptButton }
             .padding(.bottom, 10)
-            Text(meeting.title).font(.system(size: 26, weight: .semibold)).foregroundStyle(Theme.ink)
+            Text(meeting.title).font(.system(size: 26, weight: .semibold)).foregroundStyle(isNew(meeting.title) ? Theme.accent : Theme.ink)
                 .textSelection(.enabled)
-            HStack(spacing: 8) {
+                .id(Self.place(of: meeting.title))
+            ChipRows(spacing: 8) {
                 Chip(icon: "calendar", text: dayAndTime)
                 if meeting.state == .recording {
                     TimelineView(.periodic(from: .now, by: 15)) { context in
@@ -278,6 +374,22 @@ private struct OpenMeeting: View {
                 if !meeting.people.isEmpty { Chip(icon: "person", text: MeetingTile.people(meeting.people)) }
             }
         }
+    }
+
+    /// Shows what was said beside the notes, lit while it shows.
+    private var transcriptButton: some View {
+        Button { window.showsTranscript.toggle() } label: {
+            Label("Transcript", systemImage: "text.alignleft")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(showsTranscript ? Theme.onAccent : Theme.ink)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(showsTranscript ? Theme.accent : WindowStyle.selected, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(meeting.transcript.isEmpty)
+        .opacity(meeting.transcript.isEmpty ? 0.4 : 1)
+        .help(showsTranscript ? "Hide the transcript" : "Show what was said")
     }
 
     private var dayAndTime: String {
@@ -315,20 +427,26 @@ private struct OpenMeeting: View {
                         .lineSpacing(5)
                         .foregroundStyle(Theme.readingInk)
                         .textSelection(.enabled)
+                        .lit(isNew(summary))
+                        .id(Self.place(of: summary))
                 }
                 ForEach(meeting.sections) { section in
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(section.heading).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                        Text(section.heading).font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(isNew(section.heading) ? Theme.accent : Theme.ink)
+                            .id(Self.place(of: section.heading))
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(section.points.enumerated()), id: \.offset) { _, point in
                                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                    Circle().fill(Theme.faint).frame(width: 4, height: 4)
+                                    Circle().fill(isNew(point) ? Theme.accent : Theme.faint).frame(width: 4, height: 4)
                                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
                                     Text(point).font(Theme.reading).lineSpacing(Theme.readingLineSpacing)
                                         .foregroundStyle(Theme.readingInk)
                                         .textSelection(.enabled)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
+                                .lit(isNew(point))
+                                .id(Self.place(of: point))
                             }
                         }
                     }
@@ -366,56 +484,20 @@ private struct OpenMeeting: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 14)
+                    .id(Self.place(of: action.text))
+                    .background(isNew(action.text) ? Theme.accent.opacity(0.07) : .clear)
+                    .overlay(alignment: .leading) {
+                        if isNew(action.text) { Rectangle().fill(Theme.accent).frame(width: 2) }
+                    }
                     .overlay(alignment: .top) {
                         if index > 0 { Rectangle().fill(Theme.line.opacity(0.6)).frame(height: 1).padding(.horizontal, 18) }
                     }
                 }
             }
             .background(WindowStyle.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.line.opacity(0.8)))
         }
-    }
-
-    /// At the foot of the page: the transcript, and a box to ask about this meeting.
-    private var bar: some View {
-        HStack(spacing: 10) {
-            Button { window.showsTranscript.toggle() } label: {
-                Label("Transcript", systemImage: "text.alignleft")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(showsTranscript ? Theme.onAccent : Theme.ink)
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .background(showsTranscript ? Theme.accent : WindowStyle.selected, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(meeting.transcript.isEmpty)
-            TextField("Ask about this meeting", text: $question)
-                .textFieldStyle(.plain)
-                .font(WindowStyle.label)
-                .foregroundStyle(Theme.ink)
-                .onSubmit(ask)
-            Button(action: ask) {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(question.isEmpty ? Theme.faint : Theme.onAccent)
-                    .frame(width: 28, height: 28)
-                    .background(question.isEmpty ? WindowStyle.selected : Theme.accent, in: Circle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.leading, 6)
-        .padding(.trailing, 6)
-        .frame(width: 520, height: 44)
-        .background(WindowStyle.composer, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.line))
-        .shadow(color: .black.opacity(0.6), radius: 18, y: 6)
-    }
-
-    private func ask() {
-        let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        window.onAskAboutMeeting(meeting, text)
-        question = ""
     }
 }
 
@@ -443,6 +525,55 @@ private struct RemindButton: View {
         .buttonStyle(.plain)
         .disabled(isReminded)
         .help(isReminded ? "In your reminders" : "Add to your reminders")
+    }
+}
+
+extension View {
+    /// A part of the notes a change just wrote: a soft amber wash behind it, with a bar at its edge, like a line
+    /// About you just changed. Nothing when `isLit` is false, so it fades in and out in place.
+    fileprivate func lit(_ isLit: Bool) -> some View {
+        padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Theme.accent.opacity(isLit ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(alignment: .leading) {
+                Rectangle().fill(Theme.accent).frame(width: 2).padding(.vertical, 4).opacity(isLit ? 1 : 0)
+            }
+            .padding(.horizontal, -10)
+            .padding(.vertical, -6)
+    }
+}
+
+/// Chips side by side, each at its full width, going on to another row rather than being squeezed.
+private struct ChipRows: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let places = arrange(subviews, in: proposal.width ?? .infinity)
+        return CGSize(width: places.map(\.maxX).max() ?? 0, height: places.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, place) in zip(subviews, arrange(subviews, in: bounds.width)) {
+            subview.place(at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY), proposal: ProposedViewSize(place.size))
+        }
+    }
+
+    /// Where each goes, left to right, a new row when the next doesn't fit.
+    private func arrange(_ subviews: Subviews, in width: CGFloat) -> [CGRect] {
+        var places: [CGRect] = []
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            places.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return places
     }
 }
 

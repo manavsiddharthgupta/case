@@ -89,6 +89,13 @@ struct MeetingNotesTests {
         #expect(notes.speakers == ["Speaker 1": "Sorab", "Speaker 2": "Priya"], "nobody was Speaker 3")
     }
 
+    @Test func onlyTheMostImportantActionsAreKept() throws {
+        let actions = (1 ... 9).map { #"{"text": "Do thing \#($0)"}"# }.joined(separator: ", ")
+        let answer = #"{"title": "Cart work", "summary": "Lots to do.", "actions": [\#(actions)]}"#
+        let notes = try #require(NotesWriter.parse(answer, transcript: transcript, meetingStart: thursday, calendar: calendar))
+        #expect(notes.actions.map(\.text) == ["Do thing 1", "Do thing 2", "Do thing 3", "Do thing 4"], "the first, most important, four")
+    }
+
     @Test func anAnswerWithoutNotesIsNil() {
         #expect(NotesWriter.parse("Sorry, I can't help with that.", transcript: transcript, meetingStart: thursday) == nil)
         #expect(NotesWriter.parse(#"{"title": "", "summary": "x"}"#, transcript: transcript, meetingStart: thursday) == nil)

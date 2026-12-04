@@ -386,6 +386,24 @@ final class MeetingTaker {
         writeNotes(record, inNotch: false)
     }
 
+    /// Fixes a meeting's notes as the user says, from its page, or answers what they asked about it. The notes are
+    /// read again before saving, so a reminder set meanwhile isn't lost.
+    func change(_ id: String, as request: String) async throws -> NotesChange.Outcome {
+        guard let record = store.record(id), let notes = store.notes(id) else { throw NotesChange.Failure.gone }
+        let transcript = Transcript.readable(store.lines(id), of: record, notes: notes)
+        let outcome = try await NotesChange.apply(request, to: notes, of: record, transcript: transcript) {
+            try await ClaudeCLI.complete($0, instructions: $1, model: "sonnet", timeout: .seconds(120))
+        }
+        guard case .changed(let changed, let said) = outcome else { return outcome }
+        // Deleted while Claude was asked: saving would leave its notes behind on their own.
+        guard store.record(id) != nil else { throw NotesChange.Failure.gone }
+        let saved = changed.keepingReminders(from: store.notes(id) ?? notes)
+        try store.saveNotes(saved, of: id)
+        ActivityLog.record("meeting notes changed", [:])
+        onNotesChange()
+        return .changed(saved, said: said)
+    }
+
     /// Deletes a meeting, notes, transcript and all. Not the one recording or being written.
     func delete(_ id: String) {
         guard recorder.meeting?.id != id, writingID != id else { return }

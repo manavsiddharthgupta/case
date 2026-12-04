@@ -434,7 +434,7 @@ struct RenderExport {
             MeetingRow(id: "m6", title: "Interview: backend role", app: "Zoom", start: at(9, 12), time: "12:00 PM", duration: "45 min",
                        people: ["Karthik"], summary: ""),
         ]
-        func page(_ name: String, height: CGFloat = 760, _ setup: (WindowModel) -> Void) throws {
+        func page(_ name: String, width: CGFloat = 1180, height: CGFloat = 760, _ setup: (WindowModel) -> Void) throws {
             let model = NotchModel(), window = WindowModel()
             window.page = .meetings
             window.now = { now }
@@ -445,8 +445,40 @@ struct RenderExport {
             }
             window.meetings = meetings
             setup(window)
-            try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: height)
+            try saveDrawn(CaseWindowView(model: model, window: window).frame(width: width, height: height)
                 .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), name)
+        }
+        try page("W3b transcript, a window 1010 wide", width: 1010) { window in
+            window.openMeeting = "m1"
+            window.showsTranscript = true
+        }
+        try page("W3c transcript, the narrowest window", width: 860) { window in
+            window.openMeeting = "m1"
+            window.showsTranscript = true
+        }
+        try page("W8 a fix made", width: 1010) { window in
+            window.openMeeting = "m1"
+            window.meetingChangeID = "m1"
+            window.meetingChange = .changed("Changed Cardbook to Cartbook in 3 places.")
+            window.meetingUpdated = ["The PMS team sends the API details and keys by Friday.", "Priya found two routes still on the old schema."]
+        }
+        try page("W8b a fix made, all of it", width: 1010, height: 1300) { window in
+            window.openMeeting = "m1"
+            window.meetingChangeID = "m1"
+            window.meetingChange = .changed("Kept the 2 most important action items.")
+            window.meetingUpdated = ["Replace the Supabase login with the PMS API"]
+        }
+        try page("W11 notes still being written", width: 1010) { $0.openMeeting = "m0" }
+        try page("W9 a question answered", width: 1010) { window in
+            window.openMeeting = "m1"
+            window.meetingChangeID = "m1"
+            window.meetingChange = .answered("Saurabh said the PMS team sends the login API details by Friday, and you replace the Supabase login after.")
+        }
+        try page("W10 updating", width: 1010) { window in
+            window.openMeeting = "m1"
+            window.meetingDraft = "it's Cartbook, not Cardbook"
+            window.meetingChangeID = "m1"
+            window.meetingChange = .working
         }
         try page("W2b a meeting open, all of it", height: 1240) { $0.openMeeting = "m1" }
         try page("W1 meetings") { _ in }

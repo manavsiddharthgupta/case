@@ -94,4 +94,20 @@ struct WindowLogicTests {
         #expect(Exchange(turn(.done)).steps == ["Searching your notes"])
         #expect(Exchange(turn(.done)).step == nil)
     }
+
+    // MARK: A meeting's notes, changed
+
+    @Test func onlyWhatAChangeWroteIsLit() {
+        let before = MeetingRow(id: "m", title: "Cardbook sync", app: nil, start: now, time: "2:00 PM", duration: "24 min",
+                                summary: "PostHog is in Cardbook.",
+                                sections: [.init("Analytics", ["Events on Cardbook buttons", "Funnels later"])],
+                                actions: [.init("Fix the cart routes", id: "a1"), .init("Make Cardbook templates", id: "a2")])
+        var after = before
+        after.title = "Cartbook sync"
+        after.sections = [.init("Analytics", ["Events on Cartbook buttons", "Funnels later"])]
+        after.actions = [.init("Fix the cart routes", id: "a1")]
+        #expect(after.newlyWritten(since: before) == ["Cartbook sync", "Events on Cartbook buttons"],
+                "what stayed isn't lit, and what was taken out can't be")
+        #expect(before.newlyWritten(since: before).isEmpty)
+    }
 }

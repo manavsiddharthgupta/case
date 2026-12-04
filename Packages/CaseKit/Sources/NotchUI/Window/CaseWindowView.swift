@@ -443,7 +443,7 @@ private struct FadeAboveBox: ViewModifier {
 }
 
 extension View {
-    fileprivate func fadesAboveBox() -> some View { modifier(FadeAboveBox()) }
+    func fadesAboveBox() -> some View { modifier(FadeAboveBox()) }
 }
 
 /// The box to type to Case in, the same wherever it is: a chat, or telling Case what to change about you.

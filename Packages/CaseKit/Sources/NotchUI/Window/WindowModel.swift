@@ -28,6 +28,13 @@ public final class WindowModel {
     public var openMeeting: String?
     /// The open meeting's transcript is showing beside its notes.
     public var showsTranscript = false
+    /// What the user is typing on the open meeting's page, to fix its notes or ask about it.
+    public var meetingDraft = ""
+    /// How the last thing typed there went, and for which meeting.
+    public var meetingChange = MeetingChange.idle
+    public var meetingChangeID: String?
+    /// The pieces of its notes that change just wrote, lit for a moment.
+    public var meetingUpdated: Set<String> = []
     /// What Case always knows about the user, a line each.
     public var aboutYou: [String] = []
     /// What the user is typing to change it.
@@ -58,8 +65,8 @@ public final class WindowModel {
     public var onDeleteSmartReminder: (SmartRow) -> Void = { _ in }
     /// Add one of a meeting's action items to Reminders.
     public var onRemindAction: (MeetingRow, MeetingRow.Action) -> Void = { _, _ in }
-    /// Ask about one meeting, with its notes and transcript at hand.
-    public var onAskAboutMeeting: (MeetingRow, String) -> Void = { _, _ in }
+    /// Fix one meeting's notes, or ask about it, from its page.
+    public var onChangeMeeting: (MeetingRow, String) -> Void = { _, _ in }
     /// Take notes for a meeting in a room, from the page's button.
     public var onTakeNotes: () -> Void = {}
     /// Try writing a meeting's notes again, after Claude couldn't.
@@ -115,6 +122,14 @@ public struct NoteRow: Identifiable, Equatable {
         self.amount = amount
         self.from = from
     }
+}
+
+/// Typing on a meeting's page: Case changing its notes, what it changed, or its answer.
+public enum MeetingChange: Equatable {
+    case idle, working
+    case changed(String)
+    case answered(String)
+    case failed(String)
 }
 
 public enum AboutYouState: Equatable {
@@ -270,6 +285,16 @@ public struct MeetingRow: Identifiable, Equatable {
 }
 
 extension MeetingRow {
+    /// Every piece of the notes a reader sees, top to bottom: the title, summary, headings, points and action items.
+    public var written: [String] {
+        [title] + (summary.map { [$0] } ?? []) + sections.flatMap { [$0.heading] + $0.points } + actions.map(\.text)
+    }
+
+    /// The pieces of these notes that weren't in `before`, to light up after a change.
+    public func newlyWritten(since before: MeetingRow) -> Set<String> {
+        Set(written).subtracting(before.written)
+    }
+
     /// "24 min", or "1 h 5 min"; under a minute is "1 min".
     public static func minutes(from start: Date, to end: Date) -> String {
         let minutes = max(1, Int((end.timeIntervalSince(start) / 60).rounded()))
