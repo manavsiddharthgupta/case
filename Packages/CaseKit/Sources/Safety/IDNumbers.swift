@@ -33,3 +33,11 @@ public enum IDNumbers {
     private static var account: Regex<(Substring, Substring)> { /(?i)(\b(?:a\/c|acct|account)(?:\s*(?:no\.?|number|#))?\s*[:.\-]?\s*)\d[\d ]{6,20}\d/ }
     private static var socialSecurity: Regex<Substring> { /\b\d{3}-\d{2}-\d{4}\b/ }
 }
+
+extension Redaction {
+    /// Passwords and keys, then bank account, card and social security numbers: everything hidden before text is kept,
+    /// like a chat in the activity log.
+    public static func hidingAll(in text: String) -> String {
+        IDNumbers.hiding(in: hidingSecrets(in: text).text)
+    }
+}

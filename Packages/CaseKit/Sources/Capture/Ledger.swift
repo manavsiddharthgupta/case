@@ -30,6 +30,16 @@ struct Ledger: Codable {
     /// Files that arrived before Capture first ran are left alone.
     var since: Date
     var files: [String: Outcome] = [:]
+    /// While reading is paused, from when. Files that arrive then are left alone for good, not read once it resumes.
+    var pausedSince: Date?
+    /// Earlier pauses, whose files are left alone too.
+    var pauses: [DateInterval]?
+
+    /// A file that arrived then came in while reading was paused.
+    func wasPaused(at arrived: Date) -> Bool {
+        if let pausedSince, arrived >= pausedSince { return true }
+        return pauses?.contains { $0.contains(arrived) } == true
+    }
 }
 
 /// The ledger on disk. A file that can't be read starts over from now, so old downloads still aren't read.

@@ -31,7 +31,7 @@ so it never mixes with the old Case's permissions or data.
 | `Hands` | Apps, files, browser, screen, iMessage, and checking and asking for permissions |
 | `Tools` | Turns features into tools Claude can call |
 | `Input` | The ⌥⌘ hotkey and on-device speech |
-| `NotchUI` | The notch bar and its views |
+| `NotchUI` | The notch bar and its views, and Case's window (`NotchUI/Window/`) |
 | `Setup` | Permission setup: the checklist in the notch, and holding questions until it's done; then onboarding |
 
 `cd Packages/CaseKit && swift test` runs the tests without launching the app.
@@ -128,6 +128,46 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 - **`read_messages`** reads `~/Library/Messages/chat.db` read-only, which needs Full Disk Access. **`send_message`**
   goes through the Messages app and always shows the message to approve first. Names come from Contacts.
 - Screen text, controls and message text never go into the activity log; only their length does.
+
+## Menu and window
+
+- The menu bar menu shows what Case is doing, then Ask Case, Open Case (⌘O), Today's Notes, Pause or Resume
+  Watching Downloads (files that land while paused are never read), and Quit.
+- The window (`CaseWindowView`) opens only from the menu, never at launch. Its sidebar has Chat, Notes, Reminders,
+  Meetings (not built yet), About you, the recent chats (right-click to delete one), and at the bottom Claude
+  Code's state (ready, answering, signed out) and version.
+- **Chat** is the same conversation as the notch: what's asked in either shows in both. A question asked in the
+  window leaves the notch closed. Esc and Return typed in the window are the window's: Esc doesn't end the chat,
+  and Return never says yes to a confirmation in the notch (click it instead). A new chat starts with a greeting
+  and the box in the middle, and three questions under it from the user's notes (`NoteQuestions`): Claude (haiku,
+  no tools) reads the last 30 days of notes and anything coming up, with secrets hidden, and suggests five, best
+  first, like "Is the CartRoute migration due?". The first three that are short enough for the row and name only
+  things in the notes are kept (a question naming something the notes don't is dropped), and any missing are filled
+  with ones built from the records. They're kept in `note-questions.json` with a fingerprint of the notes and the
+  instructions, so Claude is asked again only when either changes or a day passes. Until then, or when Claude can't
+  be reached, they're built from the records: the next thing due, the shop spent at most, the newest file. With no
+  notes yet, they show what Case can do.
+- **Opening a past chat** shows it as it was. Claude doesn't remember it, so the next question carries the chat
+  so far (`ChatLog.context`, newest 16,000 characters).
+- **Notes** shows the last 90 days of notes, newest first, with each day's summary, and can be searched.
+- **Reminders** shows the smart reminders (an app opening, a file in Downloads, no reply) and the Reminders
+  app's not done yet. A smart one can be deleted, and a timed one ticked off.
+- **About you** shows `about-you.md` a line each. It isn't edited by hand: the user tells Case what to change
+  ("Saurabh is a colleague, not a friend"), Haiku rewrites the list with that change only (`AboutYouChange`, no
+  tools), and the changed lines light up. A reply that would drop most of the list is refused unless the user asked
+  to remove things. Each change is logged with the request and the list before and after. Claude gets it with the
+  next chat.
+
+## Activity log and chat history
+
+- Everything Case does is kept on this Mac in `activity/YYYY-MM.jsonl`, one file a month, and never thrown away:
+  each question and where it came from (notch or window, typed or spoken), every tool call with all it sent and
+  got back, each answer with its steps, and why each chat ended (Esc, ✕, 20 quiet minutes, a new chat). Secrets
+  are hidden first (`Redaction`). Pictures are noted by type and size, never kept.
+- What's part of a chat carries the chat's id and its question's id, so the log is also the chat history
+  (`ChatLog`). An answer cut short by a new chat is still saved, as stopped. The single `activity.jsonl` from
+  before is still read; its chats are grouped by 20-minute gaps.
+- Deleting a chat rewrites the month's file without that chat's lines.
 
 ## Onboarding
 

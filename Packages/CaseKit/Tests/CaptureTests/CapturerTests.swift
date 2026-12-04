@@ -245,3 +245,127 @@ struct PrivateFileTests {
         for hidden in ["50100123456789", "4111 1111 1111 1111", "123-45-6789"] { #expect(!seen.contains(hidden)) }
     }
 }
+
+/// Pausing from the menu: files that arrive while paused are left alone for good.
+struct PauseTests {
+    /// The capture's clock is set to the real time while pausing and resuming, so the pause starts and ends when the
+    /// files around it say they arrived; a second's wait keeps arrival times clear of it.
+    private func atRealTime(_ world: World, _ change: () async -> Void) async throws {
+        world.ahead = 0
+        await change()
+        world.ahead = 10
+        try await Task.sleep(for: .seconds(1.1))
+    }
+
+    @Test func whilePausedNothingIsRead() async throws {
+        let world = World()
+        let capturer = await world.capturer()
+        try await atRealTime(world) { await capturer.pause() }
+        try Sample.pdf("Airtel invoice Nov.pdf", pages: ["Airtel Broadband\nAmount due Rs 649"], in: world.downloads)
+        await capturer.scan()
+        #expect(world.claude.calls == 0)
+        #expect(await capturer.isPaused)
+    }
+
+    @Test func whatArrivedWhilePausedIsNeverReadButWhatComesAfterIs() async throws {
+        let world = World()
+        let capturer = await world.capturer()
+        try await atRealTime(world) { await capturer.pause() }
+        try Sample.pdf("private.pdf", pages: ["Airtel Broadband\nAmount due Rs 649"], in: world.downloads)
+        try await atRealTime(world) { await capturer.resume() }
+        try Sample.pdf("attention paper.pdf", pages: ["Attention Is All You Need"], in: world.downloads)
+        await capturer.scan()
+        #expect(world.claude.calls == 1)
+        #expect(world.saved.map(\.label) == ["Paper"])
+        #expect(await !capturer.isPaused)
+    }
+
+    @Test func aPauseLastsAcrossARestart() async throws {
+        let world = World()
+        try await atRealTime(world) { await world.capturer().pause() }
+        let reopened = await world.capturer()
+        #expect(await reopened.isPaused)
+        try Sample.pdf("private.pdf", pages: ["Airtel Broadband\nAmount due Rs 649"], in: world.downloads)
+        await reopened.scan()
+        #expect(world.claude.calls == 0)
+    }
+
+    @Test func filesFromBeforeThePauseAreStillRead() async throws {
+        let world = World()
+        try Sample.pdf("Airtel invoice Nov.pdf", pages: ["Airtel Broadband\nAmount due Rs 649"], in: world.downloads)
+        try await Task.sleep(for: .seconds(1.1))
+        let capturer = await world.capturer()
+        try await atRealTime(world) { await capturer.pause() }
+        try await atRealTime(world) { await capturer.resume() }
+        await capturer.scan()
+        #expect(world.saved.map(\.label) == ["Bill"])
+    }
+
+    @Test func anOldLedgerWithoutPausesStillLoads() throws {
+        let data = Data(#"{"since":0,"files":{}}"#.utf8)
+        let ledger = try JSONDecoder().decode(Ledger.self, from: data)
+        #expect(ledger.pausedSince == nil)
+        #expect(!ledger.wasPaused(at: .now))
+    }
+}
+
+/// The edges of a pause: its start and end, pausing twice, and resuming when nothing was paused.
+struct PauseEdgeTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+
+    private func ledger(pausedSince: Date? = nil, pauses: [DateInterval]? = nil) -> Ledger {
+        var ledger = Ledger(since: .distantPast)
+        ledger.pausedSince = pausedSince
+        ledger.pauses = pauses
+        return ledger
+    }
+
+    @Test func aFileThatArrivedTheMomentThePauseStartedIsLeftAlone() {
+        #expect(ledger(pausedSince: start).wasPaused(at: start))
+        #expect(!ledger(pausedSince: start).wasPaused(at: start - 1))
+    }
+
+    @Test func aPastPauseCoversItsWholeTimeAndNoMore() {
+        let past = ledger(pauses: [DateInterval(start: start, duration: 60)])
+        #expect(past.wasPaused(at: start))
+        #expect(past.wasPaused(at: start + 30))
+        #expect(past.wasPaused(at: start + 60))
+        #expect(!past.wasPaused(at: start + 61))
+        #expect(!past.wasPaused(at: start - 1))
+    }
+
+    @Test func manyPausesEachCount() {
+        let many = ledger(pauses: [DateInterval(start: start, duration: 10), DateInterval(start: start + 100, duration: 10)])
+        #expect(many.wasPaused(at: start + 105))
+        #expect(!many.wasPaused(at: start + 50))
+    }
+
+    @Test func pausingTwiceKeepsTheFirstStart() async throws {
+        let world = World()
+        let capturer = await world.capturer()
+        await capturer.pause()
+        let first = await capturer.pausedSinceForTesting
+        try await Task.sleep(for: .milliseconds(50))
+        await capturer.pause()
+        #expect(await capturer.pausedSinceForTesting == first)
+    }
+
+    @Test func resumingWhenNothingWasPausedChangesNothing() async {
+        let world = World()
+        let capturer = await world.capturer()
+        await capturer.resume()
+        #expect(await !capturer.isPaused)
+        #expect(await capturer.pastPausesForTesting.isEmpty)
+    }
+
+    @Test func pauseAndResumeTwiceKeepsBothPauses() async {
+        let world = World()
+        let capturer = await world.capturer()
+        await capturer.pause()
+        await capturer.resume()
+        await capturer.pause()
+        await capturer.resume()
+        #expect(await capturer.pastPausesForTesting.count == 2)
+        #expect(await !capturer.isPaused)
+    }
+}

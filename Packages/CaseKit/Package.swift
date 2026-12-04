@@ -43,6 +43,7 @@ let package = Package(
         .target(name: "NotchUI", dependencies: ["CaseCore"], swiftSettings: mainActor),
         .target(name: "Setup", dependencies: ["CaseCore", "Safety", "Brain", "Hands", "NotchUI"], swiftSettings: mainActor),
 
+        .testTarget(name: "CaseCoreTests", dependencies: ["CaseCore"]),
         .testTarget(name: "BrainTests", dependencies: ["Brain"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SafetyTests", dependencies: ["Safety"]),
         .testTarget(name: "HandsTests", dependencies: ["Hands", "CaseCore"]),

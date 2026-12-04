@@ -21,8 +21,24 @@ public struct AboutYou {
         return text.isEmpty ? nil : text
     }
 
+    /// A line each, without list markers or blank lines, for the window to show and change.
+    public var lines: [String] { Self.lines(in: text) }
+
+    static func lines(in text: String?) -> [String] {
+        (text ?? "").split(whereSeparator: \.isNewline).map { line in
+            line.trimmingCharacters(in: .whitespaces).replacing(/^([-*•]|\d+[.)])\s+/, with: "").trimmingCharacters(in: .whitespaces)
+        }
+        .filter { !$0.isEmpty }
+    }
+
+    /// Keeps the lines as a list, dropping empty ones. No lines leaves nothing saved.
+    public func save(lines: [String]) {
+        let kept = lines.map { $0.replacing(/\s*\n\s*/, with: " ").trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        save(kept.map { "- " + $0 }.joined(separator: "\n"))
+    }
+
     /// Keeps `text` in place of what was there, with any password in it hidden.
-    func save(_ text: String) {
+    public func save(_ text: String) {
         guard let url else { return }
         let kept = String(Redaction.hidingSecrets(in: text).text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.longest))
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

@@ -14,6 +14,17 @@ public enum ClaudeCLI {
         return reply?["loggedIn"]?.bool == false ? .signedOut : .ready
     }
 
+    /// The version of the user's Claude Code, like "2.1.4".
+    public static func version() async -> String? {
+        guard let claude = await locate() else { return nil }
+        return versionNumber(in: String(decoding: await output(of: claude, ["--version"]), as: UTF8.self))
+    }
+
+    /// "2.1.4 (Claude Code)" is "2.1.4"; anything else is nil.
+    static func versionNumber(in text: String) -> String? {
+        text.firstMatch(of: /\d+(\.\d+)+/).map { String($0.output.0) }
+    }
+
     /// One answer from a small model with no tools, for jobs like a day's summary. The text goes in on
     /// stdin, so it never shows in the process list.
     @concurrent

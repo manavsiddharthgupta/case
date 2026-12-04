@@ -226,6 +226,175 @@ struct RenderExport {
         try data.write(to: folder.appending(path: name + ".png"))
     }
 
+    /// The window's pages, with sample chats, notes and what Case knows.
+    @Test func window() throws {
+        let file = URL(filePath: NSTemporaryDirectory()).appending(path: "Hampi itinerary.pdf")
+        FileManager.default.createFile(atPath: file.path, contents: Data("%PDF-1.4".utf8))
+        let now = try Date("2026-12-03T14:32:00+05:30", strategy: .iso8601)
+        func chat(_ id: String, _ title: String, minutesAgo: Double) -> ChatLog.Chat {
+            ChatLog.Chat(id: id, turns: [.init(id: id, question: title, asked: now.addingTimeInterval(-minutesAgo * 60), status: .done)])
+        }
+        func make(_ page: WindowModel.Page, conversation: Bool) -> (NotchModel, WindowModel) {
+            let model = NotchModel(), window = WindowModel()
+            model.lookUpFile = { $0 == "~/Downloads/Hampi itinerary.pdf" ? .found(FileRef(url: file, folder: "Downloads")) : .notAFile }
+            window.page = page
+            window.now = { now }
+            window.name = "Manav"
+            window.chats = [chat("a", "Tell me about the temples of Hampi.", minutesAgo: 2), chat("b", "Did I delete the PMS note?", minutesAgo: 70),
+                            chat("c", "Suggest a reply to Saurabh", minutesAgo: 200), chat("d", "How do I add my PAN on AWS?", minutesAgo: 1500),
+                            chat("e", "How do I set up a Python venv?", minutesAgo: 1600), chat("f", "Where's the MSME spend plan v1.1?", minutesAgo: 4000)]
+            window.chats += (1...14).map { chat("old\($0)", "Older question number \($0) about something", minutesAgo: 5000 + Double($0) * 300) }
+            window.claude = ClaudeStatus(state: .ready, version: "2.1.4")
+            window.smartReminders = [
+                SmartRow(id: "s1", text: "Pay the Airtel bill", kind: .file, when: "When “airtel invoice” lands in Downloads"),
+                SmartRow(id: "s2", text: "Check the PMS login API", kind: .app, when: "When Google Chrome opens", state: "Snoozed until 4:30 PM"),
+                SmartRow(id: "s3", text: "Follow up with Saurabh", kind: .reply, when: "At 6:00 PM if Saurabh hasn't replied"),
+            ]
+            window.reminders = [
+                ReminderRow(id: "r0", title: "Send the MSME spend plan", due: "Yesterday, 5:00 PM", isLate: true),
+                ReminderRow(id: "r1", title: "Read Shiva's Notion notes from the askluma onboarding", due: "Today, 9:00 AM", isLate: true),
+                ReminderRow(id: "r2", title: "Call Rahul about Hampi", due: "Today, 6:00 PM"),
+                ReminderRow(id: "r3", title: "Water the plants", due: "Tomorrow, 8:00 AM", isRepeating: true),
+                ReminderRow(id: "r4", title: "Renew the passport"),
+            ]
+            func day(_ daysAgo: Int) -> Date { Calendar.current.date(byAdding: .day, value: -daysAgo, to: Calendar.current.startOfDay(for: now))! }
+            window.notes = [
+                NoteDay(id: "2026-12-03", title: "Today", date: "Thursday, 3 December", summary: nil, notes: [
+                    NoteRow(id: "1", time: "2:05 PM", text: "Airtel broadband bill, due 10 Dec.", tag: "Bill", amount: "₹649", from: "Downloads"),
+                    NoteRow(id: "2", time: "12:20 PM", text: "Hampi itinerary from Rahul: 3 days, Virupaksha first, the stone chariot on day 2.",
+                            tag: "Ticket", from: "Downloads"),
+                    NoteRow(id: "3", time: "11:02 AM", text: "Saurabh wants the PMS login API demo by Friday.", tag: "Task", from: "WhatsApp"),
+                    NoteRow(id: "4", time: "9:41 AM", text: "Moved the PMS meeting notes to Notion; nothing kept in Case."),
+                    NoteRow(id: "5", time: "12:10 AM", text: "Swiggy order, two dosas and a filter coffee.", tag: "Bill", amount: "₹318", from: "Chrome"),
+                ], start: day(0)),
+                NoteDay(id: "2026-12-02", title: "Yesterday", date: "Wednesday, 2 December",
+                        summary: "Mostly the PMS assistant: the login API is still waiting on the PMS team. You paid the electricity bill.",
+                        notes: [NoteRow(id: "6", time: "18:12", text: "BESCOM electricity bill paid.", tag: "Payment", amount: "₹1,840", from: "Downloads"),
+                                NoteRow(id: "7", time: "15:30", text: "The PMS team will share the login API keys on Monday.", tag: "Task")], start: day(1)),
+                NoteDay(id: "2026-11-29", title: "Sunday", date: "Sunday, 29 November", summary: nil, notes: [
+                    NoteRow(id: "8", time: "20:44", text: "Goa 2027 trip: the group picked the second week of January.", from: "WhatsApp"),
+                ], start: day(4)),
+                NoteDay(id: "2026-11-21", title: "21 November", date: "Saturday, 21 November",
+                        summary: "A quiet Saturday. The MSME spend plan v1.1 came in, and the flat's rent was paid.",
+                        notes: [NoteRow(id: "9", time: "17:05", text: "MSME spend plan v1.1 from the finance team.", tag: "Document", from: "Downloads"),
+                                NoteRow(id: "10", time: "10:00", text: "Rent for December paid to the landlord.", tag: "Payment", amount: "₹32,000", from: "Downloads")],
+                        start: day(12)),
+            ]
+            window.aboutYou = ["The user is Manav Gupta; call them Manav.", "They speak Hindi and English, often mixed.",
+                               "Works at 3S on Case and the PMS assistant.", "Devansh is a close friend; Saurabh is a colleague at 3S.",
+                               "Chats on WhatsApp, emails in Gmail, plans in Google Calendar."]
+            if conversation {
+                var first = Exchange(question: "Tell me about the temples of Hampi.")
+                first.answer = "The **Virupaksha Temple** is the oldest, from the 7th century, and still in use today. The **Vittala Temple** has the "
+                    + "stone chariot and the musical pillars that ring when tapped."
+                first.status = .done
+                var second = Exchange(question: "Where's the itinerary Rahul sent?")
+                second.answer = "It's the PDF he sent on Tuesday: `~/Downloads/Hampi itinerary.pdf`"
+                second.status = .done
+                model.exchanges = [first, second]
+                window.currentChatID = "a"
+            }
+            return (model, window)
+        }
+        let pages: [(String, WindowModel.Page, Bool)] = [("1 chat", .chat, true), ("2 new chat", .chat, false), ("3 notes", .notes, false), ("5 reminders", .reminders, false),
+                                                        ("4 about you", .aboutYou, false)]
+        for (name, page, conversation) in pages {
+            let (model, window) = make(page, conversation: conversation)
+            try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window " + name)
+        }
+        // The questions under a new chat's box: Claude's from sample notes, then the ones built from records,
+        // at full width and at the narrowest window.
+        let written = ["Is the CartRoute migration due?", "When is the Pirpainti train trip?", "Which trains must I cancel by 13 Dec?"]
+        let built = ["When is the Airtel bill due?", "How much did I spend at Swiggy?", "What's in Rent agreement?"]
+        for (name, ideas, width) in [("2b questions from Claude", written, 1180.0), ("2c questions from Claude, narrow", written, 900),
+                                     ("2d questions built", built, 1180)] {
+            let (model, window) = make(.chat, conversation: false)
+            window.ideas = ideas
+            try saveDrawn(CaseWindowView(model: model, window: window).frame(width: width, height: 760)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window " + name)
+        }
+        let (model, window) = make(.notes, conversation: false)
+        window.openNoteDay = "2026-12-03"
+        try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
+            .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window 3b notes, a day open")
+    }
+
+    /// The window at its edges: nothing saved yet, Claude signed out, an answer being written, long text, a failed and
+    /// a stopped answer, and the box locked while onboarding runs in the notch.
+    @Test func windowEdges() throws {
+        let now = try Date("2026-12-03T14:32:00+05:30", strategy: .iso8601)
+        func draw(_ name: String, _ setup: (NotchModel, WindowModel) -> Void) throws {
+            let model = NotchModel(), window = WindowModel()
+            window.now = { now }
+            setup(model, window)
+            try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "edge " + name)
+        }
+        let long = "Can you look through every bill and invoice I've saved since September and tell me which ones are still unpaid, how much I owe in total, and which is due first?"
+        try draw("1 empty, signed out") { _, window in
+            window.claude = ClaudeStatus(state: .signedOut)
+        }
+        try draw("2 empty notes") { _, window in window.page = .notes }
+        try draw("3 empty reminders") { _, window in window.page = .reminders }
+        try draw("4 empty about you") { _, window in window.page = .aboutYou }
+        try draw("5 answering, long text, failed and stopped") { model, window in
+            window.claude = ClaudeStatus(state: .ready, version: "2.1.4")
+            window.chats = [ChatLog.Chat(id: "a", turns: [.init(id: "a", question: long, asked: now, status: .done)])]
+            window.currentChatID = "a"
+            var failed = Exchange(question: "What's on my calendar?")
+            failed.status = .failed("Claude Code couldn't be reached. Check your internet connection.")
+            var stopped = Exchange(question: "Write me a long essay about Hampi")
+            stopped.answer = "Hampi was the capital of the Vijayanagara Empire"
+            stopped.status = .stopped
+            var working = Exchange(question: long)
+            working.step = "Searching your notes"
+            model.exchanges = [failed, stopped, working]
+        }
+        try draw("6 long reminders") { _, window in
+            window.page = .reminders
+            window.smartReminders = [SmartRow(id: "s", text: String(repeating: "Check the PMS login API once the team replies ", count: 4), kind: .reply,
+                                              when: "Tomorrow, 9:00 AM if Saurabh Kumar Srivastava hasn't replied", state: "Snoozed until 4:30 PM")]
+            window.reminders = [ReminderRow(id: "r", title: String(repeating: "Read Shiva's Notion notes from the askluma onboarding ", count: 3),
+                                            due: "Wed 31 Dec 2027, 11:59 PM", isLate: false, isRepeating: true)]
+        }
+        try draw("8 about you, as onboarding saved it") { _, window in
+            window.page = .aboutYou
+            window.aboutYou = ["Name: Manav Gupta, goes by Manav", "Work: software engineer, lead engineer (prefers not to share company name)",
+                               "Projects: askluma, cartbook, and several others",
+                               "People: papa (their dad), Nayansi (their sister), Devansh (friend), Saurabh (friend)",
+                               "Chats on WhatsApp; has a group with friends planning a Goa 2027 trip (group name changes)",
+                               "Email: Gmail", "Calendar: Google Calendar", "Languages: English and Hindi, often mixed"]
+        }
+        let saved = ["Name: Manav Gupta, goes by Manav", "Work: software engineer, lead engineer (prefers not to share company name)",
+                     "Projects: askluma, cartbook, and several others",
+                     "People: papa (their dad), Nayansi (their sister), Devansh (friend), Saurabh (colleague)",
+                     "Chats on WhatsApp; has a group with friends planning a Goa 2027 trip (group name changes)",
+                     "Email: Gmail", "Calendar: Google Calendar", "Languages: English and Hindi, often mixed", "Lives in Bengaluru"]
+        try draw("9 about you, updating") { _, window in
+            window.page = .aboutYou
+            window.aboutYou = saved
+            window.aboutYouDraft = "Saurabh is a colleague, not a friend. And I live in Bengaluru"
+            window.aboutYouState = .working
+        }
+        try draw("10 about you, just updated") { _, window in
+            window.page = .aboutYou
+            window.aboutYou = saved
+            window.aboutYouUpdated = [saved[3], saved[8]]
+            window.aboutYouState = .updated
+        }
+        try draw("11 about you, failed") { _, window in
+            window.page = .aboutYou
+            window.aboutYou = saved
+            window.aboutYouDraft = "I moved to Pune"
+            window.aboutYouState = .failed("Claude Code isn't signed in, so nothing was changed.")
+        }
+        try draw("7 onboarding") { model, window in
+            window.claude = ClaudeStatus(state: .settingUp)
+            model.isOnboarding = true
+        }
+    }
+
     /// Every notice about files from Downloads, built by a NoticeBoard the way the app does.
     @Test func notices() throws {
         let now = Date.now

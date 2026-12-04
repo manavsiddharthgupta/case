@@ -13,6 +13,19 @@ public final class NotchModel {
         case notice(Notice)
         case meeting(Meeting)
         case setup(Setup)
+
+        public var isHint: Bool {
+            if case .hint = self { true } else { false }
+        }
+
+        /// What to come back to when typing or listening ends. Typing, listening and a hint, which goes away by
+        /// itself, aren't places to come back to: what was there before them is.
+        public static func toComeBackTo(from current: Mode, before previous: Mode) -> Mode {
+            switch current {
+            case .typing, .listening, .hint: previous
+            default: current
+            }
+        }
     }
 
     public var mode = Mode.resting
@@ -65,6 +78,20 @@ public struct Exchange: Equatable, Identifiable {
 
     public init(question: String) {
         self.question = question
+    }
+}
+
+extension Exchange {
+    /// A question from a saved chat, as it ended. One that never got an answer shows as stopped.
+    public init(_ turn: ChatLog.Turn) {
+        self.init(question: turn.question)
+        answer = turn.answer
+        steps = turn.steps
+        status = switch turn.status {
+        case .done: .done
+        case .stopped, .unfinished: .stopped
+        case .failed(let message): .failed(message)
+        }
     }
 }
 

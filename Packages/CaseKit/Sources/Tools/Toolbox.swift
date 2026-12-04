@@ -5,6 +5,7 @@ import Foundation
 import Hands
 import Notes
 import Reminders
+import Safety
 
 /// Every tool Claude can call, and how each call is shown as a step in the notch.
 public enum Toolbox {
@@ -14,37 +15,31 @@ public enum Toolbox {
         return (tools + memory).map(recorded)
     }
 
-    /// What's on the user's screen, in their messages and in their notes stays out of the log; only its length is kept.
-    private static let unloggedReplies: Set = [
-        "read_page", "read_messages", "list_controls", "search_notes", "day", "records", "remove_note", "list_reminders", "finish_reminder",
-        "read_file", "noted_files", "read_noted_file", "add_up", "menu", "look",
-    ]
-    /// Replies that repeat what the user's fields hold, even when they fail ("it shows India"), and clicks, which
-    /// can name a chat or a person ("Clicked Riya's chat").
-    private static let privateReplies: Set = ["fill", "click"]
-    private static let unloggedInputs = [
-        "send_message": "text", "fill": "value", "click": "name", "add_note": "text", "add_reminder": "text", "add_smart_reminder": "text",
-        "add_up": "items", "press_keys": "text",
-    ]
-
-    /// Each call goes into the activity log with its input and the start of its reply.
+    /// Each call goes into the activity log in full, as part of the question being answered: everything sent and
+    /// everything that came back, with passwords, card numbers and codes hidden. A picture is noted, not kept.
     private static func recorded(_ tool: Tool) -> Tool {
         var recorded = tool
         recorded.run = { input in
             let result = await tool.run(input)
-            let reply = unloggedReplies.contains(tool.name) && !result.isError || privateReplies.contains(tool.name)
-                ? "(\(result.text.count) characters, not kept)"
-                : String(result.text.prefix(400))
-            var logged = input.object ?? [:]
-            if let key = unloggedInputs[tool.name], let value = logged[key] {
-                logged[key] = .string(value.string.map { "(\($0.count) characters, not kept)" } ?? "(not kept)")
-            }
-            ActivityLog.record("tool", [
-                "name": .string(tool.name), "input": .object(logged), "reply": .string(reply), "failed": .bool(result.isError),
-            ])
+            var details: [String: JSON] = [
+                "name": .string(tool.name), "input": hidingSecrets(in: input),
+                "reply": .string(Redaction.hidingAll(in: result.text)), "failed": .bool(result.isError),
+            ]
+            if let image = result.image { details["picture"] = .string("\(image.type), \(image.data.count) bytes, not kept") }
+            ActivityLog.recordInCurrentTurn("tool", details)
             return result
         }
         return recorded
+    }
+
+    /// The same value with every string in it passed through `Redaction.hidingAll`.
+    static func hidingSecrets(in value: JSON) -> JSON {
+        switch value {
+        case .string(let text): .string(Redaction.hidingAll(in: text))
+        case .array(let items): .array(items.map(hidingSecrets))
+        case .object(let object): .object(object.mapValues(hidingSecrets))
+        default: value
+        }
     }
 
     public static func label(for name: String, input: JSON) -> String {

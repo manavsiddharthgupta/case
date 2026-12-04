@@ -34,6 +34,8 @@ struct EdgeFade: ViewModifier {
     }
 
     var edges: Edges
+    /// How tall each fade is; the notch's, unless a roomier page wants a longer one.
+    var length: CGFloat = EdgeFade.height
     /// A little under two lines: enough to soften the cut, not so much that it hides what's next to read.
     static let height: CGFloat = 32
     /// Space above and below an answer that scrolls, so at either end its first and last lines sit clear of the
@@ -43,9 +45,15 @@ struct EdgeFade: ViewModifier {
     func body(content: Content) -> some View {
         content.mask {
             VStack(spacing: 0) {
-                Self.fade(edges.top, toward: .top)
-                Rectangle()
-                Self.fade(edges.bottom, toward: .bottom)
+                if length == Self.height {
+                    Self.fade(edges.top, toward: .top)
+                    Rectangle()
+                    Self.fade(edges.bottom, toward: .bottom)
+                } else {
+                    Self.long(edges.top, toward: .top, length: length)
+                    Rectangle()
+                    Self.long(edges.bottom, toward: .bottom, length: length)
+                }
             }
         }
     }
@@ -60,10 +68,25 @@ struct EdgeFade: ViewModifier {
         return LinearGradient(stops: stops, startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
             .frame(height: height)
     }
+
+    /// A long, even fade for a page: text eases out over several lines along a smooth curve, with no step where it
+    /// starts and nothing left of the last few points, so it reads as the page dissolving rather than a band.
+    private static func long(_ strength: CGFloat, toward edge: VerticalEdge, length: CGFloat) -> some View {
+        let samples = 12
+        let stops = (0 ... samples).map { step -> Gradient.Stop in
+            let at = CGFloat(step) / CGFloat(samples)
+            // Smoothstep from the edge inward, past a thin clear rim.
+            let x = max(0, (at - 0.08) / 0.92)
+            let shown = x * x * (3 - 2 * x)
+            return .init(color: Color.black.opacity(1 - strength * (1 - shown)), location: at)
+        }
+        return LinearGradient(stops: stops, startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
+            .frame(height: length)
+    }
 }
 
 extension View {
-    func edgeFade(_ edges: EdgeFade.Edges) -> some View {
-        modifier(EdgeFade(edges: edges))
+    func edgeFade(_ edges: EdgeFade.Edges, length: CGFloat = EdgeFade.height) -> some View {
+        modifier(EdgeFade(edges: edges, length: length))
     }
 }

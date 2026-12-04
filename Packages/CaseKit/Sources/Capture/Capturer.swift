@@ -68,6 +68,29 @@ public actor Capturer {
         events = handle
     }
 
+    // MARK: Pausing
+
+    /// Reading is paused from the menu. It stays paused across restarts, until it's resumed.
+    public var isPaused: Bool { ledger.pausedSince != nil }
+    var pausedSinceForTesting: Date? { ledger.pausedSince }
+    var pastPausesForTesting: [DateInterval] { ledger.pauses ?? [] }
+
+    /// Stops reading new files. One being read now still finishes.
+    public func pause() {
+        guard ledger.pausedSince == nil else { return }
+        ledger.pausedSince = now()
+        ledgerFile.save(ledger)
+    }
+
+    /// Reads new files again. What arrived while paused is left alone; files from before that Claude couldn't be
+    /// reached about are still tried again.
+    public func resume() {
+        guard let start = ledger.pausedSince else { return }
+        ledger.pauses = (ledger.pauses ?? []) + [DateInterval(start: start, end: max(start, now()))]
+        ledger.pausedSince = nil
+        ledgerFile.save(ledger)
+    }
+
     // MARK: Looking
 
     /// Looks at Downloads and reads whatever's new. Calls that arrive while it's busy share one more look.
@@ -85,6 +108,7 @@ public actor Capturer {
     }
 
     private func look() async {
+        guard !isPaused else { return }
         let (ready, settling) = candidates()
         await withTaskGroup(of: Void.self) { group in
             var waiting = ready[...]
@@ -115,7 +139,7 @@ public actor Capturer {
         for url in urls where !Downloads.isUnfinished(url.lastPathComponent) {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
                   let size = values.fileSize, (1 ... Self.largest).contains(size),
-                  let arrived = values.addedToDirectoryDate ?? values.creationDate, arrived >= ledger.since,
+                  let arrived = values.addedToDirectoryDate ?? values.creationDate, arrived >= ledger.since, !ledger.wasPaused(at: arrived),
                   let type = values.contentType, Self.isReadable(type) else { continue }
             if let changed = values.contentModificationDate, now().timeIntervalSince(changed) < Self.settleTime {
                 settling = true
