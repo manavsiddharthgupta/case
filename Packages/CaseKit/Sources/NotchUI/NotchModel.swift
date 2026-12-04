@@ -11,7 +11,6 @@ public final class NotchModel {
         case conversation
         case hint(String)
         case notice(Notice)
-        case meeting(Meeting)
         case setup(Setup)
 
         public var isHint: Bool {
@@ -36,6 +35,23 @@ public final class NotchModel {
     public var exchanges: [Exchange] = []
     /// A reminder that's due. It shows above whatever else is in the notch, so it's never held back.
     public var reminder: ReminderCard?
+    /// A meeting being recorded, shown beside the notch.
+    public var recording: Recording?
+    /// How loud the meeting being recorded is right now, 0 to 1, for its bars. Apart from `recording`, since it
+    /// changes many times a second.
+    public var meetingLevel = 0.0
+    /// A call has started and Case asks whether to take notes.
+    public var offer: MeetingOffer?
+    public var onOfferTake: () -> Void = {}
+    public var onOfferDismiss: () -> Void = {}
+    public var onMeetingPause: () -> Void = {}
+    public var onMeetingResume: () -> Void = {}
+    public var onMeetingStop: () -> Void = {}
+    /// A meeting that's over: its notes being written, then a preview of them. Shows like a reminder card, above
+    /// whatever else the notch is showing.
+    public var meetingNotes: MeetingNotesCard?
+    /// Open notes: the meeting's id.
+    public var onOpenMeetingNotes: (String) -> Void = { _ in }
     public var notchSize = CGSize(width: 180, height: 32)
     /// The height of the screen the notch is on, which a long answer takes a share of. Set again each time the notch
     /// shows, in case it moved to another screen.
@@ -156,19 +172,65 @@ public struct ReminderCard: Equatable {
     public static let sample = ReminderCard(id: "sample", title: "Reply to Priya", detail: "You opened Slack")
 }
 
-public struct Meeting: Equatable {
-    public var title: String
-    public var detail: String
+/// A meeting being recorded. It shows beside the notch whatever else the notch is showing, until it ends.
+public struct Recording: Equatable {
+    /// "Google Meet", "Zoom", or "Meeting" for one in a room.
+    public var name: String
     public var started: Date
+    /// Time spent paused before now, which the timer doesn't count.
+    public var pausedFor: TimeInterval = 0
+    /// Set while paused, so the timer stands still.
+    public var pausedAt: Date?
+    /// How loud the meeting is right now, either side, from 0 to 1, for the bars.
+    public var level: Double
 
-    public init(title: String, detail: String, started: Date) {
-        self.title = title
-        self.detail = detail
+    public init(name: String, started: Date, pausedFor: TimeInterval = 0, pausedAt: Date? = nil, level: Double = 0) {
+        self.name = name
         self.started = started
+        self.pausedFor = pausedFor
+        self.pausedAt = pausedAt
+        self.level = level
     }
 
-    public static var sample: Meeting {
-        Meeting(title: "Design sync · Google Meet", detail: "Taking notes into today's note", started: .now - 872)
+    public var isPaused: Bool { pausedAt != nil }
+
+    /// Where the user is, as the notch says it: "In a Google Meet", "In a Zoom call", "In a meeting".
+    public var place: String { Self.place(name) }
+
+    /// The name of a meeting in a room, which has no app.
+    public static let room = "Meeting"
+    /// What a meeting in a room shows where a call shows its app.
+    public static let inPerson = "In person"
+
+    public static func place(_ name: String) -> String {
+        switch name {
+        case "FaceTime", "WhatsApp": "On a \(call(name))"
+        default: "In a \(call(name))"
+        }
+    }
+
+    /// What kind of meeting it is, in a sentence: "Google Meet", "Zoom call", "Teams call", "Slack huddle", "meeting".
+    public static func call(_ name: String) -> String {
+        switch name {
+        case room: "meeting"
+        case "Google Meet": "Google Meet"
+        case "Microsoft Teams": "Teams call"
+        case "Slack": "Slack huddle"
+        case "": "call"
+        default: "\(name) call"
+        }
+    }
+
+    /// Where the running timer counts from: the start, moved on by the time spent paused.
+    public var timerStart: Date { started + pausedFor }
+
+    /// How long it's been recording, pauses left out.
+    public func elapsed(at now: Date) -> TimeInterval {
+        max(0, (pausedAt ?? now).timeIntervalSince(started) - pausedFor)
+    }
+
+    public static var sample: Recording {
+        Recording(name: "Google Meet", started: .now - 724, level: 0.7)
     }
 }
 

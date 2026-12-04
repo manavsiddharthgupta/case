@@ -3,15 +3,18 @@ import Capture
 import CaseCore
 import Foundation
 import Hands
+import Meetings
 import Notes
 import Reminders
 import Safety
 
 /// Every tool Claude can call, and how each call is shown as a step in the notch.
 public enum Toolbox {
-    public static func tools(notes: NotesStore?, places: FilePlaces? = nil, reminders: ReminderBook?, confirm: @escaping Confirm) -> [Tool] {
+    public static func tools(notes: NotesStore?, places: FilePlaces? = nil, reminders: ReminderBook?, meetings: MeetingStore? = nil,
+                             confirm: @escaping Confirm) -> [Tool] {
         let tools = [AppTools.all, FileTools.all, BrowserTools.all, ControlTools.all, MessageTools.all].flatMap { $0(confirm) } + PageTools.all
         let memory = (notes.map { NoteTools.all(notes: $0, places: places) } ?? []) + ReminderTools.all(book: reminders, confirm: confirm)
+            + (meetings.map(MeetingTools.all) ?? [])
         return (tools + memory).map(recorded)
     }
 
@@ -74,6 +77,8 @@ public enum Toolbox {
         case "add_reminder", "add_smart_reminder": "Setting a reminder"
         case "list_reminders": "Checking your reminders"
         case "finish_reminder": "Updating a reminder"
+        case "find_meetings": "Looking through your meetings"
+        case "read_meeting": "Reading a meeting's notes"
         default: "Working"
         }
     }

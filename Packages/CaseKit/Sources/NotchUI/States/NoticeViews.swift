@@ -47,29 +47,3 @@ struct ReminderView: View {
     }
 }
 
-struct MeetingView: View {
-    var meeting: Meeting
-    var onEnd: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                StatusDot(color: Theme.danger, pulsing: true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(meeting.title).font(Theme.title).foregroundStyle(Theme.ink)
-                    Text(meeting.detail).font(Theme.detail).foregroundStyle(Theme.muted)
-                }
-                Spacer()
-                Text(timerInterval: meeting.started...Date.distantFuture, countsDown: false)
-                    .font(Theme.detail)
-                    .foregroundStyle(Theme.muted)
-                    .frame(width: 44, alignment: .trailing)
-            }
-            HStack(spacing: 8) {
-                Spacer()
-                Button("Pause") {}.buttonStyle(.ghost)
-                Button("End & summarize", action: onEnd).buttonStyle(.danger)
-            }
-        }
-    }
-}

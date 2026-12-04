@@ -26,9 +26,11 @@ public enum ClaudeCLI {
     }
 
     /// One answer from a small model with no tools, for jobs like a day's summary. The text goes in on
-    /// stdin, so it never shows in the process list.
+    /// stdin, so it never shows in the process list. A stuck call would hold up every later run, so it's stopped
+    /// after `timeout`.
     @concurrent
-    public static func complete(_ text: String, instructions: String, model: String = "haiku") async throws -> String {
+    public static func complete(_ text: String, instructions: String, model: String = "haiku",
+                                timeout: Duration = .seconds(90)) async throws -> String {
         guard let claude = await locate() else { throw AgentError.notInstalled }
         try FileManager.default.createDirectory(at: Paths.agent, withIntermediateDirectories: true)
         let process = Process()
@@ -43,10 +45,9 @@ public enum ClaudeCLI {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         try process.run()
-        // A stuck call would hold up every later run, so it gets 90 seconds.
         let pid = process.processIdentifier
         let deadline = Task {
-            try await Task.sleep(for: .seconds(90))
+            try await Task.sleep(for: timeout)
             kill(pid, SIGTERM)
         }
         defer { deadline.cancel() }

@@ -11,7 +11,7 @@ struct CaseApp: App {
         MenuBarExtra {
             CaseMenu(assistant: appDelegate.assistant, menu: appDelegate.assistant.menu)
         } label: {
-            Image(nsImage: CaseMark.menuBarImage())
+            MenuBarMark(assistant: appDelegate.assistant)
         }
 
         Window("Case", id: CaseMenu.window) {
@@ -22,6 +22,23 @@ struct CaseApp: App {
         .defaultSize(width: 1180, height: 760)
         // Case starts in the notch; the window opens only when asked for.
         .defaultLaunchBehavior(.suppressed)
+    }
+}
+
+/// Case's mark in the menu bar. It's always there, so it's what hands the assistant a way to open the window,
+/// like Open notes in the notch does.
+private struct MenuBarMark: View {
+    let assistant: Assistant
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Image(nsImage: CaseMark.menuBarImage())
+            .onAppear {
+                assistant.openWindow = {
+                    openWindow(id: CaseMenu.window)
+                    NSApp.activate()
+                }
+            }
     }
 }
 
@@ -43,6 +60,7 @@ private struct CaseMenu: View {
             openWindow(id: Self.window)
             NSApp.activate()
         }
+        Button(menu.isTakingMeetingNotes ? "Stop Meeting Notes" : "Take Meeting Notes") { assistant.meetingNotes() }
         Divider()
         if let watching = menu.watchesDownloads {
             Button(watching ? "Pause Watching Downloads" : "Resume Watching Downloads") { assistant.watchDownloads(!watching) }
@@ -52,7 +70,8 @@ private struct CaseMenu: View {
         Menu("Debug") {
             Menu("Show sample") {
                 Button("Saved notice") { assistant.showSample(.notice(.sample)) }
-                Button("Meeting") { assistant.showSample(.meeting(.sample)) }
+                Button("Meeting") { assistant.toggleSampleRecording() }
+                Button("Meeting Offer") { assistant.toggleSampleOffer() }
                 Button("Reminder") { assistant.showSampleReminder() }
                 Button("Confirmation") {
                     Task { _ = await assistant.confirm(Confirmation(title: "Quit Safari?", detail: "2 windows open", action: "Quit")) }

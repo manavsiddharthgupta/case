@@ -133,3 +133,22 @@ struct Kbd: View {
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.line))
     }
 }
+
+/// Five bars that rise with a voice: red while Case listens to the user, amber while a meeting records.
+struct SoundBars: View {
+    var level: Double
+    var color: Color
+    private let shape: [Double] = [0.5, 0.8, 1, 0.8, 0.5]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(shape.indices, id: \.self) { index in
+                Capsule()
+                    .fill(color)
+                    .frame(width: 2.5, height: 3 + 11 * level * shape[index])
+            }
+        }
+        .frame(height: 14)
+        .animation(.easeOut(duration: 0.1), value: level)
+    }
+}

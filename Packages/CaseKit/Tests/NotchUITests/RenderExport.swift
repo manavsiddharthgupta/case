@@ -45,12 +45,12 @@ struct RenderExport {
     }
 
     @Test func states() throws {
-        func notch(_ setup: (NotchModel, Confirmations) -> Void) -> some View {
+        func notch(pointing: Bool = false, _ setup: (NotchModel, Confirmations) -> Void) -> some View {
             let model = NotchModel(), confirmations = Confirmations()
             model.notchSize = CGSize(width: 180, height: 32)
             setup(model, confirmations)
-            return NotchView(model: model, confirmations: confirmations) { _ in }
-                .frame(width: 540, height: 300)
+            return NotchView(model: model, confirmations: confirmations, pointing: pointing) { _ in }
+                .frame(width: 680, height: 300)
                 .background(Color(white: 0.85))
         }
         try save(notch { model, _ in model.mode = .resting }, "resting")
@@ -70,7 +70,22 @@ struct RenderExport {
             model.mode = .conversation
         }, "done")
         try save(notch { model, _ in model.mode = .notice(.sample) }, "notice")
-        try save(notch { model, _ in model.mode = .meeting(.sample) }, "meeting")
+        try save(notch { model, _ in model.recording = .sample }, "meeting 1 recording")
+        try save(notch(pointing: true) { model, _ in model.recording = .sample }, "meeting 2 pointed at")
+        try save(notch(pointing: true) { model, _ in
+            model.recording = Recording(name: "Google Meet", started: .now - 724, pausedFor: 60, pausedAt: .now - 30)
+        }, "meeting 3 paused, pointed at")
+        try save(notch { model, _ in
+            model.recording = Recording(name: "Google Meet", started: .now - 724, pausedAt: .now - 30)
+        }, "meeting 4 paused")
+        try save(notch { model, _ in
+            model.recording = .sample
+            var exchange = Exchange(question: "What did Saurabh say about the login API?")
+            exchange.answer = "He said the PMS team will send the login API details by **Friday**."
+            exchange.status = .done
+            model.exchanges = [exchange]
+            model.mode = .conversation
+        }, "meeting 5 during a chat")
     }
 
     /// Answers written around many tool steps, spaced every way Claude can space them: none should show a gap.
@@ -318,6 +333,162 @@ struct RenderExport {
         window.openNoteDay = "2026-12-03"
         try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
             .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window 3b notes, a day open")
+    }
+
+    /// Every meeting design, in the notch and in the window, for the user to choose from.
+    @Test func meetingDesigns() throws {
+        let notchSize = CGSize(width: 180, height: 32)
+        func backdrop(_ view: some View) -> some View {
+            view.frame(width: 820, height: 330, alignment: .top).background(Color(white: 0.85))
+        }
+        func notch(pointing: Bool = false, _ setup: (NotchModel) -> Void) -> some View {
+            let model = NotchModel()
+            model.notchSize = notchSize
+            setup(model)
+            return backdrop(NotchView(model: model, confirmations: Confirmations(), pointing: pointing) { _ in })
+        }
+        /// The notch opened with something in it, as NotchView draws an open notch.
+        func opened(width: CGFloat = Theme.width, _ content: some View) -> some View {
+            backdrop(VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: notchSize.height)
+                content
+                    .padding([.horizontal, .bottom], Theme.padding)
+                    .padding(.top, Theme.contentTop)
+                    .frame(width: width, alignment: .leading)
+            }
+            .frame(width: width)
+            .background(Theme.surface, in: UnevenRoundedRectangle(bottomLeadingRadius: Theme.corner, bottomTrailingRadius: Theme.corner)))
+        }
+        let offer = MeetingOffer(app: "Google Meet")
+        try save(notch { $0.offer = offer }, "1 offer, beside the notch")
+        try save(notch { model in
+            model.offer = offer
+            var exchange = Exchange(question: "What's on my calendar today?")
+            exchange.answer = "Just the **PMS login API sync** at 2:00 PM."
+            exchange.status = .done
+            model.exchanges = [exchange]
+            model.mode = .conversation
+        }, "1b offer, during a chat")
+        try save(notch { $0.recording = .sample }, "2 recording")
+        try save(notch(pointing: true) { $0.recording = .sample }, "3 recording, pointed at")
+        let paused = Recording(name: "Google Meet", started: .now - 724, pausedFor: 60, pausedAt: .now - 30)
+        try save(notch { $0.recording = paused }, "4 paused")
+        try save(notch(pointing: true) { $0.recording = paused }, "5 paused, pointed at")
+        try save(notch { model in
+            model.recording = .sample
+            var exchange = Exchange(question: "What did Saurabh say about the login API?")
+            exchange.answer = "He said the PMS team will send the login API details by **Friday**."
+            exchange.status = .done
+            model.exchanges = [exchange]
+            model.mode = .conversation
+        }, "6 recording, during a chat")
+        try save(notch { model in
+            model.recording = .sample
+            model.mode = .hint("Case hasn't heard the other side yet. If people are talking, allow Case in System Settings → Privacy & Security.")
+        }, "7 can't hear the other side")
+        try save(opened(MeetingWritingView(minutes: 24)), "8 writing notes")
+        try save(opened(MeetingDoneView(done: .sample)), "9 notes ready")
+        try save(notch(pointing: true) { $0.recording = Recording(name: "Meeting", started: .now - 1810, level: 0.5) }, "10 meeting in a room, pointed at")
+
+        // The Meetings page.
+        let now = try Date("2026-12-04T16:10:00+05:30", strategy: .iso8601)
+        func at(_ daysAgo: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+            let day = Calendar.current.date(byAdding: .day, value: -daysAgo, to: Calendar.current.startOfDay(for: now))!
+            return Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: day)!
+        }
+        let sync = MeetingRow(
+            id: "m1", title: "PMS login API sync", app: "Google Meet", start: at(0, 14), time: "2:00 PM", duration: "24 min",
+            people: ["Saurabh", "Priya", "Devansh"],
+            summary: "The PMS team sends the login API details by Friday. You'll replace the Supabase login next week, once the keys "
+                + "are in, and Priya checks the cart route migration before Monday.",
+            sections: [
+                .init("Login API", ["The PMS team sends the API details and keys by Friday.",
+                                    "Saurabh wants a working demo of the new login by next Wednesday.",
+                                    "Sessions stay on Supabase for now; only sign-in moves."]),
+                .init("Cart route migration", ["Priya found two routes still on the old schema.",
+                                               "It has to be done before Monday's release, or the release waits."]),
+                .init("Decided", ["No new login screens; the PMS API slots into the current flow.",
+                                  "Devansh owns the release checklist."]),
+            ],
+            actions: [.init("Replace the Supabase login with the PMS API", when: "Next week"),
+                      .init("Send Saurabh the demo link", when: "Wednesday", isReminded: true),
+                      .init("Check the cart route migration", owner: "Priya", when: "Before Monday")],
+            transcript: [.init("Saurabh", "0:04", "Okay, let's start with the login API for PMS."),
+                         .init("You", "0:11", "Do we have the API details yet?", isYou: true),
+                         .init("Saurabh", "0:15", "Not yet. The PMS team will send the details by Friday."),
+                         .init("You", "0:24", "Then I'll replace the Supabase login next week.", isYou: true),
+                         .init("Priya", "0:31", "Please also check the cart route migration before Monday. Two routes are still on the old schema."),
+                         .init("Devansh", "0:45", "I'll keep the release checklist."),
+                         .init("Saurabh", "0:52", "And I'd like a demo of the new login by next Wednesday.")])
+        let meetings = [
+            MeetingRow(id: "m0", title: "Google Meet call", app: "Google Meet", start: at(0, 16), time: "4:00 PM", duration: "12:04", state: .recording),
+            sync,
+            MeetingRow(id: "m2", title: "Standup", app: "Zoom", start: at(0, 10), time: "10:00 AM", duration: "15 min",
+                       people: ["Saurabh", "Priya", "Devansh", "Rahul"], summary: "", actions: [.init("Fix the Safari login bug")]),
+            MeetingRow(id: "m3", title: "Hampi trip plan", app: nil, start: at(1, 19, 30), time: "7:30 PM", duration: "41 min",
+                       people: ["Rahul"], summary: "", actions: [.init("Book the Hampi train", isReminded: true)]),
+            MeetingRow(id: "m4", title: "MSME spend plan review", app: "Microsoft Teams", start: at(1, 11), time: "11:00 AM", duration: "52 min",
+                       people: ["Finance team"], summary: "", actions: [.init("Send the v1.2 numbers"), .init("Ask for the GST split")]),
+            MeetingRow(id: "m5", title: "askluma onboarding", app: "Google Meet", start: at(3, 15), time: "3:00 PM", duration: "1 hr 5 min",
+                       people: ["Shiva", "Anjali"], summary: ""),
+            MeetingRow(id: "m6", title: "Interview: backend role", app: "Zoom", start: at(9, 12), time: "12:00 PM", duration: "45 min",
+                       people: ["Karthik"], summary: ""),
+        ]
+        func page(_ name: String, height: CGFloat = 760, _ setup: (WindowModel) -> Void) throws {
+            let model = NotchModel(), window = WindowModel()
+            window.page = .meetings
+            window.now = { now }
+            window.claude = ClaudeStatus(state: .ready, version: "2.1.4")
+            window.chats = [("a", "What did Saurabh say about the login API?", 20.0), ("b", "Did I delete the PMS note?", 90),
+                            ("c", "Suggest a reply to Saurabh", 300)].map { id, title, ago in
+                ChatLog.Chat(id: id, turns: [.init(id: id, question: title, asked: now.addingTimeInterval(-ago * 60), status: .done)])
+            }
+            window.meetings = meetings
+            setup(window)
+            try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), name)
+        }
+        try page("W2b a meeting open, all of it", height: 1240) { $0.openMeeting = "m1" }
+        try page("W1 meetings") { _ in }
+        try page("W2 a meeting open") { $0.openMeeting = "m1" }
+        try page("W3 a meeting open, with its transcript") { window in
+            window.openMeeting = "m1"
+            window.showsTranscript = true
+        }
+        try page("W4 the meeting being recorded") { $0.openMeeting = "m0" }
+        try page("W5 no meetings yet") { $0.meetings = [] }
+        try page("W7 notes that couldn't be written") { window in
+            window.meetings = [MeetingRow(id: "f", title: "Zoom call", app: "Zoom", start: at(0, 11), time: "11:00 AM", duration: "18 min",
+                                          state: .failed)] + meetings.dropFirst()
+            window.openMeeting = "f"
+        }
+        // A meeting Case really took notes in, from its folder: CASE_MEETING=<the meeting's folder>.
+        if let folder = ProcessInfo.processInfo.environment["CASE_MEETING"].map({ URL(filePath: $0) }),
+           let notes = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "notes.json"))) as? [String: Any] {
+            let names = notes["speakers"] as? [String: String] ?? [:]
+            let lines = try String(contentsOf: folder.appending(path: "lines.jsonl"), encoding: .utf8).split(separator: "\n")
+                .compactMap { try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            let transcript = lines.map { line in
+                let side = line["side"] as? String
+                let who = (line["speaker"] as? String).map { names[$0] ?? $0 } ?? (side == "you" ? "You" : "Them")
+                let start = Int(line["start"] as? Double ?? 0)
+                return MeetingRow.Line(who, "\(start / 60):\(String(format: "%02d", start % 60))", line["text"] as? String ?? "", isYou: side == "you")
+            }
+            let real = MeetingRow(
+                id: "real", title: notes["title"] as? String ?? "", app: "Google Meet", start: at(0, 9, 11), time: "9:11 AM", duration: "1 min",
+                people: Array(Set(names.values)).sorted(), summary: notes["summary"] as? String,
+                sections: (notes["sections"] as? [[String: Any]] ?? []).map { .init($0["heading"] as? String ?? "", $0["points"] as? [String] ?? []) },
+                actions: (notes["actions"] as? [[String: Any]] ?? []).map { action in
+                    let owner = action["owner"] as? String
+                    return .init(action["text"] as? String ?? "", owner: owner == "You" ? nil : owner, when: action["when"] as? String)
+                },
+                transcript: transcript)
+            try page("W6 a real meeting", height: 1300) { window in
+                window.meetings = [real] + meetings.dropFirst()
+                window.openMeeting = "real"
+                window.showsTranscript = true
+            }
+        }
     }
 
     /// The window at its edges: nothing saved yet, Claude signed out, an answer being written, long text, a failed and

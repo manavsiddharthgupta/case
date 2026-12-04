@@ -5,6 +5,7 @@ import CaseCore
 import Embeddings
 import Hands
 import Input
+import Meetings
 import Notes
 import NotchUI
 import Observation
@@ -35,6 +36,8 @@ final class Assistant {
     private var toolConfig: String?
     private var restarting: Task<Void, Never>?
     private var ideasTask: Task<Void, Never>?
+    /// Notes for meetings: calls start it by themselves, a meeting in a room from the menu.
+    private lazy var meetings = MeetingTaker(model: model)
     /// Downloads itself on first launch; until then notes are searched by their words alone.
     private let embedder = QwenEmbedder()
     private lazy var notes = try? NotesStore(embedder: embedder)
@@ -63,7 +66,7 @@ final class Assistant {
     private var capturer: Capturer?
     private var downloadsWatch: FolderWatch?
     private lazy var fileNotices = FileNotices(model: model) { [unowned self] in
-        model.mode == .resting && model.reminder == nil && confirmations.current == nil
+        model.mode == .resting && model.reminder == nil && model.meetingNotes == nil && confirmations.current == nil
     } isPointedAt: { [unowned self] in
         panel.frame.contains(NSEvent.mouseLocation)
     }
@@ -96,6 +99,7 @@ final class Assistant {
         // Reminders don't need Claude, so they run even while it's being set up.
         await startReminders()
         await setup.waitUntilReady()
+        startMeetings()
         menu.phase = .starting
         refreshClaude(checkingCLI: false)
         await onboard()
@@ -151,6 +155,109 @@ final class Assistant {
         model.mode = mode
     }
 
+    /// The meeting dot and time beside the notch, on and off, to see it without a call.
+    func toggleSampleRecording() {
+        model.recording = model.recording == nil ? .sample : nil
+    }
+
+    /// The offer beside the notch, on and off, to see it without a call.
+    func toggleSampleOffer() {
+        model.offer = model.offer == nil ? MeetingOffer(app: "Google Meet") : nil
+    }
+
+    // MARK: Meetings
+
+    private func startMeetings() {
+        meetings.onHint = { [weak self] text in
+            guard let self, model.mode == .resting || model.mode.isHint else { return false }
+            showHint(text)
+            return true
+        }
+        meetings.onChange = { [weak self] in
+            guard let self else { return }
+            menu.isTakingMeetingNotes = model.recording != nil
+            refreshMeetings()
+        }
+        meetings.onNotesChange = { [weak self] in self?.refreshMeetings() }
+        model.onOpenMeetingNotes = { [weak self] id in self?.openMeeting(id) }
+        window.onTakeNotes = { [weak self] in self?.meetings.takeNotes() }
+        window.onRetryMeetingNotes = { [weak self] id in self?.meetings.retryNotes(id) }
+        window.onDeleteMeeting = { [weak self] id in self?.meetings.delete(id) }
+        window.onRemindAction = { [weak self] meeting, action in self?.remind(action, of: meeting) }
+        window.onAskAboutMeeting = { [weak self] meeting, question in self?.ask(question, about: meeting) }
+        meetings.start()
+        refreshMeetings()
+        #if DEBUG
+        // For testing calls from the terminal without clicking the notch:
+        // `notifyutil`-style posts of "com.manav.case.debug.meeting" with take, decline, stop, room (notes for a
+        // meeting in a room), open (the newest meeting's notes) or transcript.
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.manav.case.debug.meeting"), object: nil, queue: .main) { [weak self] note in
+            let command = note.object as? String
+            MainActor.assumeIsolated {
+                switch command {
+                case "take": self?.meetings.takeOffer()
+                case "decline": self?.model.onOfferDismiss()
+                case "stop": self?.meetings.stopByUser()
+                case "room": self?.meetings.takeNotes()
+                case "open": if let id = self?.meetings.store.all().first?.id { self?.openMeeting(id) }
+                case "transcript": self?.window.showsTranscript.toggle()
+                default: break
+                }
+            }
+        }
+        #endif
+    }
+
+    /// The Meetings page, from what's kept: the one recording at the top, then the rest, newest first.
+    private func refreshMeetings() {
+        window.meetings = meetings.rows()
+        if let open = window.openMeeting, !window.meetings.contains(where: { $0.id == open }) { window.openMeeting = nil }
+    }
+
+    /// Open notes, from the notch: the meeting on the Meetings page.
+    private func openMeeting(_ id: String) {
+        meetings.dismissPreview()
+        refreshMeetings()
+        window.page = .meetings
+        window.openMeeting = id
+        window.showsTranscript = false
+        Self.log.info("Opening a meeting's notes; the window can\(self.openWindow == nil ? "'t" : "", privacy: .public) be opened")
+        openWindow?()
+    }
+
+    private func remind(_ action: MeetingRow.Action, of meeting: MeetingRow) {
+        Task {
+            do {
+                try await meetings.remind(meeting.id, action: action.id)
+            } catch {
+                Self.log.error("Couldn't add a meeting's action to Reminders: \(error.localizedDescription, privacy: .public)")
+                showHint("Couldn't add that to Reminders: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Ask about this meeting, from its page: a new chat, told which meeting, so Claude reads its notes and
+    /// transcript with read_meeting. The question shows as asked; the meeting goes along unseen.
+    private func ask(_ question: String, about meeting: MeetingRow) {
+        newChatFromWindow()
+        window.page = .chat
+        let day = meeting.start.formatted(Date.FormatStyle().weekday(.wide).day().month(.wide))
+        let context = "This question is about the user's meeting \"\(meeting.title)\" on \(day) at \(meeting.time) (meeting id \(meeting.id)). "
+            + "Read it with read_meeting before answering."
+        ask(question, source: "meeting page", inNotch: false, context: context)
+    }
+
+    /// The menu's Take Meeting Notes, for a meeting with no call app; or Stop, while one is recording.
+    func meetingNotes() {
+        if model.recording != nil {
+            meetings.stopByUser()
+        } else if meetings.isOffering {
+            meetings.takeOffer()
+        } else {
+            meetings.takeNotes()
+        }
+    }
+
     func showSampleReminder() {
         model.reminder = .sample
     }
@@ -189,10 +296,14 @@ final class Assistant {
         switch page ?? window.page {
         case .chat: refreshIdeas()
         case .notes: refreshNotes()
+        case .meetings: refreshMeetings()
         case .reminders: break
         case .aboutYou: window.aboutYou = AboutYou().lines
         }
     }
+
+    /// Brings the window to the front, set by the menu bar's mark, which can open it.
+    var openWindow: (() -> Void)?
 
     /// Opens the window on a page, from the menu.
     func show(_ page: WindowModel.Page) {
@@ -455,7 +566,7 @@ final class Assistant {
     }
 
     private func startAgent() async {
-        let tools = Toolbox.tools(notes: notes, places: places, reminders: reminders) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
+        let tools = Toolbox.tools(notes: notes, places: places, reminders: reminders, meetings: meetings.store) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
         let server = try? ToolServer(tools: tools)
         let config = try? await server?.start()
         toolServer = server
@@ -539,11 +650,14 @@ final class Assistant {
     private func startListening() {
         model.heard = ""
         beginInput(.listening)
+        // In a meeting, what's said to Case isn't part of it.
+        meetings.asideBegan()
         speech.start()
     }
 
     private func finishListening() async {
         guard model.mode == .listening else { return }
+        defer { meetings.asideEnded() }
         do {
             let heard = try await speech.stop()
             if confirmations.current != nil {
@@ -564,6 +678,7 @@ final class Assistant {
     private func cancelListening() {
         guard model.mode == .listening else { return }
         speech.cancel()
+        meetings.asideEnded()
         endInput()
     }
 
@@ -584,7 +699,7 @@ final class Assistant {
         case .conversation where model.exchanges.last?.status == .working:
             Control.stop()
             Task { await agent?.interrupt() }
-        case .conversation, .meeting, .hint: forget(because: "esc")
+        case .conversation, .hint: forget(because: "esc")
         case .notice: model.mode = .resting
         // Reminder cards only close from their buttons: Esc pressed in another app shouldn't dismiss one.
         case .resting, .setup: return false
@@ -623,7 +738,7 @@ final class Assistant {
         }
         return switch mode {
         case .resting, .setup: false
-        case .listening, .typing, .conversation, .hint, .notice, .meeting: true
+        case .listening, .typing, .conversation, .hint, .notice: true
         }
     }
 
@@ -636,7 +751,8 @@ final class Assistant {
 
     // MARK: Conversation
 
-    private func ask(_ question: String, source: String = "notch, typed", inNotch: Bool = true) {
+    /// `context` goes to Claude ahead of the question without showing in the chat.
+    private func ask(_ question: String, source: String = "notch, typed", inNotch: Bool = true, context: String? = nil) {
         // During onboarding, whatever the user types or says answers its question.
         if onboarding.isRunning {
             model.mode = .conversation
@@ -652,7 +768,7 @@ final class Assistant {
                 if let held = setup.takeHeldQuestion() { answer(held, source: source, inNotch: true) }
                 return
             }
-            answer(question, source: source, inNotch: inNotch)
+            answer(question, source: source, inNotch: inNotch, context: context)
         }
     }
 
@@ -662,7 +778,7 @@ final class Assistant {
     }
 
     /// `inNotch` is false for a question asked in the window: the notch stays as it is.
-    private func answer(_ question: String, source: String, inNotch: Bool) {
+    private func answer(_ question: String, source: String, inNotch: Bool, context: String? = nil) {
         guard agent != nil else { return showHint("Case is still starting. Try again in a moment.") }
         autoHide.cancel()
         confirmations.denyAll()
@@ -677,6 +793,7 @@ final class Assistant {
         ActivityLog.record("asked", ["question": .string(Redaction.hidingAll(in: question)), "source": .string(source)], in: turn)
         ActivityLog.beginTurn(turn)
         var message = Self.stamped(question)
+        if let context { message = context + "\n\n" + message }
         if let earlier = continuing {
             continuing = nil
             if let context = ChatLog.context(of: earlier) { message = context + "\n\n" + message }
@@ -995,4 +1112,6 @@ final class MenuState {
     var phase = Phase.starting
     /// Nil until Case starts reading Downloads, which waits for setup.
     var watchesDownloads: Bool?
+    /// A meeting is being recorded, so the menu offers to stop it.
+    var isTakingMeetingNotes = false
 }

@@ -34,7 +34,8 @@ targets:
         CFBundleVersion: "1"
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.productivity
-        NSMicrophoneUsageDescription: Case listens while you hold ⌥⌘, and turns your voice into text on this Mac.
+        NSMicrophoneUsageDescription: Case listens while you hold ⌥⌘ and during meetings, and turns your voice into text on this Mac.
+        NSAudioCaptureUsageDescription: Case hears the other side of your calls to write the meeting's notes. The sound is turned into text on this Mac and deleted after.
         NSSpeechRecognitionUsageDescription: Case turns what you say into text on this Mac.
         NSDesktopFolderUsageDescription: Case finds, opens and reads files on your Desktop when you ask it to.
         NSDocumentsFolderUsageDescription: Case finds, opens and reads your documents when you ask it to.

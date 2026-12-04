@@ -7,7 +7,7 @@ import Observation
 @Observable
 public final class WindowModel {
     public enum Page: Hashable {
-        case chat, notes, reminders, aboutYou
+        case chat, notes, reminders, meetings, aboutYou
     }
 
     public var page = Page.chat
@@ -22,6 +22,12 @@ public final class WindowModel {
     public var ideas: [String] = []
     /// The day open on the Notes page, by its id; nil shows every day as a card.
     public var openNoteDay: String?
+    /// Every meeting Case took notes in, newest first, the one recording now at the top.
+    public var meetings: [MeetingRow] = []
+    /// The meeting open on the Meetings page, by its id; nil lists them all.
+    public var openMeeting: String?
+    /// The open meeting's transcript is showing beside its notes.
+    public var showsTranscript = false
     /// What Case always knows about the user, a line each.
     public var aboutYou: [String] = []
     /// What the user is typing to change it.
@@ -50,6 +56,16 @@ public final class WindowModel {
     public var onChangeAboutYou: (String) -> Void = { _ in }
     public var onCompleteReminder: (ReminderRow) -> Void = { _ in }
     public var onDeleteSmartReminder: (SmartRow) -> Void = { _ in }
+    /// Add one of a meeting's action items to Reminders.
+    public var onRemindAction: (MeetingRow, MeetingRow.Action) -> Void = { _, _ in }
+    /// Ask about one meeting, with its notes and transcript at hand.
+    public var onAskAboutMeeting: (MeetingRow, String) -> Void = { _, _ in }
+    /// Take notes for a meeting in a room, from the page's button.
+    public var onTakeNotes: () -> Void = {}
+    /// Try writing a meeting's notes again, after Claude couldn't.
+    public var onRetryMeetingNotes: (String) -> Void = { _ in }
+    /// Delete a meeting, notes and transcript, from its row's menu.
+    public var onDeleteMeeting: (String) -> Void = { _ in }
     /// The window came to the front or changed page: a chance to read fresh notes, chats and reminders.
     public var onShow: (Page) -> Void = { _ in }
 
@@ -160,5 +176,103 @@ public struct ClaudeStatus: Equatable {
     public init(state: State, version: String? = nil) {
         self.state = state
         self.version = version
+    }
+}
+
+/// A meeting on the Meetings page: when and with whom, the notes Case wrote, what to do after, and what was said.
+public struct MeetingRow: Identifiable, Equatable {
+    public enum State: Equatable {
+        case recording, writing, done
+        /// Claude couldn't write the notes; the transcript is kept.
+        case failed
+    }
+
+    /// A part of the notes, like "Login API": a heading and its points.
+    public struct Section: Equatable, Identifiable {
+        /// Its place in the notes: two sections can share a heading.
+        public var id: Int
+        public var heading: String
+        public var points: [String]
+
+        public init(_ heading: String, _ points: [String], id: Int? = nil) {
+            self.id = id ?? heading.hashValue
+            self.heading = heading
+            self.points = points
+        }
+    }
+
+    public struct Action: Equatable, Identifiable {
+        public var id: String
+        public var text: String
+        /// Who said they'd do it, when it wasn't the user.
+        public var owner: String?
+        public var when: String?
+        public var isReminded: Bool
+
+        public init(_ text: String, id: String? = nil, owner: String? = nil, when: String? = nil, isReminded: Bool = false) {
+            self.id = id ?? text
+            self.text = text
+            self.owner = owner
+            self.when = when
+            self.isReminded = isReminded
+        }
+    }
+
+    public struct Line: Equatable, Identifiable {
+        /// Its place in the transcript: the same "Yeah." can come twice in a second.
+        public var id: Int
+        public var speaker: String
+        public var isYou: Bool
+        /// "4:05" into the meeting.
+        public var time: String
+        public var text: String
+
+        public init(_ speaker: String, _ time: String, _ text: String, isYou: Bool = false, id: Int? = nil) {
+            self.id = id ?? "\(time) \(speaker) \(text)".hashValue
+            self.speaker = speaker
+            self.isYou = isYou
+            self.time = time
+            self.text = text
+        }
+    }
+
+    public var id: String
+    public var title: String
+    /// "Google Meet", "Zoom", or nil for one in a room.
+    public var app: String?
+    public var start: Date
+    /// "2:00 PM".
+    public var time: String
+    /// "24 min".
+    public var duration: String
+    public var people: [String]
+    public var state: State
+    public var summary: String?
+    public var sections: [Section]
+    public var actions: [Action]
+    public var transcript: [Line]
+
+    public init(id: String, title: String, app: String?, start: Date, time: String, duration: String, people: [String] = [],
+                state: State = .done, summary: String? = nil, sections: [Section] = [], actions: [Action] = [], transcript: [Line] = []) {
+        self.id = id
+        self.title = title
+        self.app = app
+        self.start = start
+        self.time = time
+        self.duration = duration
+        self.people = people
+        self.state = state
+        self.summary = summary
+        self.sections = sections
+        self.actions = actions
+        self.transcript = transcript
+    }
+}
+
+extension MeetingRow {
+    /// "24 min", or "1 h 5 min"; under a minute is "1 min".
+    public static func minutes(from start: Date, to end: Date) -> String {
+        let minutes = max(1, Int((end.timeIntervalSince(start) / 60).rounded()))
+        return minutes < 60 ? "\(minutes) min" : minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
     }
 }

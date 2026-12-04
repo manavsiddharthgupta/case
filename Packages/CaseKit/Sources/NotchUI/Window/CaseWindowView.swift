@@ -23,6 +23,7 @@ public struct CaseWindowView: View {
                 case .chat: ChatPage(model: model, window: window)
                 case .notes: NotesPage(window: window)
                 case .reminders: RemindersPage(window: window)
+                case .meetings: MeetingsPage(window: window)
                 case .aboutYou: AboutYouPage(window: window)
                 }
             }
@@ -127,7 +128,10 @@ private struct Sidebar: View {
                     window.openNoteDay = nil
                 }
                 NavRow(icon: "bell", title: "Reminders", isOn: window.page == .reminders) { window.page = .reminders }
-                NavRow(icon: "waveform", title: "Meetings", isOn: false, soon: true) {}
+                NavRow(icon: "waveform", title: "Meetings", isOn: window.page == .meetings) {
+                    window.page = .meetings
+                    window.openMeeting = nil
+                }
                 NavRow(icon: "person", title: "About you", isOn: window.page == .aboutYou) { window.page = .aboutYou }
             }
             .padding(.horizontal, 10)

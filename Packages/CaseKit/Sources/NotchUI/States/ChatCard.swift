@@ -89,7 +89,7 @@ struct ChatCard: View {
                 NewestLines(text: model.heard.isEmpty ? "Listening…" : model.heard, limit: 4)
                     .foregroundStyle(model.heard.isEmpty ? Theme.muted : Theme.ink)
             } trailing: {
-                LevelBars(level: model.level)
+                SoundBars(level: model.level, color: Theme.danger)
             }
         default:
             if model.isOnboarding {
@@ -278,23 +278,6 @@ private struct CardIcon: View {
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(Theme.faint)
             .frame(width: 12)
-    }
-}
-
-private struct LevelBars: View {
-    var level: Double
-    private let shape: [Double] = [0.5, 0.8, 1, 0.8, 0.5]
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(shape.indices, id: \.self) { index in
-                Capsule()
-                    .fill(Theme.danger)
-                    .frame(width: 2.5, height: 3 + 11 * level * shape[index])
-            }
-        }
-        .frame(height: 14)
-        .animation(.easeOut(duration: 0.1), value: level)
     }
 }
 
