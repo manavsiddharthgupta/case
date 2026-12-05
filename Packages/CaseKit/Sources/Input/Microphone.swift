@@ -1,10 +1,6 @@
 import AVFoundation
 import CoreMedia
 
-/// Reads the microphone alone through AVCaptureSession. AVAudioEngine pairs the mic with the speakers, and that
-/// pairing breaks when Bluetooth headphones switch modes, so it isn't used. Each buffer arrives as the mic made it,
-/// with when it was heard, in seconds on the Mac's host clock; the format can change mid-way, as when headphones are
-/// plugged in.
 public nonisolated final class Microphone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     public typealias Handler = @Sendable (_ buffer: AVAudioPCMBuffer, _ heard: Double?) -> Void
 
@@ -12,8 +8,10 @@ public nonisolated final class Microphone: NSObject, AVCaptureAudioDataOutputSam
     private let queue = DispatchQueue(label: "case.microphone")
     private let handler: Handler
     private let onStop: @Sendable () -> Void
+    private var failureWatch: (any NSObjectProtocol)?
 
-    public init(_ handler: @escaping Handler, onStop: @escaping @Sendable () -> Void = {}) throws {
+    public init(_ handler: @escaping Handler, onStop: @escaping @Sendable () -> Void = {},
+                onFailure: (@Sendable () -> Void)? = nil) throws {
         guard let device = AVCaptureDevice.default(for: .audio) else { throw SpeechInput.Failure.noMicrophone }
         let input = try AVCaptureDeviceInput(device: device)
         let output = AVCaptureAudioDataOutput()
@@ -27,6 +25,14 @@ public nonisolated final class Microphone: NSObject, AVCaptureAudioDataOutputSam
         session.addInput(input)
         session.addOutput(output)
         session.commitConfiguration()
+        if let onFailure {
+            failureWatch = NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification,
+                                                                  object: session, queue: nil) { _ in onFailure() }
+        }
+    }
+
+    deinit {
+        if let failureWatch { NotificationCenter.default.removeObserver(failureWatch) }
     }
 
     public func start() {
@@ -54,7 +60,13 @@ public nonisolated final class Microphone: NSObject, AVCaptureAudioDataOutputSam
         return status == noErr ? buffer : nil
     }
 
-    /// Loudness in decibels mapped so speech sits mid-range: -50 dB is silent, -5 dB is loud.
+    public static func level(of samples: ArraySlice<Float>) -> Double {
+        guard !samples.isEmpty else { return 0 }
+        let power = samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)
+        let decibels = 10 * log10(max(power, 1e-10))
+        return Double(min(max((decibels + 50) / 45, 0), 1))
+    }
+
     public static func level(of buffer: AVAudioPCMBuffer) -> Double {
         let count = Int(buffer.frameLength)
         guard count > 0 else { return 0 }
@@ -69,12 +81,10 @@ public nonisolated final class Microphone: NSObject, AVCaptureAudioDataOutputSam
     }
 }
 
-/// Now, in seconds on the Mac's host clock: the clock the mic's and other apps' sound are stamped with.
 public nonisolated func hostSeconds() -> Double {
     CMClockGetTime(CMClockGetHostTimeClock()).seconds
 }
 
-/// Turns audio into one fixed format, following the source when its format changes.
 public nonisolated final class AudioConverter: @unchecked Sendable {
     public let format: AVAudioFormat
     private var converter: AVAudioConverter?

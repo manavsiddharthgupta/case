@@ -4,10 +4,7 @@ import Foundation
 import NotchUI
 import Safety
 
-/// What Case always knows about the user, from onboarding: a few short lines added to Claude's instructions at
-/// every launch, so it knows their name, work, people and apps without searching the notes.
 public struct AboutYou {
-    /// Room for a name, work, a dozen people and apps; short enough to sit in every conversation.
     static let longest = 2000
     private let url: URL?
 
@@ -21,7 +18,6 @@ public struct AboutYou {
         return text.isEmpty ? nil : text
     }
 
-    /// A line each, without list markers or blank lines, for the window to show and change.
     public var lines: [String] { Self.lines(in: text) }
 
     static func lines(in text: String?) -> [String] {
@@ -31,13 +27,11 @@ public struct AboutYou {
         .filter { !$0.isEmpty }
     }
 
-    /// Keeps the lines as a list, dropping empty ones. No lines leaves nothing saved.
     public func save(lines: [String]) {
         let kept = lines.map { $0.replacing(/\s*\n\s*/, with: " ").trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         save(kept.map { "- " + $0 }.joined(separator: "\n"))
     }
 
-    /// Keeps `text` in place of what was there, with any password in it hidden.
     public func save(_ text: String) {
         guard let url else { return }
         let kept = String(Redaction.hidingSecrets(in: text).text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.longest))
@@ -46,13 +40,7 @@ public struct AboutYou {
     }
 }
 
-/// The one-time chat right after setup where Case gets to know the user: Claude asks a few short questions, one at a
-/// time, and the user types or talks back. It has a Claude of its own, with its own instructions and only
-/// onboarding's tools, so nothing said in it can reach the user's apps or files. It can't be skipped, though a single
-/// question can; it's over when Claude calls finish_onboarding, or after `mostAnswers` answers whatever Claude does.
-/// What Claude learned is saved as it goes, so a Case quit halfway picks up from there.
 public final class Onboarding {
-    /// One Claude conversation with onboarding's tools. `end` stops it for good.
     public struct Session {
         public var agent: any Agent
         public var end: () async -> Void
@@ -63,10 +51,8 @@ public final class Onboarding {
         }
     }
 
-    /// Starts a Claude that can call `tools`.
     public typealias Connect = (_ tools: [Tool]) async throws -> Session
 
-    /// What Case already knows from the Mac, so Claude can check instead of asking.
     public struct Mac {
         public var accountName: String
         public var apps: [String]
@@ -79,13 +65,10 @@ public final class Onboarding {
         }
     }
 
-    /// A backstop for "about two minutes": past this many answers it ends, even if Claude hasn't.
     static let mostAnswers = 8
     private static let doneKey = "onboarding.done"
 
-    /// A question finished arriving and waits for the user; `first` for the opening one.
     public var onAsked: (_ first: Bool) -> Void = { _ in }
-    /// How long Claude's closing line stays before onboarding gives way.
     var goodbyeTime = Duration.seconds(3)
 
     private let model: NotchModel
@@ -97,18 +80,13 @@ public final class Onboarding {
 
     public private(set) var isRunning = false
     private(set) var answers = 0
-    /// Claude called finish_onboarding: it ends once this reply does.
     private(set) var isFinishing = false
     private var connecting: Task<Session, any Error>?
-    /// Counts replies, so only the newest one's text shows and an interrupted one's end is ignored.
     private var turn = 0
-    /// An answer Claude hadn't replied to when it couldn't be reached; Try again brings it back.
     private var unanswered: String?
-    /// A question has shown, so a new conversation carries on instead of greeting them again.
     private var hasAsked = false
     private var finished: CheckedContinuation<Void, Never>?
 
-    /// `keep` holds a question asked during onboarding, for Case to answer once it's over.
     public init(model: NotchModel, memory: SetupMemory, about: AboutYou = AboutYou(), mac: Mac,
                 keep: @escaping (String) -> Void, connect: @escaping Connect) {
         self.model = model
@@ -123,7 +101,6 @@ public final class Onboarding {
 
     // MARK: Running
 
-    /// Runs onboarding unless it was finished before, and returns once it's over.
     public func run() async {
         guard !isDone, !isRunning else { return }
         isRunning = true
@@ -132,7 +109,6 @@ public final class Onboarding {
         await withCheckedContinuation { finished = $0 }
     }
 
-    /// The user's answer to the question showing.
     public func answer(_ text: String) {
         guard isRunning, !isFinishing else { return }
         answers += 1
@@ -144,8 +120,6 @@ public final class Onboarding {
         send(message, showing: text)
     }
 
-    /// After Claude couldn't be reached: a new conversation that carries on from what was saved, with the answer it
-    /// missed.
     public func retry() {
         guard isRunning, case .failed = model.exchanges.last?.status else { return }
         Task {
@@ -154,7 +128,6 @@ public final class Onboarding {
         }
     }
 
-    /// What starts each conversation: what the Mac says, and whatever an earlier one learned.
     private func opening(again: Bool) -> String {
         let known = about.text
         var lines = [
@@ -173,7 +146,6 @@ public final class Onboarding {
         turn += 1
         let turn = turn, isFirst = answers == 0
         let exchange = Exchange(question: question)
-        // One turn at a time, like the chat; Claude keeps the rest.
         model.exchanges = [exchange]
         Task {
             do {
@@ -189,7 +161,6 @@ public final class Onboarding {
                 hasAsked = true
                 onAsked(isFirst)
             } catch AgentError.cancelled {
-                // A newer answer took its place.
             } catch {
                 guard turn == self.turn else { return }
                 let message = await explain(error)
@@ -202,7 +173,6 @@ public final class Onboarding {
 
     private func finish() async {
         guard isRunning else { return }
-        // Done from here, so a Case quit during the closing line doesn't start over.
         memory.set(true, for: Self.doneKey)
         ActivityLog.record("onboarded", ["answers": .number(Double(answers))])
         if model.exchanges.last?.answer.isEmpty == false { try? await Task.sleep(for: goodbyeTime) }
@@ -234,7 +204,6 @@ public final class Onboarding {
         await session?.end()
     }
 
-    /// What the card says when Claude can't answer, with what to do about it.
     private func explain(_ error: any Error) async -> String {
         switch await mac.claudeStatus() {
         case .notInstalled: return "Claude Code isn't installed. Install it, then try again."
@@ -254,7 +223,6 @@ public final class Onboarding {
 
     // MARK: Claude's instructions
 
-    /// What onboarding's Claude is told: its own instructions, apart from the ones Case answers with.
     public static let instructions = """
         You are Case, an assistant that lives in the notch of the user's Mac, meeting them for the first time. In about \
         two minutes, learn what Case should always know about them, by asking short questions, one at a time. They \
@@ -301,7 +269,6 @@ public final class Onboarding {
 
     private func saveAbout(_ text: String) { about.save(text) }
     private func keepForLater(_ request: String) { keep(request) }
-    /// What onboarding asks about. Claude says which it covered when it finishes, so it can't stop halfway.
     enum Topic: String, CaseIterable {
         case name, work, people, apps
 
@@ -325,7 +292,6 @@ public final class Onboarding {
         return Tool.Result("Done. Write your closing line now, and don't ask anything more.")
     }
 
-    /// All onboarding's Claude can do: keep what it learned, keep a request for later, and finish.
     var tools: [Tool] {
         [
             Tool(
@@ -365,7 +331,6 @@ public final class Onboarding {
         ]
     }
 
-    /// A request Claude keeps is the user's own words, not a note that there's none.
     nonisolated static func isRequest(_ text: String) -> Bool {
         let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
         let nothing: Set<Substring> = ["none", "nothing", "na", "n", "a", "no", "request", "not", "ignore", "null", "empty"]

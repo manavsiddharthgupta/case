@@ -5,7 +5,6 @@ import Hands
 import Notes
 import Reminders
 
-/// Reminders: plain ones go to Apple's Reminders; smart ones, which wait for something on the Mac, stay in Case.
 enum ReminderTools {
     static func all(book: ReminderBook?, confirm: @escaping Confirm) -> [Tool] {
         [add, list(book), finish(book, confirm: confirm)] + (book.map { [addSmart($0)] } ?? [])
@@ -160,7 +159,6 @@ enum ReminderTools {
 
     // MARK: Times
 
-    /// "2026-11-27 18:00", "2026-11-27T18:00" or "2026-11-27" (which means 9:00), in the user's time zone.
     static func time(_ text: String, calendar: Calendar) -> Date? {
         let parts = text.trimmingCharacters(in: .whitespaces).split { $0 == "T" || $0 == " " }
         guard let first = parts.first, let day = Day(first), parts.count <= 2 else { return nil }
@@ -170,7 +168,6 @@ enum ReminderTools {
         return day.at(hour: clock[0], minute: clock[1], in: calendar)
     }
 
-    /// "Fri 27 Nov, 6:00 PM"
     private static func describe(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
     }

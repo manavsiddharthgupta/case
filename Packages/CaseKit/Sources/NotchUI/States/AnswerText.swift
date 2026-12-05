@@ -1,21 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// An answer's text split into what the notch draws differently: paragraphs, lists with their markers hanging
-/// to the left, quotes, which are drafts the user may send, and code: those two get a card of their own with Copy.
 enum AnswerBlock: Equatable {
     struct Item: Equatable {
-        /// "•" for any bullet, or the number as written, like "2.".
         var marker: String
         var text: String
-        /// 0 for a top-level item, 1 for one under it, and so on.
         var level: Int
     }
 
     case paragraph(String)
     case list([Item])
     case quote(String)
-    /// A command or code, kept exactly as written.
     case code(String)
 
     static func blocks(_ text: String) -> [AnswerBlock] {
@@ -58,11 +53,9 @@ enum AnswerBlock: Equatable {
             } else if line.trimmingCharacters(in: .whitespaces).isEmpty {
                 flush()
             } else if let heading = line.wholeMatch(of: /\s*#{1,6}\s+(.+)/) {
-                // Headings aren't asked for; if one comes, it reads as a bold line of its own.
                 flush()
                 blocks.append(.paragraph("**\(heading.output.1)**"))
             } else if !items.isEmpty, line.first == " " {
-                // A wrapped list item continues on an indented line.
                 items[items.count - 1].text += " " + line.trimmingCharacters(in: .whitespaces)
             } else {
                 if !items.isEmpty || quote != nil { flush() }
@@ -70,14 +63,11 @@ enum AnswerBlock: Equatable {
             }
         }
         flush()
-        // A block still open when the answer ends, as it streams in, shows what has come so far.
         if let lines = code { blocks.append(.code(lines.joined(separator: "\n"))) }
         return blocks
     }
 }
 
-/// The answer's words, drawn for reading at a glance: a little larger than the rest of the notch, with air
-/// between letters and lines, and paragraphs set apart by space rather than a whole empty line.
 struct AnswerText: View {
     var text: String
 
@@ -120,7 +110,6 @@ struct AnswerText: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Inline markdown, with bold set to semibold: full bold, white on black, reads heavier than it is.
     static func styled(_ text: String) -> AttributedString {
         var styled = AnswerView.markdown(text)
         for run in styled.runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
@@ -130,13 +119,11 @@ struct AnswerText: View {
         return styled
     }
 
-    /// What Copy puts on the clipboard: the words without their markdown.
     static func plain(_ text: String) -> String {
         String(AnswerView.markdown(text).characters)
     }
 }
 
-/// A draft message or a command from the answer, set apart so it's clear what to send or run, with Copy.
 private struct QuoteCard: View {
     var text: String
     var isCode = false

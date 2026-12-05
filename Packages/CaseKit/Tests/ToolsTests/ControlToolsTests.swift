@@ -59,7 +59,6 @@ struct ControlToolsTests {
     }
 }
 
-/// What Claude reads with a picture, and after an action when no picture can be taken.
 struct PictureReplyTests {
     @Test func aPictureSaysItsSizeAndWhetherItHasNumbers() {
         let numbered = Control.Picture(data: Data(), width: 1280, height: 720, numbers: 9)
@@ -77,7 +76,6 @@ struct PictureReplyTests {
     }
 }
 
-/// The click tool takes a number or a spot, never both.
 struct ClickInputTests {
     private let click = Toolbox.tools(notes: nil, reminders: nil) { _ in false }.first { $0.name == "click" }!
 

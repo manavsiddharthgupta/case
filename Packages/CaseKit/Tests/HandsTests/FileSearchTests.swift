@@ -52,7 +52,6 @@ struct FileSearchTests {
     }
 }
 
-/// Searches this Mac for real. Run with CASE_LIVE=1.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] != nil))
 struct LiveFileSearchTests {
     @Test func searchSkipsDependenciesAndIsQuick() async {

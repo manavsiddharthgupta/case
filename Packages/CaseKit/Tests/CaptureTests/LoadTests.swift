@@ -2,7 +2,6 @@
 import Foundation
 import Testing
 
-/// Lots of files at once, a restart half way, and files changing under Capture's feet.
 struct LoadTests {
     @Test func fiveHundredFilesAtOnce() async throws {
         let world = World()

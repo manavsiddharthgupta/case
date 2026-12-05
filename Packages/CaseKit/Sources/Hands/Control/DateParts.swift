@@ -1,17 +1,13 @@
 import ApplicationServices
 import Foundation
 
-/// The day, month and year boxes inside a date field, in the order the field shows them. A date can't be set
-/// in one go; it's typed box by box, starting from the first, so the order decides which digits go where.
 struct DateParts {
     enum Part: String, CaseIterable {
         case day, month, year
 
-        /// How many digits a person types into it.
         var width: Int { self == .year ? 4 : 2 }
     }
 
-    /// The boxes, in the order they show.
     let boxes: [(part: Part, element: AXUIElement, value: String)]
 
     init(in field: AXUIElement) {
@@ -29,8 +25,6 @@ struct DateParts {
         boxes = zip(order, found).map { ($0, $1.element, $1.value) }
     }
 
-    /// "1995-04-12" once every box is set, so the order never needs guessing. Empty when none is; a half-set
-    /// date shows its boxes, like "12/–/– (day/month/year)".
     var shown: String {
         let numbers = Dictionary(boxes.compactMap { box in Int(box.value).flatMap { $0 > 0 ? (box.part, $0) : nil } }) { first, _ in first }
         if numbers.isEmpty { return "" }
@@ -45,8 +39,6 @@ struct DateParts {
         String(format: "%04d-%02d-%02d", year, month, day)
     }
 
-    /// Which box is which. Chrome labels them "Day …", "Month …", "Year …"; in other languages the Mac's own
-    /// date order is used.
     static func order(labels: [String], locale: Locale = .current) -> [Part] {
         let named = labels.compactMap { label in
             Part.allCases.first { label.lowercased().hasPrefix($0.rawValue) }
@@ -55,7 +47,6 @@ struct DateParts {
         return localOrder(locale)
     }
 
-    /// The order the Mac writes dates in: day first in India and the UK, month first in the US.
     static func localOrder(_ locale: Locale) -> [Part] {
         let format = DateFormatter.dateFormat(fromTemplate: "ddMMyyyy", options: 0, locale: locale) ?? "dd/MM/yyyy"
         let place: [Part: String.Index] = [
@@ -64,7 +55,6 @@ struct DateParts {
         return place.count == 3 ? Part.allCases.sorted { place[$0]! < place[$1]! } : [.day, .month, .year]
     }
 
-    /// The digits to type for a date, box by box: "12041995" for 12 April 1995 in day-month-year order.
     static func digits(year: Int, month: Int, day: Int, order: [Part]) -> String {
         order.map { part in
             let number = switch part {

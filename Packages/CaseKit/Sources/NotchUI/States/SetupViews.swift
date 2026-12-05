@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Permission setup: the checklist of what Case needs, a question kept until setup is done, and the card that
-/// says Case is ready.
 struct SetupView: View {
     var setup: Setup
     var onButton: (SetupButton) -> Void
@@ -34,8 +32,6 @@ struct SetupChecklist: View {
 
     static let rowsShown = 3
 
-    /// Three rows, so the notch stays small: the last one done, the one to act on, and the next. At the start and
-    /// the end, the first or last three.
     static func shown(_ rows: [SetupRow]) -> [SetupRow] {
         guard rows.count > rowsShown else { return rows }
         let current = rows.firstIndex { !$0.isDone } ?? rows.count - 1
@@ -55,7 +51,6 @@ struct SetupChecklist: View {
                 Text(row.title).font(Theme.title).foregroundStyle(isActive(row) ? Theme.ink : Theme.muted)
                 Text(row.why).font(Theme.detail).foregroundStyle(Theme.muted).lineLimit(2)
             }
-            // The text takes the row's room, so it only wraps when it has to; the button keeps its size at the end.
             .frame(maxWidth: .infinity, alignment: .leading)
             switch row.state {
             case .current(let action): Button(action) { onButton(.primary) }.buttonStyle(.primary).fixedSize()

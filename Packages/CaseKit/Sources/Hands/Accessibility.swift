@@ -23,9 +23,7 @@ public enum ScreenError: LocalizedError {
     }
 }
 
-/// The Accessibility calls page reading and clicking share. Case already has Accessibility for its hotkey.
 enum Accessibility {
-    /// An app's front window, and the web page inside it when it's a browser or Electron app.
     struct Window {
         var app: String
         var title: String
@@ -39,7 +37,6 @@ enum Accessibility {
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 1)
         let isChromium = isChromium(app)
-        // Chrome and Electron build their page tree only for assistive apps, and only for a window that's showing.
         let isFirstAsk = isChromium && switchedOn.withLock { $0.insert(app.processIdentifier).inserted }
         if isFirstAsk {
             AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
@@ -47,7 +44,6 @@ enum Accessibility {
         }
         guard let window = standardWindow(of: root) else { throw ScreenError.noWindow(name) }
         var title: String = value(window, kAXTitleAttribute) ?? ""
-        // "Page – Audio playing - Google Chrome – Profile" → "Page – Audio playing"
         if let suffix = title.range(of: " - \(name)") { title = String(title[..<suffix.lowerBound]) }
 
         let page = isFirstAsk ? await waitForWebArea(in: window) : webArea(in: window)
@@ -55,10 +51,8 @@ enum Accessibility {
         return Window(app: name, title: title, element: window, page: page)
     }
 
-    /// Chromium apps already asked to build their page tree, so only the first ask waits for it.
     private static let switchedOn = Mutex<Set<pid_t>>([])
 
-    /// The window the user works in. The focused one can be a popup, like Chrome's address suggestions.
     private static func standardWindow(of root: AXUIElement) -> AXUIElement? {
         let isStandard = { (window: AXUIElement) in value(window, kAXSubroleAttribute) == kAXStandardWindowSubrole as String }
         let candidates = [value(root, kAXFocusedWindowAttribute), value(root, kAXMainWindowAttribute)].compactMap { $0 as AXUIElement? }
@@ -66,7 +60,6 @@ enum Accessibility {
         return candidates.first(where: isStandard) ?? candidates.first
     }
 
-    /// The page itself in a browser window, without the tab strip and toolbar around it.
     private static func webArea(in window: AXUIElement) -> AXUIElement? {
         var queue = [window], seen = 0
         while !queue.isEmpty, seen < 2_000 {
@@ -78,7 +71,6 @@ enum Accessibility {
         return nil
     }
 
-    /// The first time, a Chromium app can take a few seconds to build the page tree.
     private static func waitForWebArea(in window: AXUIElement) async -> AXUIElement? {
         for _ in 0..<30 {
             if let area = webArea(in: window) { return area }
@@ -87,7 +79,6 @@ enum Accessibility {
         return nil
     }
 
-    /// Chrome, Edge, Brave, Arc and Electron apps all ship a "Helper (Renderer)" app inside.
     static func isChromium(_ app: NSRunningApplication) -> Bool {
         guard let frameworks = app.bundleURL?.appending(path: "Contents/Frameworks"),
               let items = FileManager.default.enumerator(at: frameworks, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
@@ -101,7 +92,6 @@ enum Accessibility {
 
     // MARK: Attributes
 
-    /// An element that can be told apart from others. Chrome reaches some, like its toolbar, by more than one path.
     struct Element: Hashable, @unchecked Sendable {
         let element: AXUIElement
 
@@ -123,7 +113,6 @@ enum Accessibility {
         "AXFrame", kAXChildrenAttribute, kAXEnabledAttribute,
     ]
 
-    /// One round trip to the app per element instead of one per attribute.
     static func attributes(of element: AXUIElement) -> Attributes {
         var values: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(element, wanted as CFArray, [], &values) == .success,

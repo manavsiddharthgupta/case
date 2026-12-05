@@ -4,7 +4,6 @@ import CaseCore
 import SwiftUI
 import Testing
 
-/// Draws the mark and notch views to PNGs for a visual check. Run with CASE_RENDER=<folder>.
 @MainActor
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_RENDER"] != nil))
 struct RenderExport {
@@ -19,7 +18,6 @@ struct RenderExport {
     }
 
     @Test func cursor() throws {
-        // On a white page and a dark one, where it has to show up on both.
         let pair = HStack(spacing: 0) {
             CaseCursorView().padding(20).background(.white)
             CaseCursorView().padding(20).background(Color(white: 0.12))
@@ -88,9 +86,6 @@ struct RenderExport {
         }, "meeting 5 during a chat")
     }
 
-    /// Answers written around many tool steps, spaced every way Claude can space them: none should show a gap.
-    /// The first eight are answers as Case's reader puts them together; the last four are messy text the notch
-    /// tidies itself, in case any ever gets through.
     @Test func answerSpacing() throws {
         func notch(_ question: String, _ answer: String, step: String? = nil) -> some View {
             let model = NotchModel()
@@ -139,8 +134,6 @@ struct RenderExport {
         }
     }
 
-    /// The notch on a full-size screen like the user's, 1470 × 956, for a short answer up to the tallest it gets.
-    /// Each picture's name says how much of the screen the notch takes.
     @Test func notchHeights() throws {
         let screen = CGSize(width: 1470, height: 956)
         func notch(_ question: String, _ answer: String, typing: Bool = false) -> NotchView {
@@ -168,7 +161,6 @@ struct RenderExport {
             ("everything at once, typing a follow-up", notch(longQuestion, String(repeating: paragraph + "\n\n", count: 8), typing: true)),
         ]
         for (index, item) in cases.enumerated() {
-            // Measured once the question and the line below have told the answer how much room they take.
             let measured = NSHostingView(rootView: item.view.frame(width: Theme.width + 2 * Theme.padding))
             measured.frame.size = measured.fittingSize
             measured.layoutSubtreeIfNeeded()
@@ -190,8 +182,6 @@ struct RenderExport {
         }
     }
 
-    /// A long answer's fade, at each place it can be scrolled to. The notch opens at an answer's end, so only its
-    /// top fades; scrolled up, the bottom fades too, and at the very top only the bottom does.
     @Test func answerFades() throws {
         let paragraph = "The **Virupaksha Temple** is the oldest, from the 7th century, and still in use today. "
             + "The **Vittala Temple** has the stone chariot and the musical pillars that ring when tapped."
@@ -206,12 +196,9 @@ struct RenderExport {
         model.mode = .conversation
         try saveDrawn(NotchView(model: model, confirmations: Confirmations()) { _ in }.frame(width: 540, height: 300, alignment: .top)
             .background(Color(white: 0.85)), "1 the notch, opened at the end - top fades")
-        // The answer area alone, as it looks scrolled to the middle and to the top.
         func area(_ alignment: Alignment, _ edges: EdgeFade.Edges) -> some View {
-            // One long paragraph, so a line is cut at both edges rather than an empty line between paragraphs.
             AnswerText.words(String(repeating: paragraph + " ", count: 6))
                 .frame(width: 440, alignment: .leading)
-                // Its full height, overflowing and clipped like a scroll view does, not shortened with an ellipsis.
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 440, height: 131, alignment: alignment)
                 .clipped()
@@ -227,7 +214,6 @@ struct RenderExport {
         try saveDrawn(area(.top, EdgeFade.Edges()), "5 before - cut off with no fade")
     }
 
-    /// Drawn the way a window draws it. ImageRenderer leaves what's inside a scroll view out, like the answer.
     private func saveDrawn(_ view: some View, _ name: String) throws {
         let host = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
         host.frame = CGRect(origin: .zero, size: host.fittingSize)
@@ -241,7 +227,6 @@ struct RenderExport {
         try data.write(to: folder.appending(path: name + ".png"))
     }
 
-    /// The window's pages, with sample chats, notes and what Case knows.
     @Test func window() throws {
         let file = URL(filePath: NSTemporaryDirectory()).appending(path: "Hampi itinerary.pdf")
         FileManager.default.createFile(atPath: file.path, contents: Data("%PDF-1.4".utf8))
@@ -318,8 +303,6 @@ struct RenderExport {
             try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
                 .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window " + name)
         }
-        // The questions under a new chat's box: Claude's from sample notes, then the ones built from records,
-        // at full width and at the narrowest window.
         let written = ["Is the CartRoute migration due?", "When is the Pirpainti train trip?", "Which trains must I cancel by 13 Dec?"]
         let built = ["When is the Airtel bill due?", "How much did I spend at Swiggy?", "What's in Rent agreement?"]
         for (name, ideas, width) in [("2b questions from Claude", written, 1180.0), ("2c questions from Claude, narrow", written, 900),
@@ -335,7 +318,61 @@ struct RenderExport {
             .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window 3b notes, a day open")
     }
 
-    /// Every meeting design, in the notch and in the window, for the user to choose from.
+    @Test func vocabularyDesigns() throws {
+        func window(_ setup: (WindowModel) -> Void) -> some View {
+            let model = NotchModel(), window = WindowModel()
+            window.name = "Manav"
+            window.claude = ClaudeStatus(state: .ready, version: "2.1.4")
+            window.aboutYou = ["Manav, a lead engineer in Bengaluru", "Works on CartRoute with Deepans"]
+            setup(window)
+            return CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16))
+        }
+        let words = [
+            VocabularyEntry(term: "Deepans", soundsLike: ["Devans"]),
+            VocabularyEntry(term: "Parakeet", soundsLike: ["Prakit", "Prakish"]),
+            VocabularyEntry(term: "CartRoute", soundsLike: ["cart root", "card route"]),
+            VocabularyEntry(term: "Pirpainti"),
+            VocabularyEntry(term: "Hampi"),
+        ]
+        try saveDrawn(window { window in
+            window.page = .aboutYou
+            window.vocabulary = words
+        }, "vocabulary 1 about you with its button")
+        try saveDrawn(window { window in
+            window.page = .aboutYou
+            window.showsVocabulary = true
+            window.vocabulary = words
+        }, "vocabulary 2 page")
+        try saveDrawn(window { window in
+            window.page = .aboutYou
+            window.showsVocabulary = true
+        }, "vocabulary 3 empty")
+        try saveDrawn(window { window in
+            window.page = .aboutYou
+            window.showsVocabulary = true
+            window.vocabulary = words + (1...130).map { VocabularyEntry(term: "Word\($0)") }
+        }, "vocabulary 4 long list")
+        try saveDrawn(window { window in
+            window.page = .chat
+            window.speechModelDownload = SpeechModelDownload(received: 307_000_000, total: 731_357_568)
+        }, "vocabulary 5 speech model downloading")
+        try saveDrawn(window { window in
+            window.page = .chat
+            window.speechModelDownload = SpeechModelDownload(received: 307_000_000, total: 731_357_568, failed: true)
+        }, "vocabulary 6 speech model didn't download")
+    }
+
+    @Test func speechModelLineKeepsItsHeight() {
+        func height(_ download: SpeechModelDownload) -> CGFloat {
+            let host = NSHostingView(rootView: SpeechModelLine(download: download, onRetry: {}).frame(width: 240))
+            return host.fittingSize.height
+        }
+        let downloading = height(SpeechModelDownload(received: 1, total: 2))
+        let failed = height(SpeechModelDownload(received: 1, total: 2, failed: true))
+        #expect(downloading == failed)
+    }
+
     @Test func meetingDesigns() throws {
         let notchSize = CGSize(width: 180, height: 32)
         func backdrop(_ view: some View) -> some View {
@@ -347,7 +384,6 @@ struct RenderExport {
             setup(model)
             return backdrop(NotchView(model: model, confirmations: Confirmations(), pointing: pointing) { _ in })
         }
-        /// The notch opened with something in it, as NotchView draws an open notch.
         func opened(width: CGFloat = Theme.width, _ content: some View) -> some View {
             backdrop(VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: notchSize.height)
@@ -390,7 +426,6 @@ struct RenderExport {
         try save(opened(MeetingDoneView(done: .sample)), "9 notes ready")
         try save(notch(pointing: true) { $0.recording = Recording(name: "Meeting", started: .now - 1810, level: 0.5) }, "10 meeting in a room, pointed at")
 
-        // The Meetings page.
         let now = try Date("2026-12-04T16:10:00+05:30", strategy: .iso8601)
         func at(_ daysAgo: Int, _ hour: Int, _ minute: Int = 0) -> Date {
             let day = Calendar.current.date(byAdding: .day, value: -daysAgo, to: Calendar.current.startOfDay(for: now))!
@@ -494,7 +529,6 @@ struct RenderExport {
                                           state: .failed)] + meetings.dropFirst()
             window.openMeeting = "f"
         }
-        // A meeting Case really took notes in, from its folder: CASE_MEETING=<the meeting's folder>.
         if let folder = ProcessInfo.processInfo.environment["CASE_MEETING"].map({ URL(filePath: $0) }),
            let notes = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "notes.json"))) as? [String: Any] {
             let names = notes["speakers"] as? [String: String] ?? [:]
@@ -523,8 +557,6 @@ struct RenderExport {
         }
     }
 
-    /// The window at its edges: nothing saved yet, Claude signed out, an answer being written, long text, a failed and
-    /// a stopped answer, and the box locked while onboarding runs in the notch.
     @Test func windowEdges() throws {
         let now = try Date("2026-12-03T14:32:00+05:30", strategy: .iso8601)
         func draw(_ name: String, _ setup: (NotchModel, WindowModel) -> Void) throws {
@@ -598,7 +630,6 @@ struct RenderExport {
         }
     }
 
-    /// Every notice about files from Downloads, built by a NoticeBoard the way the app does.
     @Test func notices() throws {
         let now = Date.now
         func file(_ title: String, _ label: String, _ amount: String? = nil, minutesAgo: Double = 0) -> NoticeBoard.SavedFile {
@@ -637,7 +668,6 @@ struct RenderExport {
         }
     }
 
-    /// A reminder over everything else the notch can show.
     @Test func reminders() async throws {
         func notch(_ confirmations: Confirmations = Confirmations(), _ setup: (NotchModel, Confirmations) -> Void) -> some View {
             let model = NotchModel()

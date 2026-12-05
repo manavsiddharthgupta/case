@@ -1,14 +1,9 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Watches the keyboard system-wide: ⌥⌘ alone as the hotkey, and Esc. Needs Accessibility.
-///
-/// Esc is only Case's while it has something Esc would stop or close: then Esc goes to Case alone, and the app in front
-/// never sees it. The rest of the time Esc belongs to the app in front, and Case doesn't react to it.
 public final class Keyboard {
-    public var onHotkey: (HotkeyGesture.Action) -> Void = { _ in }
+    public var onHotkey: (_ action: HotkeyGesture.Action, _ at: Double) -> Void = { _, _ in }
     public var onEscape: () -> Bool = { false }
-    /// Only heard while a Case window has focus, so Return never reaches Case from another app.
     public var onReturn: () -> Bool = { false }
 
     private static let hotkey: NSEvent.ModifierFlags = [.option, .command]
@@ -17,10 +12,10 @@ public final class Keyboard {
 
     private var gesture = HotkeyGesture()
     private var holdTimer: Task<Void, Never>?
+    private var pressedAt = 0.0
     private var monitors: [Any] = []
     private let escapeKey = EscapeKey()
 
-    /// Set while Case shows something Esc would stop or close.
     public var claimsEscape: Bool {
         get { escapeKey.isClaimed }
         set { escapeKey.claim(newValue) }
@@ -29,12 +24,11 @@ public final class Keyboard {
     public init() {
         escapeKey.onPress = { [weak self] in
             guard let self else { return }
-            report(gesture.otherInput())
+            report(gesture.otherInput(), at: hostSeconds())
             _ = onEscape()
         }
     }
 
-    /// Call again once Accessibility is allowed; monitors added before that hear nothing.
     public func start() {
         stop()
         let events: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown]
@@ -51,38 +45,37 @@ public final class Keyboard {
         monitors = []
     }
 
-    /// True when the event was used up and shouldn't reach the window.
     private func handle(_ event: NSEvent, isOurs: Bool) -> Bool {
         guard event.type == .flagsChanged else {
-            report(gesture.otherInput())
+            report(gesture.otherInput(), at: event.timestamp)
             guard event.type == .keyDown else { return false }
-            // A claimed Esc comes through `escapeKey`. Unclaimed, it's the app in front's, unless that's Case itself.
             if event.keyCode == Self.escape { return isOurs && !escapeKey.isClaimed && onEscape() }
             return isOurs && Self.returnKeys.contains(event.keyCode) && onReturn()
         }
         let flags = event.modifierFlags.intersection([.option, .command, .shift, .control])
         holdTimer?.cancel()
-        report(gesture.modifiersChanged(hotkeyDown: flags.isSuperset(of: Self.hotkey), extra: flags != Self.hotkey))
+        let waiting = gesture.isWaitingForHold
+        report(gesture.modifiersChanged(hotkeyDown: flags.isSuperset(of: Self.hotkey), extra: flags != Self.hotkey), at: event.timestamp)
         if gesture.isWaitingForHold {
+            if !waiting { pressedAt = event.timestamp }
             holdTimer = Task {
                 try? await Task.sleep(for: HotkeyGesture.holdDelay)
-                if !Task.isCancelled { report(gesture.holdDelayPassed()) }
+                if !Task.isCancelled { report(gesture.holdDelayPassed(), at: pressedAt) }
             }
         }
         return false
     }
 
-    private func report(_ action: HotkeyGesture.Action?) {
-        if let action { onHotkey(action) }
+    private func report(_ action: HotkeyGesture.Action?, at time: Double) {
+        if let action { onHotkey(action, time) }
     }
 }
 
-/// Esc as a system hotkey: while registered, macOS hands every Esc press to Case and to no other app. Needs no permission.
 private final class EscapeKey {
     var onPress: () -> Void = {}
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
-    private nonisolated static let id = EventHotKeyID(signature: 0x4341_5345 /* "CASE" */, id: 1)
+    private nonisolated static let id = EventHotKeyID(signature: 0x4341_5345, id: 1)
 
     var isClaimed: Bool { hotKey != nil }
 
@@ -106,7 +99,6 @@ private final class EscapeKey {
 
     fileprivate func pressed() { onPress() }
 
-    /// Whether a hotkey event is Case's Esc and not another app's hotkey.
     fileprivate nonisolated static func isOurs(_ event: EventRef?) -> Bool {
         var pressed = EventHotKeyID()
         GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &pressed)
@@ -114,7 +106,6 @@ private final class EscapeKey {
     }
 }
 
-/// Carbon calls this on the main thread.
 private let escapeHandler: EventHandlerUPP = { _, event, key in
     guard let key, EscapeKey.isOurs(event) else { return OSStatus(eventNotHandledErr) }
     let address = UInt(bitPattern: key)

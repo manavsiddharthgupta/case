@@ -2,11 +2,9 @@ import Foundation
 @testable import Reminders
 import Testing
 
-/// A pretend Mac: a clock, a Downloads folder and Messages replies the test controls.
 private final class World: @unchecked Sendable {
     var now: Date
     var files: [ArrivedFile] = []
-    /// nil means Messages can't be read.
     var replied: Bool? = false
     var replyChecks: [(address: String, since: Date)] = []
     var replyDelay: Duration = .zero
@@ -165,7 +163,6 @@ struct NoReplyReminderTests {
         #expect(detail.hasPrefix("Missed at 9:00"))
         #expect(detail.hasSuffix(" · Priya hasn't replied"))
 
-        // Slept through to the next morning: the day is named too.
         let other = World()
         let (nextDay, _) = try await setUp(other)
         other.now = other.time(21) + 11 * 3600
@@ -264,7 +261,6 @@ struct SavingTests {
         #expect(await world.book(saved: true).unfinished().isEmpty)
     }
 
-    /// A file from when the 9 am card existed: its card and the morning date are dropped, the rest still works.
     @Test func aFileFromBeforeKeepsWhatItCanRead() async throws {
         let world = World()
         try Data(#"""

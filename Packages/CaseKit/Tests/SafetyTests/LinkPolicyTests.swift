@@ -23,7 +23,6 @@ struct LinkPolicyTests {
     }
 }
 
-/// The link a note keeps of a web page: enough to open it again, and nothing that signs anyone in.
 struct LinkKeepingTests {
     private func kept(_ address: String) -> String? {
         URL(string: address).flatMap(LinkPolicy.forNotes)?.absoluteString

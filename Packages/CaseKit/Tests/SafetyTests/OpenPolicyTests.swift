@@ -9,10 +9,10 @@ struct OpenPolicyTests {
     }
 
     @Test(arguments: [
-        "sh", "command", "tool", "py", "js", "scpt", "applescript", "jar", // run code
-        "dmg", "pkg", "mobileconfig", // install things or change settings
-        "webloc", "inetloc", "fileloc", "url", // point somewhere else
-        "terminal", "workflow", "shortcut", // run in another app
+        "sh", "command", "tool", "py", "js", "scpt", "applescript", "jar",
+        "dmg", "pkg", "mobileconfig",
+        "webloc", "inetloc", "fileloc", "url",
+        "terminal", "workflow", "shortcut",
     ])
     func filesThatRunInstallOrRedirectAreRefused(_ fileExtension: String) {
         #expect(OpenPolicy.check(type: UTType(filenameExtension: fileExtension)) != .open)

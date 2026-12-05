@@ -3,21 +3,15 @@ import Brain
 import CoreGraphics
 import Hands
 
-/// What setup needs from the Mac: where each thing stands, asking for it, and opening what helps. The app uses
-/// `live`; tests put in their own, so every step of setup can be tried without touching the Mac's permissions.
 public struct SetupSystem {
     public var claudeStatus: () async -> ClaudeCLI.Status
-    /// Checked without asking.
     public var state: (Permission) async -> PermissionState
-    /// Asks the Mac's way: its pop-up, or System Settings. See `Permissions.ask`.
     public var ask: (Permission) async -> Asked
     public var isAvailable: (Permission) -> Bool
-    /// Screen Recording only lets a Case opened after it was switched on see windows.
     public var screenAtLaunch: Bool
     public var installClaude: () -> Void
     public var openTerminal: () -> Void
     public var reopen: () -> Void
-    /// What has to outlast a reopen.
     public var memory: SetupMemory
 
     public init(claudeStatus: @escaping () async -> ClaudeCLI.Status, state: @escaping (Permission) async -> PermissionState,
@@ -35,7 +29,6 @@ public struct SetupSystem {
         self.memory = memory
     }
 
-    /// This Mac, as Case finds it at launch.
     public static func live() -> SetupSystem {
         SetupSystem(
             claudeStatus: { await ClaudeCLI.status() },
@@ -52,8 +45,6 @@ public struct SetupSystem {
         )
     }
 
-    /// Opens Case again once this one has quit: opened while it's still closing, the Mac would only bring the closing
-    /// one forward. Gives up waiting after 10 seconds.
     private static func reopenCase() {
         let relaunch = Process()
         relaunch.executableURL = URL(filePath: "/bin/sh")
@@ -64,13 +55,10 @@ public struct SetupSystem {
     }
 }
 
-/// What setup keeps across a reopen: a question held until it's done, and which apps said yes. The app keeps it in
-/// its settings; tests keep it in memory only, so they leave nothing behind.
 public final class SetupMemory {
     private let defaults: UserDefaults?
     private var values: [String: Any] = [:]
 
-    /// Kept in `defaults`, or with none, only while this lives.
     public init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
     }

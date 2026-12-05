@@ -1,9 +1,6 @@
 import Brain
 import Foundation
 
-/// Changing what Case knows about the user by telling it, like "Saurabh is a colleague, not a friend": Claude
-/// rewrites the list with the change made and every other line left as it was. It has no tools, so a request can't
-/// reach anything but the list.
 public enum AboutYouChange {
     public enum Failure: LocalizedError, Equatable {
         case nothingAsked
@@ -19,7 +16,6 @@ public enum AboutYouChange {
         }
     }
 
-    /// The list, changed. `ask` is Claude, given the request and its instructions.
     public static func apply(_ request: String, to lines: [String],
                              ask: (String, String) async throws -> String = { try await ClaudeCLI.complete($0, instructions: $1) })
         async throws -> [String] {
@@ -29,12 +25,10 @@ public enum AboutYouChange {
         let reply = try await ask("The list now:\n\(list)\n\nWhat the user wants changed:\n\(request)", instructions)
         let changed = parse(reply)
         guard !changed.isEmpty || isAskingToClear(request) else { throw Failure.noList }
-        // A slip that drops most of the list is caught, unless the user asked for that.
         if lines.count >= 4, changed.count < lines.count / 2, !isAskingToRemove(request) { throw Failure.tooMuchGone }
         return changed
     }
 
-    /// The list from Claude's reply: its "- " lines, without a code fence or anything said around them.
     static func parse(_ reply: String) -> [String] {
         let lines = reply.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         let listed = lines.filter { $0.hasPrefix("- ") || $0.hasPrefix("* ") || $0.hasPrefix("• ") }
@@ -51,7 +45,6 @@ public enum AboutYouChange {
         isAskingToRemove(request) && request.lowercased().firstMatch(of: /\b(all|everything|sab|whole)\b/) != nil
     }
 
-    /// Lines that weren't there before, to show what changed.
     public static func newLines(_ after: [String], comparedWith before: [String]) -> Set<String> {
         Set(after).subtracting(before)
     }

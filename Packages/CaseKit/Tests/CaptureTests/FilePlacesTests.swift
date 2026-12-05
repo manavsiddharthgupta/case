@@ -3,12 +3,10 @@ import Foundation
 import Notes
 import Testing
 
-/// Finding a noted download again after the user moved, renamed, replaced, edited or deleted it.
 struct FilePlacesTests {
     private let world = World()
     private let fileManager = FileManager.default
 
-    /// Spotlight, played by a look through the test's own folders for files with that name.
     private var search: FilePlaces.Search {
         let root = world.root
         return { name in
@@ -27,7 +25,6 @@ struct FilePlacesTests {
         return url
     }
 
-    /// Notes an Airtel bill from Downloads, the way Case does, and gives back its note and where the note says it is.
     private func notedBill(_ places: FilePlaces, name: String = "airtel_bill.pdf") async throws -> (note: Entry, noted: URL) {
         try Sample.pdf(name, pages: ["Airtel Broadband\nAmount due Rs 649\nLate fee Rs 100"], in: world.downloads)
         await world.capturer(places: places).scan()
@@ -53,7 +50,6 @@ struct FilePlacesTests {
     @Test func aFileMovedWithoutItsBookmarkIsFoundByNameAndContents() async throws {
         let places = places()
         let (note, noted) = try await notedBill(places)
-        // Copied, so the bookmark can't follow it, then the original deleted: only the name and contents are left.
         let elsewhere = try folder("Desktop").appending(path: noted.lastPathComponent)
         try fileManager.copyItem(at: noted, to: elsewhere)
         try fileManager.removeItem(at: noted)
@@ -109,7 +105,6 @@ struct FilePlacesTests {
     }
 
     @Test func aNoteFromBeforeBookmarksIsCheckedWithTheLedgersFingerprint() async throws {
-        // Noted with no FilePlaces at all, as every download was before this.
         let (note, noted) = try await notedBill(FilePlaces(url: nil, ledger: nil))
         let elsewhere = try folder("Documents").appending(path: noted.lastPathComponent)
         try fileManager.moveItem(at: noted, to: elsewhere)

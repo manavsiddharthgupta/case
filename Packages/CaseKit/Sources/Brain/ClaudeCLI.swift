@@ -1,33 +1,26 @@
 import CaseCore
 import Foundation
 
-/// Finds the user's own `claude` and checks it's ready to answer.
 public enum ClaudeCLI {
     public enum Status: Sendable {
         case ready, notInstalled, signedOut
     }
 
-    /// An answer Case can't read counts as ready, so a change in Claude Code's output never locks Case out.
     public static func status() async -> Status {
         guard let claude = await locate() else { return .notInstalled }
         let reply = try? JSON(data: await output(of: claude, ["auth", "status"]))
         return reply?["loggedIn"]?.bool == false ? .signedOut : .ready
     }
 
-    /// The version of the user's Claude Code, like "2.1.4".
     public static func version() async -> String? {
         guard let claude = await locate() else { return nil }
         return versionNumber(in: String(decoding: await output(of: claude, ["--version"]), as: UTF8.self))
     }
 
-    /// "2.1.4 (Claude Code)" is "2.1.4"; anything else is nil.
     static func versionNumber(in text: String) -> String? {
         text.firstMatch(of: /\d+(\.\d+)+/).map { String($0.output.0) }
     }
 
-    /// One answer from a small model with no tools, for jobs like a day's summary. The text goes in on
-    /// stdin, so it never shows in the process list. A stuck call would hold up every later run, so it's stopped
-    /// after `timeout`.
     @concurrent
     public static func complete(_ text: String, instructions: String, model: String = "haiku",
                                 timeout: Duration = .seconds(90)) async throws -> String {
@@ -59,7 +52,6 @@ public enum ClaudeCLI {
         return answer.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Apps opened from Finder don't get the shell's PATH, so known spots come first.
     static func locate() async -> URL? {
         let home = URL.homeDirectory.path
         let known = ["\(home)/.local/bin/claude", "\(home)/.claude/local/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]

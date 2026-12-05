@@ -4,7 +4,6 @@ import Testing
 
 struct ScrollToolTests {
     @Test func aScreenfulKeepsALineOrTwoInView() {
-        // 300 points showing of 1,200: a screenful is 0.9 × 300 of the 900 that can scroll.
         #expect(abs(Control.barPosition(from: 0, .down, shown: 300, whole: 1_200) - 0.3) < 0.0001)
         #expect(abs(Control.barPosition(from: 0.5, .up, shown: 300, whole: 1_200) - 0.2) < 0.0001)
     }
@@ -32,7 +31,6 @@ struct ScrollToolTests {
     }
 }
 
-/// Scrolling at a spot, as Claude reads it.
 struct SpotScrollToolTests {
     @Test func theWheelSaysThePictureShowsWhetherItMoved() {
         #expect(ControlTools.describe(.wheeled, .up).hasPrefix("Turned the scroll wheel up there."))

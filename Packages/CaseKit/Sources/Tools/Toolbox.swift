@@ -8,7 +8,6 @@ import Notes
 import Reminders
 import Safety
 
-/// Every tool Claude can call, and how each call is shown as a step in the notch.
 public enum Toolbox {
     public static func tools(notes: NotesStore?, places: FilePlaces? = nil, reminders: ReminderBook?, meetings: MeetingStore? = nil,
                              confirm: @escaping Confirm) -> [Tool] {
@@ -18,8 +17,6 @@ public enum Toolbox {
         return (tools + memory).map(recorded)
     }
 
-    /// Each call goes into the activity log in full, as part of the question being answered: everything sent and
-    /// everything that came back, with passwords, card numbers and codes hidden. A picture is noted, not kept.
     private static func recorded(_ tool: Tool) -> Tool {
         var recorded = tool
         recorded.run = { input in
@@ -35,7 +32,6 @@ public enum Toolbox {
         return recorded
     }
 
-    /// The same value with every string in it passed through `Redaction.hidingAll`.
     static func hidingSecrets(in value: JSON) -> JSON {
         switch value {
         case .string(let text): .string(Redaction.hidingAll(in: text))
@@ -83,7 +79,6 @@ public enum Toolbox {
         }
     }
 
-    /// The words, so a second try reads differently from the first: Searching for "resume", then "CV".
     private static func searchLabel(_ input: JSON) -> String {
         if let words = input["words"]?.string?.trimmingCharacters(in: .whitespaces), !words.isEmpty {
             return "Searching for \u{201C}\(words)\u{201D}"
@@ -92,20 +87,16 @@ public enum Toolbox {
         return "Searching your files"
     }
 
-    /// The name of the control a click or fill is about: from the last list ("Submit application"), or what Claude
-    /// says is at the spot it clicks ("Riya's chat").
     private static func controlLabel(_ input: JSON) -> String? {
         let label = input["number"]?.int.flatMap(Control.label(of:)) ?? input["name"]?.string
         return label.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// "Using File › Export…", or "Looking at the menus".
     private static func menuLabel(_ input: JSON) -> String {
         let path = ControlTools.menuPath(input["path"]?.string ?? "")
         return path.isEmpty ? "Looking at the menus" : "Using " + Control.written(path)
     }
 
-    /// "Scrolling down", "Scrolling to the top".
     private static func scrollLabel(_ input: JSON) -> String {
         switch input["direction"]?.string.flatMap(Control.ScrollDirection.init) {
         case .top: "Scrolling to the top"
@@ -115,7 +106,6 @@ public enum Toolbox {
         }
     }
 
-    /// "Typing in Full name", "Choosing India", "Setting Date of birth". What's typed isn't shown.
     private static func fillLabel(_ input: JSON) -> String {
         let label = controlLabel(input)
         return switch input["number"]?.int.flatMap(Control.kind(of:)) {
@@ -134,14 +124,12 @@ public enum Toolbox {
         }
     }
 
-    /// A JSON schema for a tool's input. Properties are required unless listed in `optional`.
     static func schema(_ properties: [String: JSON], optional: Set<String> = []) -> JSON {
         let required = properties.keys.filter { !optional.contains($0) }.sorted()
         return ["type": "object", "properties": .object(properties), "required": .array(required.map(JSON.string))]
     }
 }
 
-/// Keys as people say them in the notch: "Return", "⌘S", "Tab Tab".
 enum KeysLabel {
     private static let symbols = ["ctrl": "⌃", "option": "⌥", "shift": "⇧", "cmd": "⌘"]
 

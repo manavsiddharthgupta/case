@@ -2,7 +2,6 @@
 import Foundation
 import Testing
 
-/// The chat history's edges: months, missing and broken files, chats picked up again, odd text.
 struct ChatLogEdgeTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "activity-edge-\(UUID().uuidString)")
     private var calendar: Calendar {
@@ -40,7 +39,6 @@ struct ChatLogEdgeTests {
     }
 
     @Test func theMonthIsTheMacsNotUTCs() {
-        // 20:00 UTC on 30 November is 1 December in India.
         let file = ActivityLog.monthFile(for: at("2026-11-30T20:00:00Z"), in: folder, calendar: calendar)
         #expect(file.lastPathComponent == "2026-12.jsonl")
     }

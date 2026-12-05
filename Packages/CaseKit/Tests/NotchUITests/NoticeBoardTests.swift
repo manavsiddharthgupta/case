@@ -2,7 +2,6 @@ import Foundation
 @testable import NotchUI
 import Testing
 
-/// What the notch shows about files Case read, in every situation.
 struct NoticeBoardTests {
     private let now = Date(timeIntervalSinceReferenceDate: 817_000_000)
 

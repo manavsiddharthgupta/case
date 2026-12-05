@@ -1,5 +1,6 @@
 import AppKit
 import CaseCore
+import Input
 import NotchUI
 import SwiftUI
 
@@ -20,13 +21,10 @@ struct CaseApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
         .defaultSize(width: 1180, height: 760)
-        // Case starts in the notch; the window opens only when asked for.
         .defaultLaunchBehavior(.suppressed)
     }
 }
 
-/// Case's mark in the menu bar. It's always there, so it's what hands the assistant a way to open the window,
-/// like Open notes in the notch does.
 private struct MenuBarMark: View {
     let assistant: Assistant
     @Environment(\.openWindow) private var openWindow
@@ -42,7 +40,6 @@ private struct MenuBarMark: View {
     }
 }
 
-/// The menu under Case's mark in the menu bar: what Case is doing, and the few things worth a click.
 private struct CaseMenu: View {
     static let window = "main"
     let assistant: Assistant
@@ -84,7 +81,6 @@ private struct CaseMenu: View {
             .keyboardShortcut("q")
     }
 
-    /// Case lives in the menu bar, so its window has to be brought to the front, or it opens behind the app in use.
     private func show(_ page: WindowModel.Page) {
         assistant.show(page)
         openWindow(id: Self.window)
@@ -99,6 +95,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         Task { await assistant.start() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        Parakeet.closeForQuit()
+        OpenMicrophone.shared.stop()
     }
 
     @objc private func screensChanged() {

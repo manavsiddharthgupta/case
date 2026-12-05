@@ -18,7 +18,6 @@ struct NoticeView: View {
         }
     }
 
-    /// "From Downloads:" leads, and a long title wraps under it rather than pushing it out.
     private var title: Text {
         notice.style == .saved ? Text("\(Text("From Downloads:").foregroundStyle(Theme.accent)) \(notice.title)") : Text(notice.title)
     }

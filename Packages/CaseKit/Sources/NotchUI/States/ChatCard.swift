@@ -1,11 +1,8 @@
 import SwiftUI
 
-/// The latest turn of the conversation, with typing and listening on the line at the bottom.
-/// Earlier turns stay in Claude's memory but aren't shown. The question stays pinned while a long answer scrolls.
 struct ChatCard: View {
     @Bindable var model: NotchModel
     @FocusState private var focused: Bool
-    /// How tall the question and the line below are now, so the answer gets the rest of the notch's room.
     @State private var questionHeight = Theme.lineHeight
     @State private var inputHeight = Theme.lineHeight
 
@@ -18,8 +15,6 @@ struct ChatCard: View {
                     AnswerScroll(exchange: latest, model: model,
                                  room: Theme.longestAnswer(screenHeight: model.screenHeight, notchHeight: model.notchSize.height,
                                                            besides: questionHeight + inputHeight))
-                        // A new turn gets a new scroll view, fades and all, so a short answer never keeps the fades
-                        // of the long one before it.
                         .id(latest.id)
                     if model.isOnboarding, case .failed = latest.status {
                         HStack {
@@ -34,8 +29,6 @@ struct ChatCard: View {
         }
     }
 
-    /// What the turn is about: the question asked, or in onboarding, a title above the user's last answer, with no ✕
-    /// since onboarding can't be closed.
     @ViewBuilder private func header(_ latest: Exchange) -> some View {
         let working = latest.status == .working
         VStack(alignment: .leading, spacing: Theme.questionGap) {
@@ -60,7 +53,6 @@ struct ChatCard: View {
         }
     }
 
-    /// Always the same height, so switching between the hint and the follow-up box doesn't move the card.
     private var input: some View {
         inputLine.frame(minHeight: Theme.lineHeight, alignment: .leading)
     }
@@ -74,7 +66,6 @@ struct ChatCard: View {
                     .lineLimit(1...5)
                     .focused($focused)
                     .onSubmit(submit)
-                    // Return asks; Shift-Return starts a new line, where the cursor is.
                     .onKeyPress(.return, phases: .down) { press in
                         guard press.modifiers.contains(.shift) else { return .ignored }
                         NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
@@ -86,14 +77,18 @@ struct ChatCard: View {
             }
         case .listening:
             Line(dot: Theme.danger, pulsing: true) {
-                NewestLines(text: model.heard.isEmpty ? "Listening…" : model.heard, limit: 4)
-                    .foregroundStyle(model.heard.isEmpty ? Theme.muted : Theme.ink)
+                if model.heard.isEmpty, model.heardDraft.isEmpty {
+                    NewestLines(text: "Listening…", limit: 4)
+                        .foregroundStyle(Theme.muted)
+                } else {
+                    NewestLines(text: model.heard, draft: model.heardDraft, limit: 4)
+                        .foregroundStyle(Theme.ink)
+                }
             } trailing: {
                 SoundBars(level: model.level, color: Theme.danger)
             }
         default:
             if model.isOnboarding {
-                // Nothing to stop or close in onboarding: the line only says how to answer, once there's a question.
                 if model.exchanges.last?.status == .done {
                     HStack(spacing: 5) {
                         Text("Tap")
@@ -141,13 +136,11 @@ struct ChatCard: View {
     }
 }
 
-/// Everything under the question: what Claude is doing, the answer with its files, and how it ended.
 struct AnswerView: View {
     var exchange: Exchange
     var lookUpFile: (String) -> FileLookup
     var onOpenFile: (URL) -> Void
     @State private var showsAllFiles = false
-    /// More cards than this fold into a "7 more files" row, so a long list never takes over the card.
     private let cardLimit = 3
 
     var body: some View {
@@ -168,7 +161,6 @@ struct AnswerView: View {
         .animation(.easeOut(duration: 0.25), value: exchange.step)
     }
 
-    /// One line that swaps as Claude works: "Thinking…", then each tool. It hides while Claude writes.
     @ViewBuilder private var status: some View {
         switch exchange.status {
         case .working where exchange.answer.isEmpty || exchange.step != nil:
@@ -178,7 +170,6 @@ struct AnswerView: View {
                 .tracking(Theme.detailTracking)
                 .foregroundStyle(Theme.muted)
                 .id(exchange.step)
-                // Gone at once: fading in place, it would sit over the answer that has already moved up into its room.
                 .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .identity))
         case .stopped:
             Text("Stopped").font(Theme.detail).foregroundStyle(Theme.muted)
@@ -195,18 +186,15 @@ struct AnswerView: View {
         return (try? AttributedString(markdown: spaced, options: options)) ?? AttributedString(spaced)
     }
 
-    /// Paragraphs one empty line apart, with nothing empty below the last, however the answer arrived.
     static func spaced(_ text: String) -> String {
         text.replacing(/\n[ \t]*(?:\n[ \t]*)+\n/, with: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
-/// A turn's answer, scrolling once it's taller than its room, and opened at its end.
 private struct AnswerScroll: View {
     var exchange: Exchange
     var model: NotchModel
     var room: CGFloat
-    /// Which edges have more text past them, to fade there instead of cutting a line in half.
     @State private var hidden = EdgeFade.Edges()
 
     var body: some View {
@@ -227,29 +215,32 @@ private struct AnswerScroll: View {
     }
 }
 
-/// Text that keeps its newest lines in view: up to `limit` lines, and past that the last `limit`, with the older
-/// words moving up out of sight under a soft fade, instead of the newest ones cut off with "…".
 struct NewestLines: View {
     var text: String
+    var draft = ""
     var limit: Int
     @State private var fullHeight: CGFloat = 0
     @State private var shownHeight: CGFloat = 0
 
     var body: some View {
-        // As tall as `limit` lines at most, and the whole text sits on its bottom edge, so what's cut off at the top
-        // is always whole lines.
-        Text(text)
+        shown
             .lineLimit(limit)
             .frame(maxWidth: .infinity, alignment: .leading)
             .hidden()
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { shownHeight = $0 }
             .overlay(alignment: .bottomLeading) {
-                Text(text)
+                shown
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { fullHeight = $0 }
             }
             .clipped()
             .edgeFade(EdgeFade.Edges(top: fullHeight > shownHeight + 1 ? 0.5 : 0))
+    }
+
+    private var shown: Text {
+        guard !draft.isEmpty else { return Text(text) }
+        let space = text.isEmpty || text.last?.isWhitespace == true || draft.first?.isWhitespace == true ? "" : " "
+        return Text(text) + Text(space + draft).foregroundStyle(Theme.muted)
     }
 }
 
@@ -281,7 +272,6 @@ private struct CardIcon: View {
     }
 }
 
-/// A short line that goes away by itself, like "Didn't catch that".
 struct HintView: View {
     var text: String
 

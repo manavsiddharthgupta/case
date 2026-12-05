@@ -42,7 +42,6 @@ struct ClaudeOutputTests {
         #expect(text == ["Let me look.", "\n\n", "Found it."])
     }
 
-    /// Ten steps that only call tools leave one paragraph break, not ten rows of empty lines.
     @Test func stepsWithoutTextLeaveNoGaps() {
         var output = ClaudeOutput()
         let start = #"{"type":"stream_event","event":{"type":"message_start"}}"#
@@ -77,7 +76,6 @@ private func think(_ text: String) -> String {
     #"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"\#(text)"}}}"#
 }
 
-/// The answer as the notch builds it: every piece of text, joined.
 private func answer(_ lines: [String]) -> String {
     var output = ClaudeOutput()
     return lines.flatMap { output.read(Data($0.utf8)) }
@@ -85,7 +83,6 @@ private func answer(_ lines: [String]) -> String {
         .joined()
 }
 
-/// The answer as the notch builds it, piece by piece, for every way Claude can space its writing around tool steps.
 struct AnswerSpacingTests {
     @Test func toolsFirstThenTextStartsWithoutAGap() {
         #expect(answer([start, start, start, say("Found it.")]) == "Found it.")

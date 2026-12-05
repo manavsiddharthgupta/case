@@ -1,7 +1,6 @@
 import Foundation
 import SQLite3
 
-/// Messages' own database, opened read-only. Reading it needs Full Disk Access.
 final class MessagesDatabase {
     struct Failure: LocalizedError {
         var message: String
@@ -36,7 +35,6 @@ final class MessagesDatabase {
         }
         self.connection = connection
         sqlite3_busy_timeout(connection, 2_000)
-        // Without Full Disk Access, opening can succeed and the first read fails.
         do {
             try query("SELECT 1 FROM message LIMIT 1") { _ in }
         } catch {

@@ -1,9 +1,5 @@
 import Foundation
 
-/// How entries are written in a note file. The hidden comment keeps everything the index needs, so it can
-/// always be rebuilt from the files.
-///
-///     - 14:05 · Bought IndiGo BLR → DEL, 12 Dec · ₹6,240 <!-- case {"amount":"6240","id":"a1b2c3d4",…} -->
 enum NoteLine {
     private struct Details: Codable {
         var id: String
@@ -31,7 +27,6 @@ enum NoteLine {
         return "- " + String(format: "%02d:%02d", time.hour ?? 0, time.minute ?? 0) + " · \(entry.text) <!-- case \(json) -->"
     }
 
-    /// Every entry in a day's file. A line typed by hand without Case's shape is still a note, at the start of the day.
     static func entries(in file: String, day: Day, name: String, calendar: Calendar) -> [Entry] {
         file.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap { number, line in
             let line = line.trimmingCharacters(in: .whitespaces)

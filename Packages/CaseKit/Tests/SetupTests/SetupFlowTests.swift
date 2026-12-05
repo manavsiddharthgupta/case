@@ -49,7 +49,6 @@ struct SetupFlowTests {
         #expect(mac.asked.isEmpty)
     }
 
-    /// Without Chrome installed, Case is ready without it.
     @Test func chromeMissingDoesntHoldCaseBack() async {
         mac.allOn()
         mac.states[.chrome] = .off
@@ -79,7 +78,6 @@ struct SetupFlowTests {
         #expect(mac.opened == ["terminal"])
     }
 
-    /// Signed out after setup: the checklist comes back.
     @Test func recheckBringsTheChecklistBack() async throws {
         mac.allOn()
         let (flow, shown) = await mac.flow()
@@ -101,7 +99,6 @@ struct SetupFlowTests {
         #expect(waiting.title == "Switch on Case in Accessibility")
         #expect(waiting.why == "Privacy & Security › Accessibility")
         #expect(waiting.state == .waiting(action: "Open Settings", sends: .primary, isWatched: true))
-        // Pressed again, it goes back to System Settings.
         await flow.pressAndSettle()
         #expect(mac.asked == [.accessibility, .accessibility])
         mac.states[.accessibility] = .on
@@ -122,7 +119,6 @@ struct SetupFlowTests {
         #expect(mac.opened == ["reopen"])
     }
 
-    /// On, but this Case opened before it was: not done until it reopens.
     @Test func screenRecordingOnAfterLaunchAsksToReopen() async throws {
         mac.on(before: .fullDiskAccess)
         mac.screenAtLaunch = false
@@ -166,7 +162,6 @@ struct SetupFlowTests {
         #expect(current(shown())?.id == "contacts")
     }
 
-    /// Nothing can be skipped: a no leaves the row, now pointing to System Settings.
     @Test func turnedDownInThePopUpStaysWithOpenSettings() async throws {
         mac.on(before: .microphone)
         mac.answers[.microphone] = .refused
@@ -176,7 +171,6 @@ struct SetupFlowTests {
         #expect(row.why == "Said no before. Switch on Case there")
         #expect(row.state == .current(action: "Open Settings"))
         #expect(!flow.isReady)
-        // Then it waits for the switch in System Settings.
         await flow.pressAndSettle()
         #expect(try self.row("microphone", shown()).state == .waiting(action: "Open Settings", sends: .primary, isWatched: true))
         mac.states[.microphone] = .on
@@ -191,7 +185,6 @@ struct SetupFlowTests {
         #expect(try row("microphone", shown()).state == .current(action: "Open Settings"))
     }
 
-    /// While the Mac's pop-up is up, another press does nothing.
     @Test func pressesWaitWhileAPopUpIsUp() async throws {
         mac.on(before: .microphone)
         let (flow, _) = await mac.flow()
@@ -223,7 +216,6 @@ struct SetupFlowTests {
         #expect(shown() == .ready)
     }
 
-    /// Closed again after asking, Chrome can't say no by itself: the no from the pop-up is kept.
     @Test func chromeTurnedDownInThePopUpPointsToSettings() async throws {
         mac.on(before: .chrome)
         mac.answers[.chrome] = .refused
@@ -234,8 +226,6 @@ struct SetupFlowTests {
         #expect(try row("chrome", shown()).state == .current(action: "Open Settings"))
     }
 
-    /// A pop-up that went unanswered, or Chrome still starting, isn't a no: the row stays on Allow. Chrome is closed,
-    /// as Case closes it again after asking, so nothing reads the real answer afterwards.
     @Test func aChromeHiccupIsntANo() async throws {
         mac.on(before: .chrome)
         mac.answers[.chrome] = .off
@@ -247,8 +237,6 @@ struct SetupFlowTests {
         #expect(row.state == .current(action: "Allow"))
     }
 
-    /// Turned down before and closed: it looks like Allow, then System Settings opens, and Check again looks once
-    /// it's switched on.
     @Test func chromeTurnedDownBeforeWaitsForCheckAgain() async throws {
         mac.on(before: .chrome)
         mac.states[.chrome] = .refused
@@ -260,7 +248,6 @@ struct SetupFlowTests {
         #expect(waiting.title == "Switch on Chrome under Case")
         #expect(waiting.why == "Privacy & Security › Automation")
         #expect(waiting.state == .waiting(action: "Check again", sends: .primary, isWatched: false))
-        // Still closed, a tick keeps it waiting.
         await flow.tick()
         #expect(try row("chrome", shown()).state == .waiting(action: "Check again", sends: .primary, isWatched: false))
         mac.states[.chrome] = .on
@@ -268,7 +255,6 @@ struct SetupFlowTests {
         #expect(try row("chrome", shown()).state == .done("On"))
     }
 
-    /// Allowed in an earlier launch, Chrome and Messages count as on even while they're closed.
     @Test func chromeAndMessagesAllowedBeforeStayOnWhileClosed() async {
         mac.on(before: .chrome)
         mac.answers[.chrome] = .on
@@ -285,7 +271,6 @@ struct SetupFlowTests {
         #expect(mac.asked == [.chrome, .messages])
     }
 
-    /// Never allowed and closed: still to do.
     @Test func chromeNeverAllowedAndClosedStillAsks() async {
         mac.on(before: .chrome)
         mac.closed = [.chrome, .messages]
@@ -295,7 +280,6 @@ struct SetupFlowTests {
         #expect(current(shown())?.state == .current(action: "Allow"))
     }
 
-    /// Turned off in System Settings since: once open, it says so, and the yes is forgotten.
     @Test func chromeTurnedOffSinceIsForgotten() async {
         mac.allOn()
         let (first, _) = await mac.flow()
@@ -312,7 +296,6 @@ struct SetupFlowTests {
         #expect(!closed.isReady)
     }
 
-    /// Reset since, like after a new build: open, Chrome says it was never asked, and that wins over the old yes.
     @Test func chromeResetWhileOpenIsntOn() async {
         mac.allOn()
         let (first, _) = await mac.flow()
@@ -334,7 +317,6 @@ struct SetupFlowTests {
         #expect(shown() == nil)
     }
 
-    /// Accessibility switched off after setup: the next question brings the checklist back on that row.
     @Test func aPermissionSwitchedOffLaterBringsTheChecklistBack() async throws {
         mac.allOn()
         let (flow, shown) = await mac.flow()
@@ -349,7 +331,6 @@ struct SetupFlowTests {
         #expect(shown() == .ready)
     }
 
-    /// A closed Chrome allowed before doesn't count as switched off.
     @Test func aClosedChromeIsStillReady() async {
         mac.allOn()
         let (flow, _) = await mac.flow()
@@ -371,7 +352,6 @@ struct SetupFlowTests {
         #expect(shown() == nil)
     }
 
-    /// Dismissed early, "Case is ready" isn't shown again while it counts down.
     @Test func readyIsShownOnlyOnce() async {
         mac.on(before: .messages)
         let flow = SetupFlow(system: mac.system)
@@ -423,7 +403,6 @@ struct SetupFlowTests {
         #expect(flow.hold("Hi") == .held(question: "Hi", detail: "Case needs Claude Code to answer. It'll answer this once it's set up."))
     }
 
-    /// Kept across a reopen, and given back once.
     @Test func aHeldQuestionSurvivesAReopenAndIsTakenOnce() async {
         let (first, _) = await mac.flow()
         _ = first.hold("What time is it?")
@@ -433,7 +412,6 @@ struct SetupFlowTests {
     }
 }
 
-/// Where setup shows in the notch: never over what the user is reading or typing.
 @MainActor
 struct SetupPlacementTests {
     private let checklist = Setup.checklist([])
@@ -453,7 +431,6 @@ struct SetupPlacementTests {
         #expect(SetupFlow.mode(showing: checklist, over: .listening, isReady: false) == .listening)
     }
 
-    /// A held question stays until setup is done; then "Case is ready" takes its place.
     @Test func aHeldQuestionStaysUntilReady() {
         #expect(SetupFlow.mode(showing: checklist, over: .setup(held), isReady: false) == .setup(held))
         #expect(SetupFlow.mode(showing: .ready, over: .setup(held), isReady: true) == .setup(.ready))

@@ -2,7 +2,6 @@ import Foundation
 @testable import Notes
 import Testing
 
-/// How a day of notes and each note are labelled in the window.
 struct NoteWordsTests {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)

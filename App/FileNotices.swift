@@ -3,8 +3,6 @@ import CaseCore
 import Foundation
 import NotchUI
 
-/// Puts what Capture did into the notch, through a `NoticeBoard`: only when the notch is free, and for as long
-/// as each notice should stay. Pointing at a notice keeps it open.
 final class FileNotices {
     private let model: NotchModel
     private let isFree: () -> Bool
@@ -40,14 +38,12 @@ final class FileNotices {
         refresh()
     }
 
-    /// Esc on a notice closes it; what was saved stays saved.
     func escape() -> Bool {
         guard case .notice = model.mode else { return false }
         close()
         return true
     }
 
-    /// The user started typing or talking over a notice: it closes, and what's waiting comes out later.
     func stepAside() {
         guard case .notice = model.mode else { return }
         closing?.cancel()
@@ -91,7 +87,6 @@ final class FileNotices {
         refresh()
     }
 
-    /// Notices held back while the notch was busy come out once it's free.
     private func waitForFreeNotch() {
         guard waiting == nil, !board.isEmpty else { return }
         waiting = Task { [weak self] in

@@ -1,6 +1,5 @@
 import Foundation
 
-/// A calendar date without a time, written "2026-11-27": a note's file name, and the dates Claude asks about.
 public struct Day: Hashable, Comparable, Sendable, CustomStringConvertible {
     public let year: Int, month: Int, day: Int
 
@@ -31,7 +30,6 @@ public struct Day: Hashable, Comparable, Sendable, CustomStringConvertible {
         Day(calendar.date(byAdding: .day, value: days, to: start(in: calendar))!, in: calendar)
     }
 
-    /// "Friday, 27 November 2026"
     public func heading(in calendar: Calendar) -> String {
         start(in: calendar).formatted(.dateTime.weekday(.wide).day().month(.wide).year())
     }

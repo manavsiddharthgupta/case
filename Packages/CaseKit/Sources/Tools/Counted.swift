@@ -1,7 +1,6 @@
 import CaseCore
 import Foundation
 
-/// One amount Claude read from a file, for `add_up`. The totals are worked out here, never by the model.
 struct Counted: Equatable {
     enum Direction: String, CaseIterable {
         case paid, received
@@ -9,7 +8,6 @@ struct Counted: Equatable {
 
     var what: String
     var amount: Decimal
-    /// An ISO code, or empty when Claude didn't say.
     var currency: String
     var direction: Direction
 
@@ -25,13 +23,6 @@ struct Counted: Equatable {
         self.init(what: what, amount: amount, currency: json["currency"]?.string?.uppercased() ?? "", direction: direction)
     }
 
-    /// The totals, paid and received apart, then everything that went into them:
-    ///
-    ///     Paid: ₹1,061.00 (2)
-    ///     Received: ₹2,000.00 (1)
-    ///
-    ///     Counted:
-    ///     - Swiggy, 5 Oct · paid ₹412.00
     static func summary(of items: [Counted]) -> String {
         let totals = Direction.allCases.compactMap { direction -> String? in
             let these = items.filter { $0.direction == direction }

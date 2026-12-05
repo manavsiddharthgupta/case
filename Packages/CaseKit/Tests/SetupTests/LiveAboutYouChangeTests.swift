@@ -2,7 +2,6 @@ import Foundation
 @testable import Setup
 import Testing
 
-/// Telling the real Claude what to change. Run with CASE_LIVE=1; nothing is saved.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] != nil))
 struct LiveAboutYouChangeTests {
     private let lines = ["Name: Manav Gupta, goes by Manav", "Work: software engineer, lead engineer (prefers not to share company name)",

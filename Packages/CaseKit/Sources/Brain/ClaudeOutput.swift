@@ -1,7 +1,6 @@
 import CaseCore
 import Foundation
 
-/// Reads the lines `claude --output-format stream-json` prints and keeps only what Case shows.
 struct ClaudeOutput {
     enum Item: Equatable {
         case started(model: String, servers: [String: String])
@@ -10,10 +9,7 @@ struct ClaudeOutput {
     }
 
     private var turnHasText = false
-    /// A message has started since the last text. Its paragraph break waits for its text: most messages after a
-    /// tool step are only another tool call, and a break for each would leave rows of empty lines.
     private var breakPending = false
-    /// How many line breaks the text so far ends with, so a paragraph break never stacks on Claude's own.
     private var endingBreaks = 0
 
     mutating func read(_ line: Data) -> [Item] {
@@ -30,7 +26,6 @@ struct ClaudeOutput {
             return streamEvent(json["event"] ?? .null)
 
         case "assistant":
-            // Tool calls are taken from the finished message, where their input is complete.
             let blocks = json["message"]?["content"]?.array ?? []
             return blocks.compactMap { block in
                 guard block["type"]?.string == "tool_use", let name = block["name"]?.string else { return nil }
@@ -52,14 +47,12 @@ struct ClaudeOutput {
     private mutating func streamEvent(_ event: JSON) -> [Item] {
         switch event["type"]?.string {
         case "message_start" where turnHasText:
-            // A new message after a tool step starts a new paragraph instead of running on, once it has text.
             breakPending = true
             return []
         case "content_block_delta":
             guard event["delta"]?["type"]?.string == "text_delta", var text = event["delta"]?["text"]?.string else { return [] }
             var items: [Item] = []
             if breakPending {
-                // The new paragraph starts at its first word, one empty line after the last, however Claude spaced it.
                 text = String(text.drop(while: \.isNewline))
                 guard !text.isEmpty else { return [] }
                 breakPending = false

@@ -3,8 +3,6 @@ import Foundation
 @testable import NotchUI
 import Testing
 
-/// The window's rules that aren't drawing: how old a chat reads, what a search finds, what comes back after a hint,
-/// and how a saved chat comes back.
 struct WindowLogicTests {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)

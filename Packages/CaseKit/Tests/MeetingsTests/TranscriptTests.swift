@@ -2,7 +2,6 @@ import Foundation
 @testable import Meetings
 import Testing
 
-/// The transcript made readable, and meetings kept on disk.
 struct TranscriptTests {
     private func line(_ side: TranscriptLine.Side, _ start: Double, _ text: String, end: Double? = nil) -> TranscriptLine {
         TranscriptLine(side: side, start: start, end: end ?? start + 3, text: text)

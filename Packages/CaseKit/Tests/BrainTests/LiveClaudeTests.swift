@@ -5,7 +5,6 @@ import Foundation
 import Synchronization
 import Testing
 
-/// Runs the real `claude` with Case's real tool server. Uses the subscription, so only with CASE_LIVE=1.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] == "1"), .serialized)
 struct LiveClaudeTests {
     private func agent(with tools: [Tool]) async throws -> (ClaudeAgent, ToolServer) {
@@ -54,7 +53,6 @@ struct LiveClaudeTests {
         await agent.reset()
     }
 
-    /// A white picture with one big word on it.
     private static func picture(of word: String) -> Data {
         let image = NSImage(size: NSSize(width: 600, height: 300), flipped: false) { rect in
             NSColor.white.setFill()
@@ -92,7 +90,6 @@ struct LiveClaudeTests {
     }
 }
 
-/// A confirmation can wait 2 minutes; Claude must still be waiting for the tool when the answer comes.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE_SLOW"] == "1"))
 struct SlowToolTests {
     @Test(.timeLimit(.minutes(4)))

@@ -2,7 +2,6 @@ import AppKit
 @testable import Hands
 import Testing
 
-/// The cursor's moves reach the one listener, and stop mattering once nobody listens.
 @Suite(.serialized)
 struct CursorTests {
     @Test func hidingReachesTheListener() async {
@@ -68,7 +67,7 @@ struct CursorTests {
     }
 
     @Test func withNobodyListeningActionsDontWait() async {
-        do { _ = Control.cursorMoves() }   // dropped at once, so it ends
+        do { _ = Control.cursorMoves() }
         try? await Task.sleep(for: .milliseconds(50))
         #expect(!Control.isCursorShown)
     }

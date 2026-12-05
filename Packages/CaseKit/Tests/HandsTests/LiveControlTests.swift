@@ -3,9 +3,6 @@ import Foundation
 @testable import Hands
 import Testing
 
-/// Control on a real page in Chrome: `Pages/control-form.html`, a form with every kind of field, a search box,
-/// and a checkbox and button far down the page. Chrome comes to the front, so it only runs with CASE_CONTROL=1.
-/// The page puts what it received in its title, which is what's checked.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_CONTROL"] == "1"), .serialized)
 struct LiveControlTests {
     private static let page = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Pages/control-form.html")
@@ -62,7 +59,6 @@ struct LiveControlTests {
         #expect(try await title() == "Searched: upi")
     }
 
-    /// Words are typed exactly as written, capitals included, and so are capitals pressed as keys.
     @Test func typingKeepsCapitals() async throws {
         let items = try await openPage()
         _ = try await Control.fill("CASE", into: number("Invite code", items))
@@ -74,7 +70,6 @@ struct LiveControlTests {
 
     @Test func typingNeverGoesIntoAPassword() async throws {
         let items = try await openPage()
-        // Tab from the field above, as a person would: pressing a field doesn't give it focus in Chrome.
         _ = try await Control.fill("CASE", into: number("Invite code", items))
         try await Control.press([KeyCombo("tab")!], in: chrome)
         await #expect {
@@ -119,7 +114,6 @@ struct LiveControlTests {
         let after = try await listed()
         #expect(after.first { $0.label == "Last message" }?.isOutOfView == false, "the panel's end shows")
         #expect(after.first { $0.label == "Full name" }?.isOutOfView == false, "the page itself stayed")
-        // At the panel's end the keys move the page instead, as they do for a person.
         #expect(try await Control.scroll(.bottom, in: chrome, near: try number("Last message", after)) == .moved(position: nil))
         #expect(try await listed().first { $0.label == "I agree to the terms" }?.isOutOfView == false)
     }
@@ -135,7 +129,6 @@ struct LiveControlTests {
 
     @Test func behind_scrollingBringsChromeForwardThenSwitchesBack() async throws {
         _ = try await openPage()
-        // Chrome keeps a page's place when it reloads, and an earlier test may have left it at the bottom.
         _ = try await Control.scroll(.top, in: chrome)
         let user = try await putChromeBehind()
         #expect(try await Control.scroll(.bottom, in: chrome) == .moved(position: nil))
@@ -165,7 +158,6 @@ struct LiveControlTests {
     @Test func behind_nothingToSwitchBackFromWhenNothingCameForward() async throws {
         _ = try await openPage()
         let user = try await putChromeBehind()
-        // Clicking works behind, so Chrome stays where it is.
         try await Control.click(number("Full name", try await listed()))
         #expect(await Control.isFront(user))
         await Control.switchBack()
@@ -192,7 +184,6 @@ struct LiveControlTests {
         let field = try #require(Control.listedControls(in: window.element)[number("Full name", items)])
         #expect(picture.area.contains(Accessibility.attributes(of: field.element).frame))
         #expect(picture.area.contains(Accessibility.attributes(of: window.element).frame), "the whole window is in it")
-        // Only the listed window's picture gets the list's numbers, not another element of the same app.
         #expect(Control.listedControls(in: AXUIElementCreateApplication(chrome.processIdentifier)).isEmpty)
         Control.forgetList()
         #expect(try await Control.look(at: chrome).numbers == 0, "no list, no numbers")
@@ -214,7 +205,6 @@ struct LiveControlTests {
         let picture = try await Control.look(at: chrome)
         let canvas = try await frame(ofID: "spot")
         let pointer = try #require(CGEvent(source: nil)?.location)
-        // 60 points in from the canvas's left, in its middle.
         let target = CGPoint(x: canvas.minX + 60, y: canvas.midY)
         let scale = Double(picture.width) / picture.area.width
         let spot = try await Control.spot(CGPoint(x: (target.x - picture.area.minX) * scale, y: (target.y - picture.area.minY) * scale), in: chrome)
@@ -229,7 +219,6 @@ struct LiveControlTests {
 
     @Test func spot_scrollsThePartUnderItWithTheWheel() async throws {
         let items = try await openPage()
-        // The panel, like a chat beside a list of chats, scrolls on its own; the page around it stays put.
         let first = try #require(items.first { $0.label == "First message" })
         let field = try #require(Control.listedControls(in: try await Accessibility.frontWindow(of: chrome).element)[first.number])
         let panel = try await frame(ofID: "panel")
@@ -260,7 +249,6 @@ struct LiveControlTests {
         withExtendedLifetime(moves) {}
     }
 
-    /// Esc while the cursor glides to a control is the user seeing where Case is about to click and saying no.
     @Test func cursor_escWhileItGlidesStopsTheClick() async throws {
         let items = try await openPage()
         let moves = Control.cursorMoves()
@@ -297,7 +285,6 @@ struct LiveControlTests {
 
     // MARK: A page that swaps its field
 
-    /// Like Wikipedia's search box: once the field has focus, the page puts a new one in its place.
     @Test func swap_fillsAFieldThePageSwapsAndSaysSo() async throws {
         let items = try await openSwapPage()
         #expect(try await Control.fill("Mysuru", into: number("Search the wiki", items)) == "Mysuru")
@@ -312,7 +299,6 @@ struct LiveControlTests {
         #expect(try await title() == "Searched docs: Mysuru")
     }
 
-    /// Once clicked, the field's number means the new one.
     @Test func swap_clickThenFillUsesTheSameNumber() async throws {
         let items = try await openSwapPage()
         let wiki = try number("Search the wiki", items)
@@ -333,13 +319,11 @@ struct LiveControlTests {
 
     // MARK: Helpers
 
-    /// The page, fresh, in Chrome's front tab; then its own controls, never Chrome's tab strip.
     private func openPage() async throws -> [Control.Item] {
         let chromeApp = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome"))
         _ = try await NSWorkspace.shared.open([Self.page], withApplicationAt: chromeApp, configuration: .init())
         try await Task.sleep(for: .seconds(1))
         _ = try await AppleScript.run("Application(\"Google Chrome\").windows[0].activeTab.reload()", app: "Chrome")
-        // Chrome can take a few seconds to come forward and show the page.
         for _ in 0 ..< 10 {
             try await Task.sleep(for: .milliseconds(500))
             if let items = try? await listed() { return items }
@@ -349,7 +333,6 @@ struct LiveControlTests {
 
     private static let swapPage = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Pages/swap-field.html")
 
-    /// The swap page, fresh, in Chrome's front tab; then its two fields.
     private func openSwapPage() async throws -> [Control.Item] {
         let chromeApp = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome"))
         _ = try await NSWorkspace.shared.open([Self.swapPage], withApplicationAt: chromeApp, configuration: .init())
@@ -382,18 +365,15 @@ struct LiveControlTests {
         try #require(items.first { $0.label.hasPrefix(label) }).number
     }
 
-    /// The terminal running the tests comes to the front, as if the user went back to work; Chrome goes behind it.
     private func putChromeBehind() async throws -> NSRunningApplication {
         let terminal = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: "com.mitchellh.ghostty").first)
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(terminal.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         for _ in 0 ..< 30 where await !Control.isFront(terminal) { try await Task.sleep(for: .milliseconds(100)) }
-        // The Space switch finishes, and the keys that started the tests are long enough ago.
         try await Task.sleep(for: .seconds(1.5))
         #expect(await !Control.isFront(chrome))
         return terminal
     }
 
-    /// Where an element of the page with this HTML id is on the screen.
     private func frame(ofID id: String) async throws -> CGRect {
         let window = try await Accessibility.frontWindow(of: chrome)
         var stack = [window.element]
@@ -404,7 +384,6 @@ struct LiveControlTests {
         throw ScreenError.empty("#\(id)")
     }
 
-    /// The middle of the page's control with this label, in the picture's pixels.
     private func pixel(of label: String, in picture: Control.Picture) throws -> CGPoint {
         let window = try #require(Accessibility.value(AXUIElementCreateApplication(chrome.processIdentifier), kAXFocusedWindowAttribute) as AXUIElement?)
         var stack = [window]
@@ -423,7 +402,6 @@ struct LiveControlTests {
         try await AppleScript.run("Application(\"Google Chrome\").windows[0].activeTab.title()", app: "Chrome")
     }
 
-    /// Waits up to 2 s for the page's title to show what happened.
     private func waitForTitle(_ done: (String) -> Bool) async throws -> Bool {
         for _ in 0 ..< 20 {
             if done(try await currentTitle()) { return true }

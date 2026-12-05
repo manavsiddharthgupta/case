@@ -2,7 +2,6 @@
 import Foundation
 import Testing
 
-/// The activity log as chat history: what's written, how it groups into chats, deleting one, and continuing one.
 struct ChatLogTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "activity-\(UUID().uuidString)")
     private var calendar: Calendar {
@@ -65,7 +64,6 @@ struct ChatLogTests {
         write([
             asked("Older", "2026-12-02T09:00:00Z", .init(chat: "a", turn: "1")),
             asked("Newer", "2026-12-02T10:00:00Z", .init(chat: "b", turn: "2")),
-            // Picked up again later, so it's the latest.
             asked("Back to the older one", "2026-12-02T11:00:00Z", .init(chat: "a", turn: "3")),
         ])
         #expect(ChatLog.load(files: files).map(\.id) == ["a", "b"])
@@ -78,7 +76,6 @@ struct ChatLogTests {
             answered("24°C and clear.", "2026-12-01T09:00:08Z"),
             asked("And tomorrow?", "2026-12-01T09:05:00Z", source: nil),
             answered("Rain likely.", "2026-12-01T09:05:06Z"),
-            // Half an hour of quiet: a new chat.
             asked("Open my resume", "2026-12-01T09:40:00Z", source: nil),
             answered("Opened it.", "2026-12-01T09:40:05Z"),
         ])

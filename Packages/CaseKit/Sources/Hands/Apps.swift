@@ -27,7 +27,6 @@ public enum Apps {
             ?? (wanted.count >= 3 ? shortest(apps.filter { $0.name.contains(wanted) }) : nil)
     }
 
-    /// Asked on the main thread: off it, the list of running apps can be out of date or empty.
     @MainActor
     public static func running(_ name: String) -> NSRunningApplication? {
         let wanted = simplified(name)
@@ -45,14 +44,12 @@ public enum Apps {
         return app.localizedName ?? url.deletingPathExtension().lastPathComponent
     }
 
-    /// An installed app's bundle ID and its name as the Mac shows it, for watching when it opens.
     public static func identity(of name: String) -> (bundleID: String, name: String)? {
         guard let url = find(name), let bundleID = Bundle(url: url)?.bundleIdentifier else { return nil }
         let name = FileManager.default.displayName(atPath: url.path)
         return (bundleID, name.hasSuffix(".app") ? String(name.dropLast(4)) : name)
     }
 
-    /// The same as Quit in the app's menu, so it can still ask to save.
     public static func quit(_ app: NSRunningApplication) async -> Quit {
         let name = app.localizedName ?? "The app"
         app.terminate()
@@ -62,7 +59,6 @@ public enum Apps {
         return app.isTerminated ? .quit(name) : .stillOpen(name)
     }
 
-    /// The app the user is in and its window's title, like "Google Chrome — IndiGo booking". Nil when Case is in front.
     public static func frontWindow() async -> String? {
         guard let app = await MainActor.run(body: { NSWorkspace.shared.frontmostApplication }), app != .current else { return nil }
         let name = app.localizedName ?? ""

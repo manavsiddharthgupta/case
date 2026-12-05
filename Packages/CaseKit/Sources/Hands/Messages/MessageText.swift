@@ -1,13 +1,10 @@
 import Foundation
 
-/// Newer Messages keeps a message's words only in `attributedBody`, an archived NSAttributedString
-/// ("typedstream"). Case pulls the plain text out by hand rather than unarchiving objects from it.
 enum MessageText {
     static func plain(fromArchive data: Data) -> String? {
         let bytes = [UInt8](data)
         for marker in ["NSString", "NSMutableString"] {
             guard let end = bytes.firstRange(of: Array(marker.utf8))?.upperBound else { continue }
-            // The string follows a "+" type mark a few bytes on, then its length, then UTF-8.
             guard let plus = bytes[end..<min(end + 12, bytes.count)].firstIndex(of: 0x2B) else { continue }
             var index = plus + 1
             guard let length = length(in: bytes, at: &index), index + length <= bytes.count else { continue }
@@ -17,7 +14,6 @@ enum MessageText {
         return nil
     }
 
-    /// One byte below 0x80; 0x81 then two bytes; 0x82 then four (little-endian).
     private static func length(in bytes: [UInt8], at index: inout Int) -> Int? {
         guard index < bytes.count else { return nil }
         let first = bytes[index]

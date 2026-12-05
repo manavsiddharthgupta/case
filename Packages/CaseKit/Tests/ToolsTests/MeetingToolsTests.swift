@@ -4,7 +4,6 @@ import Meetings
 @testable import Tools
 import Testing
 
-/// Finding meetings and reading one, as Claude does when asked about a call.
 struct MeetingToolsTests {
     private let store = MeetingStore(folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
 

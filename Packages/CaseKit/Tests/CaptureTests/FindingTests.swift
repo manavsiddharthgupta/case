@@ -3,7 +3,6 @@ import Foundation
 import Notes
 import Testing
 
-/// Reading Claude's answer: anything Case can't trust means "try again", never "nothing".
 struct FindingTests {
     @Test func aRecord() {
         let finding = Finding(answer: #"{"save":"record","title":"Airtel bill","label":"Bill","line":"Airtel bill ₹649 due 3 Dec 2026.","kind":"Bill","happens":"2026-12-03","amount":649,"currency":"inr"}"#)

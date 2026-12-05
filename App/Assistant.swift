@@ -2,6 +2,7 @@ import AppKit
 import Brain
 import Capture
 import CaseCore
+import Cleanup
 import Embeddings
 import Hands
 import Input
@@ -15,54 +16,42 @@ import Safety
 import Setup
 import Tools
 
-/// Connects the hotkey, voice, notch and Claude.
 final class Assistant {
     private static let hideAfter = Duration.seconds(30)
     private static let forgetAfter = Duration.seconds(20 * 60)
     nonisolated private static let log = Logger(subsystem: "com.manav.case", category: "assistant")
 
     private let model = NotchModel()
-    /// What the menu bar menu shows.
     let menu = MenuState()
-    /// What Case's window shows besides the chat it shares with the notch.
     let window = WindowModel()
     var notchModel: NotchModel { model }
-    /// The chat being had, which every question and answer in the activity log is kept under.
     private var chatID = UUID().uuidString
-    /// A past chat opened from the window: a fresh Claude doesn't remember it, so the next question carries it.
     private var continuing: ChatLog.Chat?
-    /// What's said about the user changed in the window; Claude gets it with the next chat.
     private var aboutYouChanged = false
-    /// Lights a meeting's changed notes down a few seconds after a change.
+    private var installingParakeet = false
+    private var holds: Task<Void, Never>?
     private var changeFades: Task<Void, Never>?
     private var toolConfig: String?
     private var restarting: Task<Void, Never>?
     private var ideasTask: Task<Void, Never>?
-    /// Notes for meetings: calls start it by themselves, a meeting in a room from the menu.
     private lazy var meetings = MeetingTaker(model: model)
-    /// Downloads itself on first launch; until then notes are searched by their words alone.
     private let embedder = QwenEmbedder()
     private lazy var notes = try? NotesStore(embedder: embedder)
-    /// Where noted files went after the user moved or renamed them.
     private let places = FilePlaces()
     private let reminders = ReminderBook(hasReplied: Messages.hasReplied, downloads: Assistant.downloads)
-    /// Reminder cards that are due, waiting behind the one showing.
     private var reminderCards: [ReminderCard] = []
     private let confirmations = Confirmations()
     private let keyboard = Keyboard()
     private let speech = SpeechInput()
     private lazy var panel = NotchPanel(model: model, confirmations: confirmations)
-    /// Shows where Case acts while it uses an app.
     private let cursor = CursorPanel()
     private var agent: ClaudeAgent?
     private var toolServer: ToolServer?
     private var answering: Task<Void, Never>?
     private let autoHide = AutoHide(after: hideAfter)
-    /// What to go back to when typing or listening ends without a question.
     private var modeBeforeInput = NotchModel.Mode.resting
     private var lastActive = ContinuousClock.now
     private let setup = SetupFlow(system: .live())
-    /// Case getting to know the user, once, right after setup.
     private lazy var onboarding = Onboarding(model: model, memory: SetupMemory(defaults: .standard), mac: Self.thisMac,
                                              keep: { [setup] in setup.keep($0) }, connect: Self.onboardingClaude)
     private var capturer: Capturer?
@@ -82,11 +71,14 @@ final class Assistant {
         model.onOpenFile = Self.openFile
         model.onReminderDone = { [weak self] id in self?.finishReminder(id, snooze: false) }
         model.onReminderSnooze = { [weak self] id in self?.finishReminder(id, snooze: true) }
-        keyboard.onHotkey = { [weak self] in self?.hotkey($0) }
+        keyboard.onHotkey = { [weak self] action, at in self?.hotkey(action, at: at) }
         keyboard.onEscape = { [weak self] in self?.escape() ?? false }
         keyboard.onReturn = { [weak self] in self?.confirmWithReturn() ?? false }
         claimEscapeWhileNeeded()
-        speech.onText = { [weak self] in self?.model.heard = $0 }
+        speech.onText = { [weak self] settled, draft in
+            self?.model.heard = settled
+            self?.model.heardDraft = draft
+        }
         speech.onLevel = { [weak self] in self?.model.level = $0 }
         setup.show = { [weak self] in self?.showSetup($0) }
         model.onSetup = { [weak self] in self?.setupButton($0) }
@@ -98,7 +90,6 @@ final class Assistant {
         setup.start()
         await setup.waitForAccessibility()
         keyboard.start()
-        // Reminders don't need Claude, so they run even while it's being set up.
         await startReminders()
         await setup.waitUntilReady()
         startMeetings()
@@ -111,7 +102,6 @@ final class Assistant {
         if let held = setup.takeHeldQuestion() { ask(held) }
         startEndOfDay()
         startMeaningSearch()
-        // After setup, so Full Disk Access is on and the Mac never asks for Downloads on its own.
         await startCapture()
     }
 
@@ -123,7 +113,6 @@ final class Assistant {
 
     // MARK: Menu
 
-    /// One line on what Case is doing, at the top of the menu.
     var status: String {
         if model.isOnboarding { return "Getting to know you" }
         switch menu.phase {
@@ -133,12 +122,10 @@ final class Assistant {
         }
     }
 
-    /// Ask Case from the menu: the typing box opens, as a tap of ⌥⌘ does.
     func askFromMenu() {
         if model.mode != .typing { startTyping() }
     }
 
-    /// Pauses or resumes reading new files in Downloads. What lands while paused is never read.
     func watchDownloads(_ on: Bool) {
         guard let capturer else { return }
         menu.watchesDownloads = on
@@ -157,12 +144,10 @@ final class Assistant {
         model.mode = mode
     }
 
-    /// The meeting dot and time beside the notch, on and off, to see it without a call.
     func toggleSampleRecording() {
         model.recording = model.recording == nil ? .sample : nil
     }
 
-    /// The offer beside the notch, on and off, to see it without a call.
     func toggleSampleOffer() {
         model.offer = model.offer == nil ? MeetingOffer(app: "Google Meet") : nil
     }
@@ -190,9 +175,6 @@ final class Assistant {
         meetings.start()
         refreshMeetings()
         #if DEBUG
-        // For testing calls from the terminal without clicking the notch:
-        // `notifyutil`-style posts of "com.manav.case.debug.meeting" with take, decline, stop, room (notes for a
-        // meeting in a room), open (the newest meeting's notes), transcript, or fix:<words> for the open meeting's box.
         DistributedNotificationCenter.default().addObserver(forName: .init("com.manav.case.debug.meeting"), object: nil, queue: .main) { [weak self] note in
             let command = note.object as? String
             MainActor.assumeIsolated {
@@ -203,7 +185,6 @@ final class Assistant {
                 case "room": self?.meetings.takeNotes()
                 case "open": if let id = self?.meetings.store.all().first?.id { self?.openMeeting(id) }
                 case "transcript": self?.window.showsTranscript.toggle()
-                // "fix:<words>": typed into the open meeting's box.
                 case let command? where command.hasPrefix("fix:"):
                     guard let self, let meeting = self.window.meetings.first(where: { $0.id == self.window.openMeeting }) else { return }
                     self.change(meeting, as: String(command.dropFirst(4)))
@@ -214,13 +195,11 @@ final class Assistant {
         #endif
     }
 
-    /// The Meetings page, from what's kept: the one recording at the top, then the rest, newest first.
     private func refreshMeetings() {
         window.meetings = meetings.rows()
         if let open = window.openMeeting, !window.meetings.contains(where: { $0.id == open }) { window.openMeeting = nil }
     }
 
-    /// Open notes, from the notch: the meeting on the Meetings page.
     private func openMeeting(_ id: String) {
         meetings.dismissPreview()
         refreshMeetings()
@@ -242,8 +221,6 @@ final class Assistant {
         }
     }
 
-    /// Typed on a meeting's page: its notes changed there, or the question answered there. The page stays. One
-    /// at a time; what changed is lit for a few seconds, then fades.
     private func change(_ meeting: MeetingRow, as request: String) {
         guard window.meetingChange != .working else { return }
         changeFades?.cancel()
@@ -254,7 +231,6 @@ final class Assistant {
             do {
                 switch try await meetings.change(meeting.id, as: request) {
                 case .changed(_, let said):
-                    // The rows were refreshed as the notes were saved.
                     let after = window.meetings.first { $0.id == meeting.id }
                     window.meetingUpdated = after?.newlyWritten(since: meeting) ?? []
                     window.meetingChange = .changed(said)
@@ -279,7 +255,6 @@ final class Assistant {
         }
     }
 
-    /// The menu's Take Meeting Notes, for a meeting with no call app; or Stop, while one is recording.
     func meetingNotes() {
         if model.recording != nil {
             meetings.stopByUser()
@@ -315,12 +290,14 @@ final class Assistant {
         window.onDeleteChat = { [weak self] in self?.delete($0) }
         window.onChangeAboutYou = { [weak self] in self?.changeAboutYou($0) }
         window.onShow = { [weak self] page in self?.refreshWindow(page) }
+        window.onChangeVocabulary = { [weak self] in self?.saveVocabulary($0) }
+        window.onRetrySpeechModel = { [weak self] in Task { await self?.installParakeet() } }
+        window.vocabulary = Vocabulary.saved
         window.onCompleteReminder = { [weak self] in self?.completeReminder($0) }
         window.onDeleteSmartReminder = { [weak self] in self?.deleteSmartReminder($0) }
         refreshChats()
     }
 
-    /// Reads what the page shows, fresh each time it's shown or the window comes to the front.
     func refreshWindow(_ page: WindowModel.Page? = nil) {
         refreshChats()
         refreshReminders()
@@ -334,17 +311,15 @@ final class Assistant {
         }
     }
 
-    /// Brings the window to the front, set by the menu bar's mark, which can open it.
     var openWindow: (() -> Void)?
 
-    /// Opens the window on a page, from the menu.
     func show(_ page: WindowModel.Page) {
         window.page = page
+        window.showsVocabulary = false
         if page == .notes { window.openNoteDay = nil }
         refreshWindow(page)
     }
 
-    /// The menu's Today's Notes: today's page, opened. With nothing saved today, the list.
     func showTodaysNotes() {
         show(.notes)
         window.openNoteDay = Day(.now, in: .current).description
@@ -368,7 +343,6 @@ final class Assistant {
         if model.mode == .conversation { model.mode = .resting }
     }
 
-    /// A past chat from Recent: shown as it was, and continued if the user asks more in it.
     private func open(_ chat: ChatLog.Chat) {
         guard !model.isOnboarding, chat.id != chatID || model.exchanges.isEmpty else { return }
         if model.exchanges.last?.status == .working {
@@ -404,7 +378,6 @@ final class Assistant {
         }
     }
 
-    /// The last 90 days of notes, newest day first.
     private func refreshNotes() {
         guard let notes else { return }
         let calendar = Calendar.current
@@ -415,8 +388,6 @@ final class Assistant {
         }
     }
 
-    /// The questions under a fresh chat's box. The ones kept from last time show when the notes haven't changed;
-    /// otherwise ones built from the records show at once, and Claude writes new ones.
     private func refreshIdeas() {
         guard let notes, ideasTask == nil else { return }
         let calendar = Calendar.current
@@ -453,7 +424,14 @@ final class Assistant {
                        summary: day.summary, notes: rows, start: day.day.start(in: calendar))
     }
 
-    /// The user told Case what to change about them: Claude rewrites the list, and the lines it changed light up.
+    private func saveVocabulary(_ entries: [VocabularyEntry]) {
+        do {
+            try Vocabulary.apply(entries)
+        } catch {
+            Self.log.error("The vocabulary wasn't saved: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     private func changeAboutYou(_ request: String) {
         guard window.aboutYouState != .working else { return }
         let before = AboutYou().lines
@@ -477,9 +455,7 @@ final class Assistant {
                     "before": .array(before.map(JSON.string)), "after": .array(saved.map(JSON.string)),
                 ])
                 aboutYouChanged = true
-                // With no chat going, Claude can start over knowing it now.
                 if model.exchanges.isEmpty { restartClaude() }
-                // The glow fades after a while; the list stays.
                 try? await Task.sleep(for: .seconds(8))
                 if window.aboutYou == saved {
                     window.aboutYouUpdated = []
@@ -492,7 +468,6 @@ final class Assistant {
         }
     }
 
-    /// Both kinds of reminder: the smart ones Case keeps, and the Reminders app's not done yet.
     private func refreshReminders() {
         Task {
             let items = (try? await AppleReminders.upcoming()) ?? []
@@ -533,7 +508,6 @@ final class Assistant {
         }
     }
 
-    /// What the sidebar's last line says about Claude Code: signed out or missing first, else how Case is.
     private func refreshClaude(checkingCLI: Bool = true) {
         let phase: ClaudeStatus.State = switch menu.phase {
         case .starting: .starting
@@ -555,7 +529,6 @@ final class Assistant {
 
     // MARK: Setup
 
-    /// An answer failed: if Claude Code was removed or signed out meanwhile, walk through setup again.
     private func checkClaude() async {
         guard await ClaudeCLI.status() != .ready else { return }
         forget(because: "claude unavailable")
@@ -566,7 +539,6 @@ final class Assistant {
         if let held = setup.takeHeldQuestion() { ask(held) }
     }
 
-    /// Setup shows once the notch is free; while the user types or talks, it waits behind them.
     private func showSetup(_ setup: Setup?) {
         if model.mode == .typing || model.mode == .listening {
             modeBeforeInput = SetupFlow.mode(showing: setup, over: modeBeforeInput, isReady: self.setup.isReady)
@@ -581,7 +553,6 @@ final class Assistant {
     }
 
     private func setupButton(_ button: SetupButton) {
-        // "Continue setup" under a held question goes back to the checklist; the question waits.
         if case .setup(.held) = model.mode {
             model.mode = .resting
             return setup.present()
@@ -594,6 +565,32 @@ final class Assistant {
             try await speech.prepare()
         } catch {
             Self.log.error("Speech isn't ready: \(error.localizedDescription, privacy: .public)")
+        }
+        await installParakeet()
+    }
+
+    private func installParakeet() async {
+        guard !Parakeet.isInstalled, !installingParakeet else { return }
+        installingParakeet = true
+        defer { installingParakeet = false }
+        let total = Parakeet.downloadBytes
+        window.speechModelDownload = SpeechModelDownload(received: 0, total: total)
+        Self.log.info("Downloading Parakeet")
+        do {
+            try await Parakeet.install { fraction in
+                let received = Int64(fraction * Double(total))
+                Task { @MainActor [weak self] in
+                    guard let self, let shown = window.speechModelDownload, !shown.failed,
+                          received / 1_000_000 != shown.received / 1_000_000 else { return }
+                    window.speechModelDownload = SpeechModelDownload(received: received, total: total)
+                }
+            }
+            window.speechModelDownload = nil
+            Self.log.info("Parakeet is ready")
+        } catch {
+            let received = window.speechModelDownload?.received ?? 0
+            window.speechModelDownload = SpeechModelDownload(received: received, total: total, failed: true)
+            Self.log.error("Parakeet didn't download: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -610,7 +607,6 @@ final class Assistant {
 
     // MARK: Onboarding
 
-    /// The first time Case is set up, it gets to know the user before anything else; "Case is ready" comes after.
     private func onboard() async {
         guard !onboarding.isDone else { return }
         setup.postponeReady()
@@ -623,13 +619,11 @@ final class Assistant {
         setup.announceReady()
     }
 
-    /// A question from onboarding is showing: the box to type the answer opens, as it does after a typed question.
     private func onboardingAsked(first: Bool) {
         guard model.mode == .conversation else { return }
         if first || panel.isKeyWindow { startTyping() }
     }
 
-    /// The name on the Mac's account and the apps in Applications, which onboarding checks with the user.
     private static var thisMac: Onboarding.Mac {
         let folders = ["/Applications", NSHomeDirectory() + "/Applications"]
         let apps = folders.flatMap { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }
@@ -637,7 +631,6 @@ final class Assistant {
         return Onboarding.Mac(accountName: NSFullUserName(), apps: Array(names.prefix(200))) { await ClaudeCLI.status() }
     }
 
-    /// Onboarding's own Claude: its own instructions, no built-in tools, and only onboarding's tools from Case.
     private static func onboardingClaude(_ tools: [Tool]) async throws -> Onboarding.Session {
         let server = try ToolServer(tools: tools)
         let config = try await server.start()
@@ -651,12 +644,19 @@ final class Assistant {
 
     // MARK: Hotkey
 
-    private func hotkey(_ action: HotkeyGesture.Action) {
+    private func hotkey(_ action: HotkeyGesture.Action, at time: Double) {
         switch action {
         case .tap: model.mode == .typing ? endInput() : startTyping()
-        case .holdBegan: startListening()
-        case .holdEnded: Task { await finishListening() }
-        case .holdCancelled: cancelListening()
+        case .holdBegan, .holdEnded, .holdCancelled:
+            let previous = holds
+            holds = Task {
+                await previous?.value
+                switch action {
+                case .holdBegan: startListening(pressedAt: time)
+                case .holdEnded: await finishListening(releasedAt: time)
+                default: cancelListening()
+                }
+            }
         }
     }
 
@@ -665,7 +665,6 @@ final class Assistant {
         fileNotices.stepAside()
         modeBeforeInput = NotchModel.Mode.toComeBackTo(from: model.mode, before: modeBeforeInput)
         model.mode = mode
-        // Bringing back a finished answer starts its quiet clock again, so it still tucks away if left alone.
         if !model.isOnboarding, let last = model.exchanges.last, last.status != .working { hideLater(last.id) }
     }
 
@@ -679,20 +678,37 @@ final class Assistant {
         panel.takeKeyboard()
     }
 
-    private func startListening() {
+    private func startListening(pressedAt: Double) {
         model.heard = ""
+        model.heardDraft = ""
         beginInput(.listening)
-        // In a meeting, what's said to Case isn't part of it.
         meetings.asideBegan()
-        speech.start()
+        speech.start(pressedAt: pressedAt)
+        readScreenWords()
     }
 
-    private func finishListening() async {
+    private func readScreenWords() {
+        guard let app = NSWorkspace.shared.frontmostApplication, app != .current else { return }
+        let terms = speech.screenTerms
+        let generation = terms.generation
+        Task.detached {
+            let started = ContinuousClock.now
+            guard let page = try? await WindowText.read(app) else { return }
+            let documents = [page.document.flatMap(ScreenWords.documentName)].compactMap { $0 }
+            let words = ScreenWords.terms(documents: documents, text: page.text, saved: Vocabulary.saved)
+            terms.set(words, for: generation)
+            let took = Int((ContinuousClock.now - started) / .milliseconds(1))
+            Self.log.info("Read \(words.count, privacy: .public) words on screen in \(took, privacy: .public) ms")
+        }
+    }
+
+    private func finishListening(releasedAt: Double) async {
         guard model.mode == .listening else { return }
         defer { meetings.asideEnded() }
         do {
-            let heard = try await speech.stop()
-            if confirmations.current != nil {
+            let answering = confirmations.current != nil
+            let heard = try await speech.stop(releasedAt: releasedAt, cleaningUp: !answering)
+            if answering {
                 confirmations.answer(spoken: heard)
                 endInput()
             } else if heard.isEmpty {
@@ -717,7 +733,6 @@ final class Assistant {
     // MARK: Keys
 
     private func escape() -> Bool {
-        // Typing in the window, Esc is the window's.
         if window.isKey, confirmations.current == nil { return false }
         if confirmations.current != nil {
             confirmations.answer(false)
@@ -733,13 +748,11 @@ final class Assistant {
             Task { await agent?.interrupt() }
         case .conversation, .hint: forget(because: "esc")
         case .notice: model.mode = .resting
-        // Reminder cards only close from their buttons: Esc pressed in another app shouldn't dismiss one.
         case .resting, .setup: return false
         }
         return true
     }
 
-    /// Onboarding can't be closed or stopped: Esc only puts away the typing box or a hint, or stops listening.
     private func escapeInOnboarding() -> Bool {
         switch model.mode {
         case .listening: cancelListening()
@@ -750,8 +763,6 @@ final class Assistant {
         return true
     }
 
-    /// Esc is Case's only while the notch shows something Esc stops or closes: listening, an answer being written or
-    /// shown, a yes-or-no question, a notice. Then the app in front doesn't get it too; the rest of the time it's theirs.
     private func claimEscapeWhileNeeded() {
         keyboard.claimsEscape = withObservationTracking {
             !window.isKey && (confirmations.current != nil || Self.escapeCloses(model.mode, onboarding: model.isOnboarding))
@@ -760,7 +771,6 @@ final class Assistant {
         }
     }
 
-    /// The modes `escape()` acts on.
     private static func escapeCloses(_ mode: NotchModel.Mode, onboarding: Bool) -> Bool {
         if onboarding {
             return switch mode {
@@ -775,7 +785,6 @@ final class Assistant {
     }
 
     private func confirmWithReturn() -> Bool {
-        // Return typed anywhere else, like the window's box, is never a yes.
         guard panel.isKeyWindow, confirmations.current != nil, confirmations.acceptsReturn else { return false }
         confirmations.answer(true)
         return true
@@ -784,15 +793,12 @@ final class Assistant {
     // MARK: Conversation
 
     private func ask(_ question: String, source: String = "notch, typed", inNotch: Bool = true) {
-        // During onboarding, whatever the user types or says answers its question.
         if onboarding.isRunning {
             model.mode = .conversation
             return onboarding.answer(question)
         }
-        // Before setup is done there's nothing to answer with: the question is kept, and answered once it is.
         guard setup.isReady else { return hold(question) }
         Task {
-            // Something switched off since setup: the checklist comes back, and the question waits for it.
             guard await setup.isStillReady() else {
                 hold(question)
                 await setup.waitUntilReady()
@@ -808,7 +814,6 @@ final class Assistant {
         model.mode = .setup(setup.hold(question))
     }
 
-    /// `inNotch` is false for a question asked in the window: the notch stays as it is.
     private func answer(_ question: String, source: String, inNotch: Bool) {
         guard agent != nil else { return showHint("Case is still starting. Try again in a moment.") }
         autoHide.cancel()
@@ -831,15 +836,12 @@ final class Assistant {
         refreshChats()
 
         answering = Task {
-            // Kept here, not read back from the chat on screen: a new chat can replace that mid-answer, and what
-            // was answered is still saved.
             var answer = "", steps: [String] = []
             defer {
                 if ActivityLog.currentTurn == turn { ActivityLog.endTurn() }
                 refreshChats()
             }
             do {
-                // A Claude being started over finishes first, so the question goes to the one that stays.
                 await restarting?.value
                 guard let agent = self.agent else { throw AgentError.cancelled }
                 for try await event in agent.send(message) {
@@ -861,7 +863,6 @@ final class Assistant {
                 }
                 update(exchange.id) { $0.status = .done }
                 record(turn, "answered", answer: answer, steps: steps)
-                // Typed questions keep the keyboard, so the follow-up box is ready to type into.
                 if panel.isKeyWindow, model.mode == .conversation { beginInput(.typing) }
                 hideLater(exchange.id)
             } catch AgentError.cancelled {
@@ -874,14 +875,12 @@ final class Assistant {
                 hideLater(exchange.id)
                 await checkClaude()
             }
-            // Apps Case brought forward to work in give way to the one the user was in.
             Control.hideCursor()
             await Control.switchBack()
             lastActive = .now
         }
     }
 
-    /// Moves Case's cursor wherever Control acts, for as long as Case runs.
     private func followCursor() async {
         for await move in Control.cursorMoves() {
             switch move {
@@ -891,14 +890,12 @@ final class Assistant {
         }
     }
 
-    /// Claude's instructions are set once at launch, so each question carries the date and time it's asked.
     private static func stamped(_ question: String) -> String {
         "[\(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute()))]\n\(question)"
     }
 
     // MARK: End of day
 
-    /// Runs the 11 pm job at launch, at 11 pm, and on waking, so a day missed while the Mac slept is caught up.
     private func startEndOfDay() {
         guard let notes else { return }
         let instructions = Instructions.summary
@@ -914,8 +911,6 @@ final class Assistant {
         }
     }
 
-    /// Gets the model onto the Mac in the background, then fingerprints every note that doesn't have one yet.
-    /// A download that failed, like while offline, is tried again each time the Mac wakes.
     private func startMeaningSearch() {
         catchUpMeaningSearch()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -931,14 +926,12 @@ final class Assistant {
                 ActivityLog.record("meaning search", ["ready": .bool(ready), "seconds": .number((ContinuousClock.now - start) / .seconds(1))])
                 guard ready else { return }
             }
-            // Notes typed by hand, or summaries written while Case was closed, get theirs too.
             await notes?.embedMissing()
         }
     }
 
     // MARK: Files from Downloads
 
-    /// Reads new files in Downloads as they land, and looks again on wake for any Claude couldn't be reached about.
     private func startCapture() async {
         guard let notes else { return }
         let capturer = Capturer(notes: notes, places: places) { instructions, input in
@@ -956,7 +949,6 @@ final class Assistant {
 
     // MARK: Reminders
 
-    /// Checks every 15 seconds and on waking, and watches app switches. Cards left showing at the last quit come back.
     private func startReminders() async {
         show(await reminders.unfinished())
         Task {
@@ -978,7 +970,6 @@ final class Assistant {
 
     private func checkReminders() async {
         show(await reminders.check())
-        // A reminder finished some other way, like Claude marking it done, takes its card with it.
         let live = Set(await reminders.reminders.map(\.id))
         reminderCards.removeAll { !live.contains($0.id) }
         if let card = model.reminder, !live.contains(card.id) { model.reminder = nil }
@@ -997,7 +988,6 @@ final class Assistant {
         showNextReminder()
     }
 
-    /// One card at a time; the next one shows when it's done or snoozed.
     private func showNextReminder() {
         guard model.reminder == nil, !reminderCards.isEmpty else { return }
         model.reminder = reminderCards.removeFirst()
@@ -1012,7 +1002,6 @@ final class Assistant {
         showNextReminder()
     }
 
-    /// Files in Downloads and when each arrived there.
     nonisolated private static func downloads() -> [ArrivedFile] {
         let keys: Set<URLResourceKey> = [.addedToDirectoryDateKey, .creationDateKey]
         let urls = (try? FileManager.default.contentsOfDirectory(at: .downloadsDirectory, includingPropertiesForKeys: Array(keys))) ?? []
@@ -1024,7 +1013,6 @@ final class Assistant {
 
     // MARK: Files in answers
 
-    /// A path Claude wrote in an answer, if it's a file Case may show: "~/…", "iCloud Drive/…" or a full path.
     private static func lookUpFile(_ path: String) -> FileLookup {
         guard ["~/", "/", "iCloud Drive/"].contains(where: path.hasPrefix) else { return .notAFile }
         let policy = FilePolicy.standard
@@ -1036,7 +1024,6 @@ final class Assistant {
         return .found(FileRef(url: url, folder: trail.split(separator: "/").joined(separator: " › ")))
     }
 
-    /// The user clicked a file card. Files Case won't open (scripts, installers) are shown in Finder instead.
     private static func openFile(_ url: URL) {
         ActivityLog.record("clicked", ["path": .string(FilePolicy.standard.shortPath(url))])
         guard Files.openVerdict(for: url) == .open else {
@@ -1065,9 +1052,7 @@ final class Assistant {
         }
     }
 
-    /// Esc, ✕, or 20 quiet minutes: the conversation ends and the next question starts fresh.
     private func forget(because reason: String) {
-        // Onboarding's chat isn't Case's conversation, so nothing closes it.
         guard !model.isOnboarding else { return }
         autoHide.cancel()
         endChat(because: reason)
@@ -1081,8 +1066,6 @@ final class Assistant {
         endChat(because: "quiet")
     }
 
-    /// The chat is over: the log says why, Claude forgets it, and the next question starts a new one. A chat that was
-    /// deleted isn't mentioned again.
     private func endChat(because reason: String?) {
         if let reason, !model.exchanges.isEmpty {
             ActivityLog.record("chat ended", ["reason": .string(reason)], in: ActivityLog.Turn(chat: chatID, turn: ""))
@@ -1095,7 +1078,6 @@ final class Assistant {
         refreshChats()
     }
 
-    /// Claude starts over, one restart after another; questions asked meanwhile wait for it.
     private func restartClaude() {
         let previous = restarting
         restarting = Task {
@@ -1104,7 +1086,6 @@ final class Assistant {
         }
     }
 
-    /// Claude starts over; with new instructions when what it knows about the user changed.
     private func freshClaude() async {
         guard aboutYouChanged, let old = agent else {
             await agent?.reset()
@@ -1119,7 +1100,6 @@ final class Assistant {
 
     private static var instructions: String { Instructions.main + Instructions.aboutUser(AboutYou().text) }
 
-    /// Tucks a finished answer away after a quiet while, but keeps the conversation going.
     private func hideLater(_ id: UUID) {
         autoHide.start { [weak self] in
             guard let self else { return false }
@@ -1132,7 +1112,6 @@ final class Assistant {
     }
 }
 
-/// What the menu bar menu shows, kept up to date as Case starts, sets up and answers.
 @Observable
 final class MenuState {
     enum Phase {
@@ -1140,8 +1119,6 @@ final class MenuState {
     }
 
     var phase = Phase.starting
-    /// Nil until Case starts reading Downloads, which waits for setup.
     var watchesDownloads: Bool?
-    /// A meeting is being recorded, so the menu offers to stop it.
     var isTakingMeetingNotes = false
 }

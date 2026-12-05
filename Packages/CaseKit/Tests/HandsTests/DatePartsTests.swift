@@ -2,7 +2,6 @@ import Foundation
 @testable import Hands
 import Testing
 
-/// Dates are typed box by box, so the order of the boxes decides which digits go where.
 struct DatePartsTests {
     @Test func chromeNamesItsBoxes() {
         #expect(DateParts.order(labels: ["Day Date of birth", "Month Date of birth", "Year Date of birth"]) == [.day, .month, .year])

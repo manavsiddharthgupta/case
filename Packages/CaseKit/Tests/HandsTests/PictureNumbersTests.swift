@@ -2,9 +2,7 @@ import CoreGraphics
 @testable import Hands
 import Testing
 
-/// The list's numbers drawn on a picture: amber labels where the controls are, never cut off at the edges.
 struct PictureNumbersTests {
-    /// A white picture.
     func blank(_ width: Int = 200, _ height: Int = 100) -> CGImage {
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
@@ -13,7 +11,6 @@ struct PictureNumbersTests {
         return context.makeImage()!
     }
 
-    /// The colour at a point measured from the top-left, as red, green and blue from 0 to 255.
     func colour(_ image: CGImage, x: Int, y: Int) -> (Int, Int, Int) {
         var pixel = [UInt8](repeating: 0, count: 4)
         let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
@@ -32,7 +29,6 @@ struct PictureNumbersTests {
 
     @Test func labelsAtTheEdgesStayInside() throws {
         let drawn = try #require(Control.drawing([.init(number: 12, at: CGPoint(x: 198, y: 99)), .init(number: 3, at: CGPoint(x: -20, y: -5))], on: blank()))
-        // Inside the labels, past their rounded corners and clear of the digits.
         #expect(isAmber(colour(drawn, x: 198, y: 92)), "pulled in from the bottom-right")
         #expect(isAmber(colour(drawn, x: 3, y: 3)), "pulled in from the top-left")
     }

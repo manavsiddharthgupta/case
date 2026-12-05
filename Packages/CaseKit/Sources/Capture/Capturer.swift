@@ -5,36 +5,24 @@ import Notes
 import Safety
 import UniformTypeIdentifiers
 
-/// Reads new files in Downloads and notes what's worth remembering: bills and tickets as records, statements,
-/// papers and manuals as notes. Claude decides which, from the first pages, read on the Mac with bank account,
-/// card and social security numbers hidden. No copy of a file is kept: its note says what it is and where it is,
-/// and the file itself is read again when a question needs more.
 public actor Capturer {
-    /// What the notch should hear about.
     public enum Event: Sendable, Equatable {
         case saved(Saved)
-        /// A PDF locked with a password.
         case locked(name: String)
     }
 
     public struct Saved: Sendable, Equatable {
-        /// The file's fingerprint, for Undo.
         public var file: String
         public var title: String
         public var label: String
-        /// Like "₹6,240.00", when there's an amount.
         public var amount: String?
-        /// When the file landed in Downloads; a notice shown much later says so.
         public var arrived: Date
     }
 
-    /// One answer from a small model: the instructions, then the file.
     public typealias Classify = @Sendable (_ instructions: String, _ input: String) async throws -> String
 
     private static let largest = 20_000_000
-    /// Enough to say what a file is; the rest is read when a question needs it.
     private static let pagesRead = 5
-    /// A file written to this recently may still be growing, so it's looked at again a little later.
     private static let settleTime: TimeInterval = 2
 
     private let folder: URL
@@ -70,20 +58,16 @@ public actor Capturer {
 
     // MARK: Pausing
 
-    /// Reading is paused from the menu. It stays paused across restarts, until it's resumed.
     public var isPaused: Bool { ledger.pausedSince != nil }
     var pausedSinceForTesting: Date? { ledger.pausedSince }
     var pastPausesForTesting: [DateInterval] { ledger.pauses ?? [] }
 
-    /// Stops reading new files. One being read now still finishes.
     public func pause() {
         guard ledger.pausedSince == nil else { return }
         ledger.pausedSince = now()
         ledgerFile.save(ledger)
     }
 
-    /// Reads new files again. What arrived while paused is left alone; files from before that Claude couldn't be
-    /// reached about are still tried again.
     public func resume() {
         guard let start = ledger.pausedSince else { return }
         ledger.pauses = (ledger.pauses ?? []) + [DateInterval(start: start, end: max(start, now()))]
@@ -93,7 +77,6 @@ public actor Capturer {
 
     // MARK: Looking
 
-    /// Looks at Downloads and reads whatever's new. Calls that arrive while it's busy share one more look.
     public func scan() async {
         if let queued { return await queued.value }
         let previous = scanning
@@ -129,7 +112,6 @@ public actor Capturer {
         }
     }
 
-    /// Finished files of a kind Case reads that arrived since Capture first ran, and whether any are still being written.
     private func candidates() -> (ready: [URL], settling: Bool) {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .addedToDirectoryDateKey, .creationDateKey,
                                       .contentModificationDateKey, .contentTypeKey]
@@ -198,7 +180,6 @@ public actor Capturer {
 
     // MARK: Undo
 
-    /// Undo: the note goes, and the file is never read again.
     public func undo(_ files: [String]) async {
         for file in files {
             if case .saved(let ids) = ledger.files[file] {
@@ -216,25 +197,21 @@ public actor Capturer {
         ledgerFile.save(ledger)
     }
 
-    /// One more try that didn't work out; after `Ledger.mostTries` the file is left alone.
     private func failed(_ file: String) {
         guard case .failed(let tries) = ledger.files[file] else { return record(file, .failed(tries: 1)) }
         record(file, .failed(tries: tries + 1))
     }
 
-    /// "₹6,240" or "₹649.50", for the notch.
     private static func money(_ record: Record) -> String? {
         guard let amount = record.amount else { return nil }
         guard let currency = record.currency else { return "\(amount)" }
         return amount.formatted(.currency(code: currency).precision(.fractionLength(0 ... 2)))
     }
 
-    /// What happened to a file, by its contents. For tests.
     func outcome(of url: URL) -> Ledger.Outcome? {
         Fingerprint.of(url).flatMap { ledger.files[$0] }
     }
 
-    /// "~/Downloads/Lease.pdf"
     private static func shortPath(_ url: URL) -> String {
         let home = URL.homeDirectory.path
         return url.path.hasPrefix(home + "/") ? "~" + url.path.dropFirst(home.count) : url.path

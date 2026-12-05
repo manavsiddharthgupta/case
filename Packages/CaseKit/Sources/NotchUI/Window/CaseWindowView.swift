@@ -2,8 +2,6 @@ import AppKit
 import CaseCore
 import SwiftUI
 
-/// Case's window: the chat it shares with the notch, every chat before it, the notes and what Case knows about
-/// the user. The notch's Darkroom look: pure black, ink text, amber only for what's live, due or being typed into.
 public struct CaseWindowView: View {
     let model: NotchModel
     let window: WindowModel
@@ -24,7 +22,8 @@ public struct CaseWindowView: View {
                 case .notes: NotesPage(window: window)
                 case .reminders: RemindersPage(window: window)
                 case .meetings: MeetingsPage(window: window)
-                case .aboutYou: AboutYouPage(window: window)
+                case .aboutYou:
+                    if window.showsVocabulary { VocabularyPage(window: window) } else { AboutYouPage(window: window) }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -41,24 +40,19 @@ public struct CaseWindowView: View {
 }
 
 enum WindowStyle {
-    /// Room for a note's time, "12:10 AM" with a 12-hour clock.
     static let timeColumn: CGFloat = 70
     static let sidebar = Color(hex: 0x0A0A0A)
     static let card = Color(hex: 0x111111)
     static let selected = Color(hex: 0x1A1A1A)
     static let composer = Color(hex: 0x0E0E0E)
     static let pageTitle = Font.system(size: 22, weight: .semibold)
-    /// How tall the fade above the box to type in is: about three lines.
     static let chatFade: CGFloat = 88
-    /// Every page's header, down to the bottom of its second line.
     static let headerHeight: CGFloat = 108
     static let label = Font.system(size: 13)
     static let small = Font.system(size: 12)
-    /// How wide the reading column gets, however wide the window.
     static let column: CGFloat = 680
 }
 
-/// Tells whether the window holding it has the keyboard.
 private struct KeyWatcher: NSViewRepresentable {
     var onChange: (Bool) -> Void
 
@@ -96,7 +90,6 @@ private struct KeyWatcher: NSViewRepresentable {
 private struct Sidebar: View {
     let model: NotchModel
     let window: WindowModel
-    /// Which ends of Recent have more chats past them, to fade there.
     @State private var recentEdges = EdgeFade.Edges()
 
     var body: some View {
@@ -117,7 +110,6 @@ private struct Sidebar: View {
                 .keyboardShortcut("n")
             }
             .padding(.horizontal, 18)
-            // Room for the window's own buttons above.
             .padding(.top, 52)
             .padding(.bottom, 18)
 
@@ -132,7 +124,10 @@ private struct Sidebar: View {
                     window.page = .meetings
                     window.openMeeting = nil
                 }
-                NavRow(icon: "person", title: "About you", isOn: window.page == .aboutYou) { window.page = .aboutYou }
+                NavRow(icon: "person", title: "About you", isOn: window.page == .aboutYou) {
+                    window.page = .aboutYou
+                    window.showsVocabulary = false
+                }
             }
             .padding(.horizontal, 10)
 
@@ -166,6 +161,7 @@ private struct Sidebar: View {
                 Spacer()
             }
 
+            if let download = window.speechModelDownload { SpeechModelLine(download: download, onRetry: window.onRetrySpeechModel) }
             ClaudeLine(status: window.claude, isAnswering: model.exchanges.last?.status == .working)
         }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -249,7 +245,6 @@ struct ChatRow: View {
         }
     }
 
-    /// "now", "5m", "3h", "Yday", a weekday this week, then the date.
     static func when(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         let seconds = now.timeIntervalSince(date)
         if seconds < 60 { return "now" }
@@ -261,8 +256,6 @@ struct ChatRow: View {
     }
 }
 
-/// Claude Code at the foot of the sidebar: an amber dot while it's connected, pulsing while it answers, red when
-/// it's signed out or missing, and gray while Case is still starting it.
 private struct ClaudeLine: View {
     var status: ClaudeStatus
     var isAnswering: Bool
@@ -370,7 +363,6 @@ private struct TopBar: View {
         }
     }
 
-    /// "Started 3 Dec at 1:58 AM"
     private var started: String {
         let when = FriendlyDate.day(current?.started ?? window.now(), now: window.now(), calendar: .current)
         let relative = ["Today", "Yesterday"].contains { when.hasPrefix($0) }
@@ -382,7 +374,6 @@ private struct TopBar: View {
     }
 }
 
-/// A question and its answer, laid out like the notch: the question a step quieter beside a dot, the answer under it.
 private struct TurnView: View {
     let exchange: Exchange
     let model: NotchModel
@@ -404,8 +395,6 @@ private struct TurnView: View {
     }
 }
 
-/// The box to ask in, two rows tall: the words on top, and below them how to talk and the button that sends, or
-/// stops an answer being written. A thin amber light on its top edge shows it's ready to type into.
 private struct Composer: View {
     let model: NotchModel
     @Bindable var window: WindowModel
@@ -427,8 +416,6 @@ private struct Composer: View {
     }
 }
 
-/// A page that scrolls above the box to type in: with more of it below, its last lines fade out above the box
-/// instead of being cut, more as more is scrolled past.
 private struct FadeAboveBox: ViewModifier {
     @State private var below: CGFloat = 0
 
@@ -446,15 +433,12 @@ extension View {
     func fadesAboveBox() -> some View { modifier(FadeAboveBox()) }
 }
 
-/// The box to type to Case in, the same wherever it is: a chat, or telling Case what to change about you.
 struct ChatBox: View {
     @Binding var text: String
     var placeholder: String
-    /// The line under the box.
     var hint: String
     var sendHelp: String
     var isDisabled = false
-    /// Case is busy with what was sent: the button stops it when there's a way to, and the box waits otherwise.
     var isWorking = false
     var showsTalk = false
     var onStop: (() -> Void)?
@@ -476,7 +460,6 @@ struct ChatBox: View {
                     .lineLimit(2...8)
                     .focused($focused)
                     .onSubmit { if canSend { onSend() } }
-                    // Return sends; Shift-Return starts a new line, where the cursor is.
                     .onKeyPress(.return, phases: .down) { press in
                         guard press.modifiers.contains(.shift) else { return .ignored }
                         NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
@@ -515,7 +498,6 @@ struct ChatBox: View {
             .background(WindowStyle.composer, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.line))
             .overlay(alignment: .top) {
-                // The safelight: brightest in the middle of the top edge, gone by the corners.
                 LinearGradient(colors: [.clear, Theme.accent.opacity(focused ? 0.9 : 0.35), .clear], startPoint: .leading, endPoint: .trailing)
                     .frame(height: 1)
                     .padding(.horizontal, 60)
@@ -538,14 +520,12 @@ struct ChatBox: View {
     }
 }
 
-/// A fresh chat: a greeting and the box to ask in, in the middle until the first question.
 private struct HomeScreen: View {
     let model: NotchModel
     let window: WindowModel
 
     var body: some View {
         ZStack(alignment: .top) {
-            // A faint warm light from above, like a darkroom's safelight.
             RadialGradient(colors: [Theme.accent.opacity(0.13), .clear], center: .top, startRadius: 0, endRadius: 420)
                 .frame(height: 420)
                 .allowsHitTesting(false)
@@ -561,8 +541,6 @@ private struct HomeScreen: View {
                 }
                 Composer(model: model, window: window, placeholder: "Ask Case, or tell it what to do…")
                     .padding(.top, 30)
-                // Onboarding takes every answer in the notch, so there's nothing to suggest yet. When three
-                // don't fit in a row, the last goes.
                 IdeaRow(spacing: 8) {
                     ForEach(model.isOnboarding ? [] : window.ideas, id: \.self) { idea in
                         Button { window.onAsk(idea) } label: {
@@ -594,8 +572,6 @@ private struct HomeScreen: View {
     }
 }
 
-/// The questions under a new chat's box, in one centred row: each at its full width, and the ones that don't fit
-/// left out from the end, never squeezed.
 private struct IdeaRow: Layout {
     var spacing: CGFloat
 
@@ -611,7 +587,6 @@ private struct IdeaRow: Layout {
         var x = bounds.midX - width / 2
         for (index, subview) in subviews.enumerated() {
             guard index < sizes.count else {
-                // Left out: placed far off the window, where it's never seen.
                 subview.place(at: CGPoint(x: -10_000, y: -10_000), anchor: .center, proposal: .unspecified)
                 continue
             }
@@ -620,7 +595,6 @@ private struct IdeaRow: Layout {
         }
     }
 
-    /// The sizes of the ones that fit, from the first.
     private func fitting(_ subviews: Subviews, in width: CGFloat?) -> [CGSize] {
         var sizes: [CGSize] = []
         var used: CGFloat = 0
@@ -637,8 +611,6 @@ private struct IdeaRow: Layout {
 
 // MARK: Pages
 
-/// The top of every page: a title and a line under it, always the same height, so the line below sits in the same
-/// place on every page. A page opened from another has the way back above its title.
 struct PageHeader<Trailing: View>: View {
     var title: String
     var detail: String
@@ -677,7 +649,6 @@ struct PageHeader<Trailing: View>: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 22)
-                // Esc goes back, as does ⌘[.
                 .keyboardShortcut(.cancelAction)
                 .background(Button("", action: back.action).keyboardShortcut("[", modifiers: .command).hidden())
                 .help("Back to \(back.label.lowercased()) (Esc)")
@@ -756,7 +727,6 @@ struct NotesPage: View {
 
     private var shown: [NoteDay] { Self.matching(window.notes, search) }
 
-    /// The days with a note or summary that has every word searched for, in any case, accents or not.
     static func matching(_ notes: [NoteDay], _ search: String) -> [NoteDay] {
         func folded(_ text: String) -> String { text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
         let words = folded(search).split(whereSeparator: \.isWhitespace).map(String.init)
@@ -771,10 +741,8 @@ struct NotesPage: View {
     }
 }
 
-/// A day on the Notes page before it's opened: enough to know what's in it, not all of it.
 private struct DayCard: View {
     var day: NoteDay
-    /// Notes the whole day has, to say how many matched a search.
     var total: Int
     var isSearching: Bool
     var onOpen: () -> Void
@@ -858,7 +826,6 @@ private struct DayCard: View {
         .font(.system(size: 12.5))
     }
 
-    /// "2 bills ₹967 · 1 ticket", with where the notes came from on the right.
     @ViewBuilder private var footer: some View {
         let kinds = NotePreview.kinds(day)
         let sources = NotePreview.sources(day)
@@ -875,8 +842,6 @@ private struct DayCard: View {
     }
 }
 
-/// One day, opened from its card: every note, as the page showed them before cards, with the way back on top.
-/// One day, opened from its card: every note, as the page showed them before cards, with the way back on top.
 private struct OpenDay: View {
     var day: NoteDay
     var onBack: () -> Void
@@ -902,7 +867,6 @@ private struct OpenDay: View {
 
 private struct DayView: View {
     var day: NoteDay
-    /// Opened on its own, the day's name is the page's title instead.
     var titled = true
 
     var body: some View {
@@ -967,8 +931,6 @@ private struct Tag: View {
     }
 }
 
-/// Everything Case will remind the user of: the smart reminders that wait for something on the Mac, and the
-/// Reminders app's, which go off at a time.
 private struct RemindersPage: View {
     let window: WindowModel
 
@@ -1011,7 +973,6 @@ private struct RemindersPage: View {
                 Text(empty).font(WindowStyle.label).foregroundStyle(Theme.faint)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                // The rows' own padding lines their text up with the heading, and lights them on hover.
                 VStack(spacing: 0) { rows() }
                     .padding(.horizontal, -16)
             }
@@ -1095,14 +1056,11 @@ private struct ReminderRowView: View {
 }
 
 extension View {
-    /// A hairline under a row in a card.
     fileprivate func rowDivider() -> some View {
         overlay(alignment: .bottom) { Rectangle().fill(Theme.line.opacity(0.6)).frame(height: 1).padding(.leading, 16) }
     }
 }
 
-/// What Case always knows about the user, a line each. Nothing is edited here by hand: the user tells Case what
-/// to change, Case rewrites the list, and the lines it changed glow for a moment.
 private struct AboutYouPage: View {
     @Bindable var window: WindowModel
 
@@ -1110,7 +1068,20 @@ private struct AboutYouPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(title: "About you", detail: "What Case always knows. It learned this when you met; tell it what to change.") { EmptyView() }
+            PageHeader(title: "About you", detail: "What Case always knows. It learned this when you met; tell it what to change.") {
+                Button { window.showsVocabulary = true } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "character.book.closed")
+                        Text("Vocabulary")
+                        if !window.vocabulary.isEmpty {
+                            Text("\(window.vocabulary.count)").foregroundStyle(Theme.faint)
+                        }
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.faint)
+                    }
+                }
+                .buttonStyle(.ghost)
+                .help("Names and words Case should spell right when you talk")
+            }
             ScrollView {
                 Group {
                     if window.aboutYou.isEmpty {
@@ -1127,7 +1098,6 @@ private struct AboutYouPage: View {
                 .frame(maxWidth: .infinity)
             }
             .fadesAboveBox()
-            // The box to tell Case in is the chat's, where the chat has it.
             status.padding(.bottom, 10)
             ChatBox(text: $window.aboutYouDraft,
                     placeholder: window.aboutYou.isEmpty ? "Tell Case about yourself, like “I'm Manav, a lead engineer in Bengaluru”"
@@ -1155,7 +1125,6 @@ private struct AboutYouPage: View {
         .textSelection(.enabled)
     }
 
-    /// How the last change went, just above the box, while there's something to say.
     @ViewBuilder private var status: some View {
         switch window.aboutYouState {
         case .idle:
@@ -1181,7 +1150,6 @@ private struct AboutYouPage: View {
     }
 }
 
-/// One thing Case knows, with a small sign of what it's about. A line Case just changed glows amber.
 private struct AboutYouLine: View {
     var line: String
     var isNew: Bool
@@ -1216,7 +1184,6 @@ private struct AboutYouLine: View {
         }
     }
 
-    /// "Work: lead engineer" with "Work:" a step quieter, so the eye lands on what's known.
     private var text: Text {
         guard let colon = line.firstIndex(of: ":"), line.distance(from: line.startIndex, to: colon) <= 24,
               line[line.index(after: colon)...].hasPrefix(" ") else {

@@ -4,7 +4,6 @@ import Foundation
 import Testing
 
 struct ChromeTests {
-    /// What Chrome answers: one list per window.
     private let answer: JSON = [
         "id": ["11", "22", "33"],
         "mode": ["normal", "incognito", "normal"],
@@ -19,7 +18,6 @@ struct ChromeTests {
         #expect(tabs.map(\.title) == ["Inbox", "Docs", "Moth To A Flame"])
         #expect(tabs.map(\.window) == ["11", "11", "33"])
         #expect(tabs.map(\.isActive) == [false, true, true])
-        // Some Chrome versions give ids as numbers.
         #expect(tabs.last?.id == "4")
     }
 
@@ -49,7 +47,6 @@ struct WindowTextTests {
     }
 
     @Test func textScrolledOutOfViewDoesNotMerge() {
-        // Off-screen text has no height, so its position can't say two blocks share a line.
         let pieces = [piece("See also", block: 1, height: 0), piece("Charpy impact test", block: 2, height: 0)]
         #expect(WindowText.joined(pieces, isWeb: true) == "See also\nCharpy impact test")
     }

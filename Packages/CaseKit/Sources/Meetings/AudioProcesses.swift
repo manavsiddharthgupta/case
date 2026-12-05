@@ -1,8 +1,6 @@
 import CoreAudio
 import Foundation
 
-/// Which apps are using sound right now, as macOS's audio system sees them: whether each is listening to a mic and
-/// whether it's playing. Only names and on/off are read, never the sound, so this needs no permission.
 public enum AudioProcesses {
     public static func current() -> [CallApps.Process] {
         objectIDs().compactMap { id in
@@ -38,7 +36,6 @@ public enum AudioProcesses {
         return value?.takeRetainedValue() as String?
     }
 
-    /// The speakers or headphones sound goes to now, by their ID, to notice when they change.
     public static func defaultOutputUID() -> String? {
         var address = Self.address(kAudioHardwarePropertyDefaultSystemOutputDevice)
         var device = AudioObjectID(kAudioObjectUnknown)

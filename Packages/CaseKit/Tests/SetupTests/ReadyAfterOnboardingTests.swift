@@ -3,8 +3,6 @@ import NotchUI
 @testable import Setup
 import Testing
 
-/// Setup hands over to onboarding: "Case is ready" waits until onboarding is over, and a question asked during it
-/// is kept for after.
 @MainActor
 struct ReadyAfterOnboardingTests {
     private let mac = FakeMac()
@@ -25,7 +23,6 @@ struct ReadyAfterOnboardingTests {
         #expect(shown() == .ready)
     }
 
-    /// A Mac set up at an earlier launch never showed setup, but onboarding still ends with how to ask.
     @Test func aMacSetUpBeforeStillHearsCaseIsReadyAfterOnboarding() async {
         mac.allOn()
         let (flow, shown) = await mac.flow()
@@ -62,7 +59,6 @@ struct ReadyAfterOnboardingTests {
         #expect(flow.takeHeldQuestion() == nil)
     }
 
-    /// Setup never covers onboarding's chat, whatever it has to show.
     @Test func setupNeverCoversOnboarding() {
         #expect(SetupFlow.mode(showing: .ready, over: .conversation, isReady: true) == .conversation)
         #expect(SetupFlow.mode(showing: nil, over: .typing, isReady: true) == .typing)

@@ -3,7 +3,6 @@ import CaseCore
 import Foundation
 import Hands
 
-/// The user's Chrome tabs: list them, show one, or close some.
 enum BrowserTools {
     static func all(confirm: @escaping Confirm) -> [Tool] {
         [tabs(confirm: confirm)]

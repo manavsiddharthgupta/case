@@ -1,7 +1,6 @@
 @testable import NotchUI
 import Testing
 
-/// An answer's markdown, split into what the notch draws: paragraphs, lists and drafts to send.
 struct AnswerBlockTests {
     private typealias Item = AnswerBlock.Item
 

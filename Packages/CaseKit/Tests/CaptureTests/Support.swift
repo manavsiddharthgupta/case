@@ -8,7 +8,6 @@ import Notes
 import PDFKit
 import UniformTypeIdentifiers
 
-/// Made-up files, written the way they'd arrive: PDFs with text, scans with none, locked PDFs, pictures.
 enum Sample {
     @discardableResult
     static func text(_ name: String, _ text: String, in folder: URL) throws -> URL {
@@ -35,7 +34,6 @@ enum Sample {
         return url
     }
 
-    /// A PDF whose page is only a picture of the text, like a phone scan.
     @discardableResult
     static func scannedPDF(_ name: String, _ text: String, in folder: URL) throws -> URL {
         let url = folder.appending(path: name)
@@ -77,7 +75,6 @@ enum Sample {
     }
 }
 
-/// Stands in for Claude: answers by the file's name, can be slow or fail, and remembers what it was shown.
 final class FakeClaude: @unchecked Sendable {
     private let lock = NSLock()
     private var _inputs: [String] = []
@@ -124,13 +121,11 @@ final class FakeClaude: @unchecked Sendable {
     }
 }
 
-/// Everything a capture needs, in fresh folders: Downloads, notes, the ledger, and a clock the test moves.
 final class World: @unchecked Sendable {
     let root = FileManager.default.temporaryDirectory.appending(path: "capture-\(UUID().uuidString)")
     let claude = FakeClaude()
     private let lock = NSLock()
     private var _events: [Capturer.Event] = []
-    /// How far ahead of the real time the capture's clock runs, so new files count as finished writing.
     var ahead: TimeInterval = 10
     lazy var notes = try! NotesStore(folder: root.appending(path: "notes"), index: nil, calendar: calendar)
 
@@ -143,7 +138,6 @@ final class World: @unchecked Sendable {
         return calendar
     }
 
-    /// Capture starts counting from a moment ago, so every file a test writes is new to it.
     init(startedEarlier: Bool = true) {
         try? FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
         if startedEarlier { LedgerFile(url: ledger).save(Ledger(since: Date.now.addingTimeInterval(-5))) }
@@ -153,7 +147,6 @@ final class World: @unchecked Sendable {
         try? FileManager.default.removeItem(at: root)
     }
 
-    /// A capture as Case runs one. Several made from one world share the ledger, like restarts.
     func capturer(concurrency: Int = 2, ahead: Bool = true, places: FilePlaces? = nil) async -> Capturer {
         let capturer = Capturer(folder: downloads, ledger: ledger, notes: notes, places: places, concurrency: concurrency,
                                 now: { [unowned self] in Date.now.addingTimeInterval(ahead ? self.ahead : 0) },

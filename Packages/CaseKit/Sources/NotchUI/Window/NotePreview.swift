@@ -1,17 +1,12 @@
 import Foundation
 
-/// What a day's card on the Notes page shows without opening it: its newest few notes, what they add up to, and
-/// where they came from. And how the cards are grouped: this week, then each month.
 enum NotePreview {
-    /// How many notes a card shows before "+N more".
     static let shown = 3
 
-    /// The newest notes, already sorted newest first.
     static func lead(_ day: NoteDay) -> [NoteRow] { Array(day.notes.prefix(shown)) }
 
     static func more(_ day: NoteDay) -> Int { max(0, day.notes.count - shown) }
 
-    /// A kind of record in a day, counted: "2 bills" with what they add up to, "1 ticket".
     struct Kind: Equatable {
         var count: Int
         var word: String
@@ -20,7 +15,6 @@ enum NotePreview {
         var counted: String { "\(count) \(count == 1 ? word : NotePreview.plural(word))" }
     }
 
-    /// The day's records by kind, in the order first seen. Amounts are added up when they're all in one currency.
     static func kinds(_ day: NoteDay) -> [Kind] {
         var order: [String] = []
         var found: [String: [String?]] = [:]
@@ -36,7 +30,6 @@ enum NotePreview {
         }
     }
 
-    /// "₹649" and "₹318" make "₹967". Nothing when there's none, or they can't be added.
     static func total(_ amounts: [String]) -> String? {
         guard let first = amounts.first else { return nil }
         guard amounts.count > 1 else { return first }
@@ -60,14 +53,11 @@ enum NotePreview {
         return word + "s"
     }
 
-    /// Where the day's notes came from, each once, in the order first seen.
     static func sources(_ day: NoteDay) -> [String] {
         var seen = Set<String>()
         return day.notes.compactMap(\.from).filter { seen.insert($0).inserted }
     }
 
-    /// "This week" for the last seven days, then a heading for each month: "November", or "November 2025" for an
-    /// earlier year. Days keep their order. A day without a start goes with the one before it.
     static func groups(_ days: [NoteDay], now: Date, calendar: Calendar) -> [(title: String, days: [NoteDay])] {
         var groups: [(title: String, days: [NoteDay])] = []
         let weekAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now

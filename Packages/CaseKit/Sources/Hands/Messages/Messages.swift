@@ -1,10 +1,8 @@
 import AppKit
 
-/// iMessage and SMS: reading from Messages' database, sending through the Messages app.
 public enum Messages {
     public struct Message: Sendable, Equatable {
         public var date: Date
-        /// "You", a contact's name, or their number when they aren't in Contacts.
         public var sender: String
         public var text: String
     }
@@ -17,13 +15,11 @@ public enum Messages {
     public struct Recipient: Sendable, Equatable {
         public var name: String
         public var address: String
-        /// "iMessage" or "SMS", from how this address was last messaged.
         public var service: String
     }
 
     public enum Lookup: Sendable, Equatable {
         case found(Recipient)
-        /// Several people or numbers match; the user should pick one.
         case several([Recipient])
         case nobody
     }
@@ -46,7 +42,6 @@ public enum Messages {
 
     // MARK: Reading
 
-    /// The latest conversations, newest first, each with its last message.
     @concurrent
     public static func recent(_ limit: Int) async throws -> [Conversation] {
         let database = try MessagesDatabase()
@@ -69,7 +64,6 @@ public enum Messages {
         return conversations
     }
 
-    /// The last messages with one person, oldest first.
     @concurrent
     public static func conversation(with who: String, count: Int) async throws -> (name: String, messages: [Message]) {
         let database = try MessagesDatabase()
@@ -83,7 +77,6 @@ public enum Messages {
 
         let list = handles.map(String.init).joined(separator: ",")
         var messages: [Message] = []
-        // Their one-to-one chats; group chats they're in stay out unless asked for by name.
         try database.query("""
             SELECT m.text, m.attributedBody, m.is_from_me, m.date, m.cache_has_attachments, h.id
             FROM message m
@@ -101,7 +94,6 @@ public enum Messages {
         return (name, messages.reversed())
     }
 
-    /// Whether they've sent anything since `date`, in a one-to-one chat. Nil when Messages can't be read.
     public static func hasReplied(_ address: String, since date: Date) async -> Bool? {
         do {
             return try await conversation(with: address, count: 30).messages.contains { $0.sender != "You" && $0.date > date }
@@ -112,7 +104,6 @@ public enum Messages {
         }
     }
 
-    /// Columns from `start`: text, attributedBody, is_from_me, date, cache_has_attachments, handle id.
     private static func message(_ row: MessagesDatabase.Row, from start: Int32, people: People?) -> Message {
         let body = (words(row, from: start) ?? (row.int(start + 4) != 0 ? "[a photo or file]" : "")).replacing("\u{FFFC}", with: "")
         let address = row.text(start + 5) ?? ""
@@ -123,12 +114,10 @@ public enum Messages {
         )
     }
 
-    /// Columns from `start`: text, attributedBody. Newer messages keep their words only in the archived body.
     private static func words(_ row: MessagesDatabase.Row, from start: Int32) -> String? {
         row.text(start).flatMap { $0.isEmpty ? nil : $0 } ?? row.data(start + 1).flatMap(MessageText.plain)
     }
 
-    /// Nanoseconds since 2001 in newer databases, seconds in older ones.
     static func date(fromStored value: Int64) -> Date {
         Date(timeIntervalSinceReferenceDate: value > 10_000_000_000 ? Double(value) / 1_000_000_000 : Double(value))
     }
@@ -149,7 +138,6 @@ public enum Messages {
         guard matches.count == 1 else {
             return .several(matches.prefix(5).map { Recipient(name: $0.name, address: $0.addresses[0], service: service($0.addresses[0])) })
         }
-        // A number they've messaged before wins; otherwise one number is clear, several need a choice.
         let used = person.addresses.filter { lastService[People.key($0)] != nil }
         let choices = used.isEmpty ? person.addresses : used
         let recipients = choices.map { Recipient(name: person.name, address: $0, service: service($0)) }
@@ -169,8 +157,6 @@ public enum Messages {
         if try await failedToSend(text, to: recipient.address) { throw Failure.notSent(recipient.name) }
     }
 
-    /// Messages takes a message even when it can't deliver it, so look for an error on it. Without Full
-    /// Disk Access there's nothing to check.
     @concurrent
     private static func failedToSend(_ text: String, to address: String) async throws -> Bool {
         try? await Task.sleep(for: .seconds(2))
@@ -185,7 +171,6 @@ public enum Messages {
         return failed
     }
 
-    /// How each address was last messaged, so a reply goes the same way.
     private static func servicesByAddress() throws -> [String: String] {
         var services: [String: String] = [:]
         try MessagesDatabase().query("SELECT id, service FROM handle ORDER BY ROWID") { row in

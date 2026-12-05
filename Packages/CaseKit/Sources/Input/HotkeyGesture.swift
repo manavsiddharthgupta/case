@@ -1,5 +1,3 @@
-/// Tells a tap of ⌥⌘ (type) from a hold (talk). Any other key, click or modifier while it's down
-/// means it was part of a shortcut like ⌥⇧⌘V, so it's dropped.
 nonisolated public struct HotkeyGesture: Sendable {
     public enum Action: Equatable, Sendable {
         case tap
@@ -20,7 +18,6 @@ nonisolated public struct HotkeyGesture: Sendable {
 
     public init() {}
 
-    /// `hotkeyDown`: ⌥ and ⌘ are both held. `extra`: ⇧ or ⌃ is held too.
     public mutating func modifiersChanged(hotkeyDown: Bool, extra: Bool) -> Action? {
         guard hotkeyDown else { return release() }
         if extra {

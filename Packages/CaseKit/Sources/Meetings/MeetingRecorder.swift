@@ -3,9 +3,6 @@ import Foundation
 import Input
 import os
 
-/// Records one meeting at a time: the mic, and on a call the call app's sound, each turned into lines of text on the
-/// meeting's clock and saved as they're heard. Pausing stops listening altogether; each stretch between pauses is
-/// heard and written down on its own.
 @MainActor
 public final class MeetingRecorder {
     public enum State: Equatable, Sendable {
@@ -24,30 +21,26 @@ public final class MeetingRecorder {
     }
 
     nonisolated static let log = Logger(subsystem: "com.manav.case", category: "meetings")
-    /// How long the call's side can bring nothing but silence, while the user talks, before it may be System Audio
-    /// Recording being off. Waiting alone in a call is silent too, so it's a while.
     static let silenceBeforeWarning: TimeInterval = 75
 
     public private(set) var state = State.idle
     public private(set) var meeting: MeetingRecord?
-    /// When the meeting started, for the notch's timer.
     public var started: Date? { meeting?.started }
 
     private let store: MeetingStore
     private let lines: LineWriter
     private let prepareSpeech: () async throws -> MeetingSpeech
     private var speech: MeetingSpeech?
-    /// When the meeting started, in seconds on the host clock, which both sides' sound is stamped with.
     private var clockStart: Double = 0
     private var sources: [String] = []
-    private var mic: Microphone?
+    private var mic: OpenMicrophone.Subscription?
     private var callSound: AppAudio?
     private var listeners: [SideListener] = []
+    private var rereads: [SideListener.Reread] = []
     private var stretchStarted: Date?
     private var pausedAt: Double?
     private var asideStart: Double?
 
-    /// Keeps the call's sound from the speakers, for tests that shouldn't be heard.
     private let mutesCallSound: Bool
 
     public init(store: MeetingStore = MeetingStore(), mutesCallSound: Bool = false,
@@ -58,15 +51,15 @@ public final class MeetingRecorder {
         self.prepareSpeech = prepareSpeech
     }
 
-    /// Starts a meeting: a call, hearing `sources` as everyone else, or one in a room, heard through the mic alone.
     public func start(_ kind: MeetingRecord.Kind, app: String? = nil, sources: [String] = []) async throws -> MeetingRecord {
         guard state == .idle else { throw Failure.alreadyRecording }
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw Failure.microphoneDenied }
-        if speech == nil { speech = try await prepareSpeech() }
+        if speech == nil || speech?.locale != nil && MeetingReader.isAvailable { speech = try await prepareSpeech() }
         let record = MeetingRecord(kind: kind, app: app, started: .now)
         try store.create(record)
         meeting = record
         lines.reset()
+        rereads = []
         self.sources = sources
         clockStart = hostSeconds()
         state = .recording
@@ -83,7 +76,6 @@ public final class MeetingRecorder {
         return record
     }
 
-    /// Stops listening to anything, the mic included, until `resume`.
     public func pause() async {
         guard state == .recording else { return }
         state = .paused
@@ -103,7 +95,6 @@ public final class MeetingRecorder {
         try await startStretch()
     }
 
-    /// Ends the meeting: the last words are written down and it's marked over. Returns it, or nil if none was going.
     @discardableResult
     public func stop() async -> MeetingRecord? {
         guard state != .idle, var meeting else { return nil }
@@ -112,6 +103,7 @@ public final class MeetingRecorder {
         state = .idle
         await stopStretch()
         await lines.flush()
+        await readAgain(meeting.id)
         meeting.ended = .now
         try? store.save(meeting)
         self.meeting = nil
@@ -121,7 +113,6 @@ public final class MeetingRecorder {
         return meeting
     }
 
-    /// The user is asking Case something with ⌥⌘: what the mic hears until `asideEnded` was for Case.
     public func asideBegan() {
         guard state == .recording, asideStart == nil else { return }
         asideStart = now
@@ -135,7 +126,6 @@ public final class MeetingRecorder {
         try? store.save(meeting)
     }
 
-    /// The call's sound starts over, as when the speakers change: the tap follows the speakers it was made for.
     public func restartCallSound(sources: [String]? = nil) async {
         if let sources { self.sources = sources }
         guard state == .recording, meeting?.kind == .call else { return }
@@ -143,27 +133,22 @@ public final class MeetingRecorder {
         try? await startStretch()
     }
 
-    /// On a call, the other side has brought nothing but silence for a while though the user has been talking, which
-    /// is what System Audio Recording being off sounds like.
     public var callSoundSeemsBlocked: Bool {
         guard state == .recording, let stretchStarted, Date.now.timeIntervalSince(stretchStarted) > Self.silenceBeforeWarning,
               let them = listeners.first(where: { $0.side == .them }) else { return false }
         return !them.hasHeardSound && lines.hasHeard(.you)
     }
 
-    /// How loud the meeting is right now, whichever side is louder, 0 to 1, for the notch's bars.
     public var level: Double {
         state == .recording ? listeners.map(\.level).max() ?? 0 : 0
     }
 
-    /// How long the call's side has brought only silence since it last started, or nil once it's heard something.
     public var callSoundSilentFor: TimeInterval? {
         guard state == .recording, let stretchStarted, let them = listeners.first(where: { $0.side == .them }),
               !them.hasHeardSound else { return nil }
         return Date.now.timeIntervalSince(stretchStarted)
     }
 
-    /// Seconds into the meeting.
     private var now: Double { hostSeconds() - clockStart }
 
     private func startStretch() async throws {
@@ -175,9 +160,7 @@ public final class MeetingRecorder {
         let mine = try await SideListener(side: meeting.kind == .call ? .you : .room, speech: speech, meetingStart: clockStart,
                                           audioFolder: folder, onLine: onLine)
         listeners = [mine]
-        let mic = try Microphone { buffer, heard in mine.take(buffer, heard: heard) }
-        self.mic = mic
-        mic.start()
+        mic = OpenMicrophone.shared.subscribe { buffer, heard in mine.take(buffer, heard: heard) }
         if meeting.kind == .call, !sources.isEmpty {
             let theirs = try await SideListener(side: .them, speech: speech, meetingStart: clockStart, audioFolder: folder, onLine: onLine)
             listeners.append(theirs)
@@ -189,24 +172,35 @@ public final class MeetingRecorder {
     }
 
     private func stopStretch() async {
-        mic?.stop()
+        mic?.cancel()
         mic = nil
         callSound?.stop()
         callSound = nil
         let finishing = listeners
         listeners = []
-        for listener in finishing { await listener.finish() }
+        for listener in finishing {
+            if let reread = await listener.finish() { rereads.append(reread) }
+        }
         stretchStarted = nil
+    }
+
+    private func readAgain(_ id: String) async {
+        let parts = rereads
+        rereads = []
+        for part in parts {
+            let started = ContinuousClock.now
+            guard let heard = await SideListener.reread(part) else { continue }
+            await lines.replace(part.side, from: part.start, to: part.end, with: heard, in: id)
+            Self.log.info("Read \(Int(part.end - part.start), privacy: .public) s of the meeting again in \(started.duration(to: .now), privacy: .public)")
+        }
     }
 }
 
-/// Saves lines one at a time, in the order they come, from whichever side heard them.
 nonisolated final class LineWriter: @unchecked Sendable {
     private let store: MeetingStore
     private let queue = DispatchQueue(label: "case.meeting.lines")
     private let heard = OSAllocatedUnfairLock<Set<TranscriptLine.Side>>(initialState: [])
 
-    /// Whether anything's been said on this side yet.
     func hasHeard(_ side: TranscriptLine.Side) -> Bool {
         heard.withLock { $0.contains(side) }
     }
@@ -226,12 +220,25 @@ nonisolated final class LineWriter: @unchecked Sendable {
         }
     }
 
-    /// A new meeting: nothing heard on either side yet.
     func reset() {
         heard.withLock { $0 = [] }
     }
 
-    /// Waits for every line so far to reach the disk.
+    func replace(_ side: TranscriptLine.Side, from start: Double, to end: Double, with fresh: [TranscriptLine], in id: String) async {
+        await withCheckedContinuation { done in
+            queue.async { [store] in
+                let kept = store.lines(id).filter { $0.side != side || $0.start < start || $0.start > end }
+                let merged = (kept + fresh).sorted { $0.start < $1.start }
+                do {
+                    try store.replaceLines(merged, of: id)
+                } catch {
+                    MeetingRecorder.log.error("A meeting's lines couldn't be replaced: \(error.localizedDescription, privacy: .public)")
+                }
+                done.resume()
+            }
+        }
+    }
+
     func flush() async {
         await withCheckedContinuation { done in queue.async { done.resume() } }
     }

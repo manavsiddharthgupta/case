@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The floating window around the notch. It's always as big as what it shows, so it never
-/// blocks clicks elsewhere, and it takes the keyboard only while typing or confirming.
 public final class NotchPanel: NSPanel {
     private let model: NotchModel
     private var notch = CGRect.zero
@@ -35,7 +33,6 @@ public final class NotchPanel: NSPanel {
         orderFrontRegardless()
     }
 
-    /// Takes keyboard focus without bringing Case to the front, like Spotlight.
     public func takeKeyboard() {
         wantsKeyboard = true
         makeKey()
@@ -48,7 +45,6 @@ public final class NotchPanel: NSPanel {
         orderFrontRegardless()
     }
 
-    /// Grows at once; shrinks after the content's own animation, so nothing gets clipped mid-way.
     private func fit(_ size: CGSize) {
         guard notch != .zero else { return }
         let width = max(size.width, notch.width)

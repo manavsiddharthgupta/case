@@ -1,7 +1,6 @@
 @testable import Tools
 import Testing
 
-/// An app that won't quit isn't always asking to save: a panel left open holds some apps too, so Claude looks.
 struct AppToolsTests {
     @Test func anAppThatDidntQuitIsLookedAt() {
         let reply = AppTools.stillOpen("WhatsApp")

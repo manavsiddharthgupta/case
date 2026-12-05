@@ -2,7 +2,6 @@ import Foundation
 import Hands
 import Testing
 
-/// Text read on the Mac from each kind of file Capture handles.
 final class ReadingTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "reading-\(UUID().uuidString)")
 

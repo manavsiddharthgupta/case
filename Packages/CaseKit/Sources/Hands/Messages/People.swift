@@ -1,17 +1,14 @@
 import Contacts
 
-/// The user's contacts, for turning a number into a name and a name into a number.
 struct People: Sendable {
     struct Person: Sendable, Equatable {
         var name: String
         var nickname: String
-        /// Phone numbers first, then email addresses, as written in Contacts.
         var addresses: [String]
     }
 
     let everyone: [Person]
 
-    /// Nil when the user hasn't allowed Contacts.
     @concurrent
     static func load() async -> People? {
         let store = CNContactStore()
@@ -33,7 +30,6 @@ struct People: Sendable {
         return everyone.first { $0.addresses.contains { Self.key($0) == key } }?.name
     }
 
-    /// People whose name or nickname has every word asked for, exact matches first.
     func matching(_ query: String) -> [Person] {
         let words = query.lowercased().split(separator: " ").map(String.init)
         guard !words.isEmpty else { return [] }
@@ -45,7 +41,6 @@ struct People: Sendable {
         return exact.isEmpty ? found : exact
     }
 
-    /// The same number written different ways matches: "+91 98765 43210" and "098765-43210".
     static func key(_ address: String) -> String {
         guard !address.contains("@") else { return address.lowercased().trimmingCharacters(in: .whitespaces) }
         return String(address.filter(\.isNumber).suffix(10))

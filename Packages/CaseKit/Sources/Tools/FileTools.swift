@@ -4,8 +4,6 @@ import Foundation
 import Hands
 import Safety
 
-/// Finding, opening and reading the user's files. Search returns names only; Claude gets a file's text
-/// only by asking for that one file, and only for files a search turned up.
 enum FileTools {
     static func all(confirm: @escaping Confirm) -> [Tool] {
         [find, open(confirm: confirm), read]
@@ -13,7 +11,6 @@ enum FileTools {
 
     static let policy = FilePolicy.standard
     private static let found = FoundFiles()
-    /// A part of a long file: about 8k tokens, so each reply still comes quickly.
     private static let longestText = 30_000
 
     private static let find = Tool(
@@ -94,11 +91,9 @@ enum FileTools {
 
     // MARK: Reading
 
-    /// Most pages read from one PDF.
     static let mostPages = 20
     static let part: JSON = ["type": "integer", "description": "Which part of a long file, from 1."]
 
-    /// A file's text for Claude, one part at a time. Files with a private key in them are refused.
     static func readText(_ url: URL, part: Int) async -> Tool.Result {
         let text: String
         do {
@@ -110,8 +105,6 @@ enum FileTools {
         return Tool.Result(shared(text, from: policy.shortPath(url), part: part))
     }
 
-    /// A file's text as Claude gets it: passwords, bank account, card and social security numbers hidden, and a long
-    /// file split into parts at line ends, so no row is cut in two. Nothing else is held back, so reading never asks.
     static func shared(_ text: String, from path: String, part: Int = 1) -> String {
         let (withoutSecrets, hidden) = Redaction.hidingSecrets(in: text)
         let safeText = IDNumbers.hiding(in: withoutSecrets)
@@ -145,7 +138,6 @@ enum FileTools {
         case refused(String)
     }
 
-    /// The file Claude means, if Case may touch it.
     private static func lookup(_ input: JSON) async -> Lookup {
         let path = input["path"]?.string ?? ""
         let url = policy.resolve(path)
@@ -162,7 +154,6 @@ enum FileTools {
         return .file(url)
     }
 
-    /// macOS asks the user before Case reads Desktop, Documents, Downloads or a drive; a "no" lands here.
     private static func describe(_ error: any Error) -> String {
         let error = error as NSError
         guard error.domain == NSCocoaErrorDomain, error.code == NSFileReadNoPermissionError else { return error.localizedDescription }
@@ -186,8 +177,6 @@ enum FileTools {
     }
 }
 
-/// Files a search turned up while Case is running. Open and read accept only these, so a path planted
-/// in a web page or email can't point Case at a file the user never looked for.
 private actor FoundFiles {
     private var paths: Set<String> = []
 

@@ -1,4 +1,3 @@
-/// One search result: a note, or a day's summary found by its meaning.
 public enum Found: Sendable, Equatable {
     case note(Entry)
     case summary(Day, String)

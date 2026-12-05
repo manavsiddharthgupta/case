@@ -1,7 +1,6 @@
 @testable import Meetings
 import Testing
 
-/// Placing each side's sound on the meeting's clock.
 struct RunClockTests {
     @Test func startsWhenTheFirstSoundIsHeard() {
         var clock = RunClock(sampleRate: 16000)

@@ -1,17 +1,10 @@
 import Foundation
 
-/// Decides which files Case may find, open and read: the user's own files in their home folder, cloud
-/// folders and external drives, minus anything secret, hidden or never what they mean.
-/// It judges the real location (`..` removed, symlinks followed, any letter case), so a link or an odd
-/// spelling can't reach around a rule.
 public struct FilePolicy: Sendable {
     public enum Verdict: Equatable, Sendable {
         case allowed
-        /// Keys, passwords, wallets and other secrets. Never shown, opened or read.
         case secret
-        /// Somewhere Case doesn't go: hidden files, app data, system folders, the inside of an app.
         case outOfReach(String)
-        /// Build output, dependencies, caches and app databases. Left out of search.
         case noise
     }
 
@@ -48,7 +41,6 @@ public struct FilePolicy: Sendable {
         return Self.verdict(along: Array(inside))
     }
 
-    /// Judges each folder on the way down, then the item itself.
     private static func verdict(along parts: [String]) -> Verdict {
         for (index, part) in parts.enumerated() {
             let name = part.lowercased()
@@ -59,7 +51,6 @@ public struct FilePolicy: Sendable {
             if isItem {
                 return FileRules.noiseExtensions.contains(fileExtension(name)) ? .noise : .allowed
             }
-            // A home folder copied from another Mac or a backup drive: its Library is app data too.
             if name == "library", index >= 2, parts[index - 2].lowercased() == "users" {
                 return .outOfReach("That's app data in a Library folder, not one of the user's files.")
             }
@@ -84,14 +75,12 @@ public struct FilePolicy: Sendable {
         (name as NSString).pathExtension
     }
 
-    /// A private key pasted into a file, whatever the file is called.
     public static func containsSecret(_ text: String) -> Bool {
         ["PRIVATE KEY-----", "PRIVATE KEY BLOCK-----", "aws_secret_access_key"].contains(where: text.contains)
     }
 
     // MARK: Paths as Claude sees them
 
-    /// How a file is shown to Claude: "~/Documents/a.pdf" or "iCloud Drive/a.pdf". `resolve` turns it back.
     public func shortPath(_ url: URL) -> String {
         let path = url.standardizedFileURL.path
         for (place, short) in [(iCloud.path, "iCloud Drive"), (home.path, "~")] {
@@ -101,7 +90,6 @@ public struct FilePolicy: Sendable {
         return path
     }
 
-    /// Turns a path from Claude (short, full, or relative to home) back into a location.
     public func resolve(_ path: String) -> URL {
         let path = path.trimmingCharacters(in: .whitespacesAndNewlines)
         for (short, place) in [("~", home), ("iCloud Drive", iCloud)] {

@@ -4,14 +4,11 @@ import NotchUI
 @testable import Setup
 import Testing
 
-/// Onboarding with the real Claude, its real instructions and tool server, answered by a made-up user. Uses the
-/// subscription, so only with CASE_LIVE=1. Prints each conversation, to read how it sounds.
 @MainActor
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] == "1"), .serialized)
 struct LiveOnboardingTests {
     private let world = OnboardingWorld()
 
-    /// A real Claude for onboarding, the way the app starts one.
     private func flow() -> Onboarding {
         let mac = Onboarding.Mac(accountName: "Priya Sharma", apps: ["Google Chrome", "Slack", "WhatsApp", "Notion", "Spotify"]) { .ready }
         let flow = Onboarding(model: world.model, memory: world.memory, about: world.about, mac: mac, keep: { [world] in world.kept.append($0) }) { tools in
@@ -27,7 +24,6 @@ struct LiveOnboardingTests {
         return flow
     }
 
-    /// Answers each question with `reply`, until onboarding is over or `limit` answers. Returns Claude's messages.
     private func talk(_ flow: Onboarding, limit: Int = Onboarding.mostAnswers + 1, reply: (_ asked: String, _ count: Int) -> String) async -> [String] {
         var asked: [String] = []
         var shownFinal = ""
@@ -46,7 +42,6 @@ struct LiveOnboardingTests {
             let answer = reply(question, count)
             Self.log("CASE: \(question)\nUSER: \(answer)\n")
             flow.answer(answer)
-            // Lets the reply begin, so the next wait doesn't see the last one still done.
             for _ in 0 ..< 100 where world.latest?.question != answer { try? await Task.sleep(for: .milliseconds(20)) }
         }
         if flow.isRunning {
@@ -59,7 +54,6 @@ struct LiveOnboardingTests {
         return asked
     }
 
-    /// To stderr, as it happens, so a stuck run still shows how far it got.
     private static func log(_ text: String) {
         FileHandle.standardError.write(Data((text + "\n").utf8))
     }
@@ -68,7 +62,6 @@ struct LiveOnboardingTests {
         if case .failed = exchange?.status { true } else { false }
     }
 
-    /// A user who answers whatever is asked, and asks something of their own once.
     private static func answer(_ asked: String, _ count: Int) -> String {
         let question = asked.lowercased()
         if count == 2 { return "Wait, what's the weather in Delhi right now?" }
@@ -140,7 +133,6 @@ struct LiveOnboardingTests {
         #expect(!Self.guessesGender(world.about.text ?? ""))
     }
 
-    /// A name that came out of speech wrong gets checked, and what's saved is what they spelled.
     @Test func aNameThatSoundsWrongIsCheckedBeforeItsSaved() async throws {
         let flow = flow()
         var spelled = false

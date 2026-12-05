@@ -55,7 +55,6 @@ struct ConfirmationsTests {
         async let answer = confirmations.ask(quit)
         await waitForQuestion(confirmations)
         #expect(!confirmations.acceptsReturn)
-        // Up to a second: with every suite running at once, the delay's timer can run late.
         for _ in 0 ..< 50 where !confirmations.acceptsReturn { try await Task.sleep(for: .milliseconds(20)) }
         #expect(confirmations.acceptsReturn)
         confirmations.answer(true)

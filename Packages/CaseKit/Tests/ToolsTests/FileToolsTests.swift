@@ -4,7 +4,6 @@ import Foundation
 import Testing
 import Tools
 
-/// Calls the file tools the way Claude does, on this Mac. Run with CASE_LIVE=1.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] != nil))
 struct LiveFileToolsTests {
     private let tools = Dictionary(uniqueKeysWithValues: Toolbox.tools(notes: nil, reminders: nil) { _ in false }.map { ($0.name, $0) })

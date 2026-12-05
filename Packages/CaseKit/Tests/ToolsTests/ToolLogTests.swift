@@ -2,7 +2,6 @@ import CaseCore
 @testable import Tools
 import Testing
 
-/// What a tool call writes to the activity log: everything, with passwords and card numbers hidden wherever they are in it.
 struct ToolLogTests {
     @Test func passwordsAreHiddenAtAnyDepth() {
         let input: JSON = ["text": "Password - Reactdev6", "fields": [["value": "Password - Reactdev6"]], "nested": ["note": "Password - Reactdev6"]]

@@ -2,7 +2,6 @@ import Foundation
 @testable import Notes
 import Testing
 
-/// The questions under a fresh chat's box, from the user's notes.
 struct NoteQuestionsTests {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)

@@ -4,9 +4,6 @@ import CaseCore
 @testable import Hands
 import Testing
 
-/// A real picture of a window, through Case's real tool server, to the real Claude. A window's picture is far bigger
-/// than a test picture, so this checks the whole way. Uses the subscription and brings Chrome forward, so only with
-/// both CASE_LIVE=1 and CASE_CONTROL=1. The test form opens in a window of its own, so the picture holds no one's tabs.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] == "1" && ProcessInfo.processInfo.environment["CASE_CONTROL"] == "1"))
 struct LiveLookTests {
     private static let page = URL(filePath: #filePath).deletingLastPathComponent()
@@ -33,7 +30,6 @@ struct LiveLookTests {
         await agent.reset()
     }
 
-    /// The numbers drawn on a picture are ones Claude can read and tie to the right control.
     @Test func claudeReadsTheNumbersOnAPicture() async throws {
         let chrome = try await openPageAlone()
         let listing = try await Control.controls(in: chrome)
@@ -58,7 +54,6 @@ struct LiveLookTests {
         await agent.reset()
     }
 
-    /// The test form in a new Chrome window, its only tab.
     private func openPageAlone() async throws -> NSRunningApplication {
         let chrome = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").first)
         _ = try await AppleScript.run("""

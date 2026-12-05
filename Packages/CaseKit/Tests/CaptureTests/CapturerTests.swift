@@ -3,7 +3,6 @@ import Foundation
 import Notes
 import Testing
 
-/// One file at a time: what's saved, what's skipped, and what the notch hears.
 struct CapturerTests {
     @Test func aBillBecomesARecord() async throws {
         let world = World()
@@ -179,7 +178,6 @@ struct CapturerTests {
     }
 }
 
-/// Claude unreachable, odd answers, and Undo.
 struct CaptureRecoveryTests {
     @Test func whenClaudeCantBeReachedItTriesAgainLater() async throws {
         let world = World()
@@ -224,8 +222,6 @@ struct CaptureRecoveryTests {
     }
 }
 
-/// Pay, ID, bank and health papers are saved like any other file. Only bank account, card and social security
-/// numbers are hidden; the rest, like a PAN, is left for Claude.
 struct PrivateFileTests {
     @Test func aSalarySlipIsSavedStraightAway() async throws {
         let world = World()
@@ -246,10 +242,7 @@ struct PrivateFileTests {
     }
 }
 
-/// Pausing from the menu: files that arrive while paused are left alone for good.
 struct PauseTests {
-    /// The capture's clock is set to the real time while pausing and resuming, so the pause starts and ends when the
-    /// files around it say they arrived; a second's wait keeps arrival times clear of it.
     private func atRealTime(_ world: World, _ change: () async -> Void) async throws {
         world.ahead = 0
         await change()
@@ -309,7 +302,6 @@ struct PauseTests {
     }
 }
 
-/// The edges of a pause: its start and end, pausing twice, and resuming when nothing was paused.
 struct PauseEdgeTests {
     private let start = Date(timeIntervalSince1970: 1_000_000)
 

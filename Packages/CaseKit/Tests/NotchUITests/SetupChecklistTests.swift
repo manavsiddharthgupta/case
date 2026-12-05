@@ -1,7 +1,6 @@
 @testable import NotchUI
 import Testing
 
-/// The checklist shows three rows: the last one done, the one to act on, and the next.
 @MainActor
 struct SetupChecklistTests {
     private func rows(done: Int, of count: Int) -> [SetupRow] {
@@ -27,7 +26,6 @@ struct SetupChecklistTests {
         #expect(shown(done: 8) == ["6", "7", "8"])
     }
 
-    /// Everything done: the last three, ticked.
     @Test func allDoneShowsTheLastThree() {
         #expect(shown(done: 9) == ["6", "7", "8"])
     }

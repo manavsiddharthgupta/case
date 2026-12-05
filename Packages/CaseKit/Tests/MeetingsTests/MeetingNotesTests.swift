@@ -2,7 +2,6 @@ import Foundation
 @testable import Meetings
 import Testing
 
-/// A meeting's notes: what Claude is shown, how its answer is checked, and who said each line.
 struct MeetingNotesTests {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -10,7 +9,6 @@ struct MeetingNotesTests {
         return calendar
     }
 
-    /// Friday 4 December 2026, 10:00 in India.
     private var thursday: Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 10))! }
 
     private func line(_ side: TranscriptLine.Side, _ start: Double, _ text: String, end: Double? = nil, speaker: String? = nil) -> TranscriptLine {
@@ -165,6 +163,24 @@ struct MeetingNotesTests {
         relabelled[0].speaker = "Speaker 9"
         try store.replaceLines(relabelled, of: record.id)
         #expect(store.lines(record.id) == relabelled)
+    }
+
+    @Test func aSideReadAgainReplacesOnlyItsOwnLinesInThatStretch() async throws {
+        let store = MeetingStore(folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: store.folder) }
+        try store.create(record)
+        let before = [
+            TranscriptLine(side: .them, start: 2, end: 4, text: "early"),
+            TranscriptLine(side: .you, start: 12, end: 13, text: "mine"),
+            TranscriptLine(side: .them, start: 14, end: 15, text: "half heard"),
+            TranscriptLine(side: .them, start: 60.2, end: 61, text: "next stretch"),
+            TranscriptLine(side: .them, start: 80, end: 82, text: "after"),
+        ]
+        for line in before { try store.append(line, to: record.id) }
+        let writer = LineWriter(store: store)
+        let fresh = [TranscriptLine(side: .them, start: 11, end: 13, text: "whole"), TranscriptLine(side: .them, start: 20, end: 22, text: "sentences")]
+        await writer.replace(.them, from: 10, to: 60, with: fresh, in: record.id)
+        #expect(store.lines(record.id).map(\.text) == ["early", "whole", "mine", "sentences", "next stretch", "after"])
     }
 
     // MARK: After

@@ -5,10 +5,7 @@ import Foundation
 import Testing
 
 extension LiveEmbeddingTests {
-/// Harder questions and rough conditions, with the real model. Quality cases print ✓ or ✗ and where the answer
-/// ranked; the rest must hold.
 @Suite struct EdgeCaseTests {
-    /// Notes that look alike, so the question has to pick the right one.
     static let lookalikes = [
         "x1": "Rahul's flight lands in Mumbai at 9 am on Monday",
         "x2": "Electricity bill ₹2,100 paid in October",
@@ -64,7 +61,6 @@ extension LiveEmbeddingTests {
     }
 
     @Test func twoThousandNotes() async throws {
-        // Varied like real notes, but about other things than the questions, so none of them is also an answer.
         let people = ["Ankit", "Meera", "Arjun", "Sana", "Vikram", "Neha", "Kabir", "Isha", "Rohan", "Tara", "Dev", "Anya",
                       "the CA", "the design team", "Nikhil", "Farhan", "Zoya", "Aditya", "Pooja", "Sameer"]
         let things = ["roadmap review", "coffee", "hiring plan", "budget call", "design doc feedback", "code review", "1:1",
@@ -79,7 +75,6 @@ extension LiveEmbeddingTests {
                 + "\(people[(number / things.count) % people.count]) \(places[(number / 7) % places.count]) \(times[(number / 3) % times.count])"
             return ("f\(number)", text)
         }
-        // About 20 notes a day for 100 days, like a few months of real use.
         let folder = FileManager.default.temporaryDirectory.appending(path: "many-\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }
         let clock = Clock()
@@ -95,7 +90,6 @@ extension LiveEmbeddingTests {
         await store.embedMissing()
         let saved = ContinuousClock.now - start
 
-        // Meaning search turned on for the first time over notes that already exist.
         let fresh = try NotesStore(folder: folder, index: nil, embedder: QwenEmbedder()) { clock.now }
         let backfillStart = ContinuousClock.now
         await fresh.embedMissing()
@@ -129,7 +123,6 @@ extension LiveEmbeddingTests {
         let model = folder.appending(path: QwenEmbedder.Model.fourBit.name)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: Paths.models.appending(path: QwenEmbedder.Model.fourBit.name), to: model)
-        // Same size, so it looks downloaded, but it isn't valid.
         try Data(repeating: UInt8(ascii: "x"), count: 937).write(to: model.appending(path: "config.json"))
         let embedder = QwenEmbedder(in: folder)
         #expect(await embedder.isDownloaded)

@@ -1,8 +1,6 @@
 import CaseCore
 import Foundation
 
-/// Runs a script in `osascript`, off the main thread. Values go in as arguments, never pasted into the
-/// script. macOS asks the user once per app it controls.
 enum AppleScript {
     enum Language: String {
         case javaScript = "JavaScript"
@@ -35,7 +33,6 @@ enum AppleScript {
         let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            // -1743: the user said no, or hasn't been asked yet.
             if message.contains("-1743") { throw Failure.notAllowed(app) }
             throw Failure.failed(message.split(separator: ":").last.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? message)
         }

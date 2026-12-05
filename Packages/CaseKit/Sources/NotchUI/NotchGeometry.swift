@@ -1,7 +1,5 @@
 import AppKit
 
-/// Where the notch is on a screen, in screen coordinates (origin bottom left). Screens without a
-/// notch get a pill of the same height as the menu bar, centred at the top.
 public struct NotchGeometry: Equatable {
     public let notch: CGRect
     public let hasNotch: Bool
@@ -11,7 +9,6 @@ public struct NotchGeometry: Equatable {
     public init(screen: NSScreen) {
         let frame = screen.frame
         if screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
-            // The notch is whatever the two clear areas beside it leave over.
             let width = frame.width - left.width - right.width
             let height = screen.safeAreaInsets.top
             notch = CGRect(x: frame.midX - width / 2, y: frame.maxY - height, width: width, height: height)

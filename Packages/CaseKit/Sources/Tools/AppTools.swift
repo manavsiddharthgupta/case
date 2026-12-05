@@ -4,7 +4,6 @@ import CaseCore
 import Hands
 import Safety
 
-/// Apps, links and facts about this Mac.
 enum AppTools {
     static func all(confirm: @escaping Confirm) -> [Tool] {
         [systemInfo, openApp, openURL, closeApp(confirm: confirm)]
@@ -66,8 +65,6 @@ enum AppTools {
         }
     }
 
-    /// An app that didn't quit is asking to save, or has something open that holds it, like a panel or a viewer.
-    /// Only its window tells which, so Claude looks.
     static func stillOpen(_ name: String) -> String {
         "\(name) didn't quit. Look at its window to see why. If it's asking to save, leave that to the user and tell "
             + "them. If something else is open, like a panel, a viewer or a menu, close it (Esc often does), then use "

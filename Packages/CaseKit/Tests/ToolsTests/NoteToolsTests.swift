@@ -82,11 +82,9 @@ struct NoteToolsTests {
     }
 }
 
-/// "Remember this" on a web page: add_note asks for the page in front only when the note is about it.
 struct PageLinkTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "page-link-\(UUID().uuidString)")
 
-    /// How many times Case asked Chrome for its page.
     private actor Asked {
         var count = 0
         func add() { count += 1 }
@@ -129,7 +127,6 @@ struct PageLinkTests {
     }
 }
 
-/// A note whose file is gone says so, so Claude doesn't give the old path as where the file is.
 struct GoneFileLineTests {
     @Test func aGoneFileIsMarked() {
         let entry = Entry(id: "a1b2c3d4", at: .now, text: "Spend plan v1.1", file: NoteFile(path: "~/Downloads/plan.docx"))

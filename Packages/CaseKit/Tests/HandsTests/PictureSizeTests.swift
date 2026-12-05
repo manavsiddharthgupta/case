@@ -2,7 +2,6 @@ import CoreGraphics
 @testable import Hands
 import Testing
 
-/// How big a window's picture is: small enough that no Claude model shrinks it again, so positions stay exact.
 struct PictureSizeTests {
     func size(_ width: Double, _ height: Double) -> (width: Double, height: Double, pixels: Double) {
         let scale = Control.pictureScale(for: CGSize(width: width, height: height))

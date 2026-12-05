@@ -2,9 +2,7 @@ import CoreGraphics
 @testable import NotchUI
 import Testing
 
-/// A long answer's fades grow with how far it's scrolled, instead of switching on at full strength.
 struct EdgeFadeTests {
-    // An answer 300 tall in 100 of room.
     private func edges(scrolledTo offset: CGFloat) -> EdgeFade.Edges {
         EdgeFade.Edges(offset: offset, content: 300, container: 100)
     }

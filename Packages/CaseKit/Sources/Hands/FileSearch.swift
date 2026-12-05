@@ -5,15 +5,12 @@ import Safety
 public struct FoundFile: Sendable, Equatable {
     public var url: URL
     public var kind: String
-    /// When it last changed. Opening a file doesn't move this, so it stays the same between searches.
     public var date: Date?
     public var size: Int?
     public var isFolder: Bool
     public var matchedName: Bool
 }
 
-/// Finds the user's files with Spotlight, by name and by the text inside them, then keeps only what
-/// `FilePolicy` allows. Names come back, never contents.
 public enum FileSearch {
     public enum Kind: String, CaseIterable, Sendable {
         case pdf, document, spreadsheet, presentation, text, image, audio, video, archive, folder
@@ -49,7 +46,6 @@ public enum FileSearch {
             self.folder = folder
         }
 
-        /// Every word must match, so "my resume" would miss a resume that never says "my".
         static let fillerWords: Set = [
             "my", "the", "a", "an", "of", "for", "and", "to", "in", "on", "with", "from", "file", "files", "document",
             "documents", "doc", "docs", "find", "show", "open", "latest", "recent", "new", "newest", "please",
@@ -58,13 +54,9 @@ public enum FileSearch {
 
     public struct Result: Sendable {
         public var files: [FoundFile]
-        /// Matches left out because they're secret, so Claude can say so instead of searching again.
         public var hiddenAsPrivate: Int
     }
 
-    /// Spotlight's matches include every dependency and cache, and come in no order. So there are two
-    /// searches: names only, which stays quick with thousands of matches, so a file named after the words
-    /// is never cut; and names or text, capped, for files that only mention them.
     private static let nameLimit = 10_000
     private static let textLimit = 2_000
 
@@ -89,7 +81,6 @@ public enum FileSearch {
 
     // MARK: Query
 
-    /// Every word must match the name, or else a word in the text. Words are quoted, so they can't change the query.
     static func query(for request: Request, namesOnly: Bool = false) -> String {
         var terms = request.words.map { word in
             let word = escaped(word)
@@ -120,12 +111,9 @@ public enum FileSearch {
         var changed: Date?
         var opened: Date?
 
-        /// For ranking: what the user touched last comes first.
         var recency: Date { opened ?? changed ?? .distantPast }
     }
 
-    /// Spotlight's synchronous search blocks its thread, so it runs here instead of on Swift's few shared
-    /// threads, where several at once could take them all and stall.
     private static let spotlightQueue = DispatchQueue(label: "case.spotlight", attributes: .concurrent)
 
     private static func spotlight(_ query: String, in scopes: [URL], limit: Int) async -> [Hit] {
@@ -154,7 +142,6 @@ public enum FileSearch {
 
     // MARK: Ranking
 
-    /// Documents before code, then files whose name has more of the words, then the most recently used.
     static func rank(_ hits: [Hit], words: [String]) -> [Hit] {
         let scored = hits.map { (hit: $0, names: nameMatches(in: $0.url, words: words), isCode: isCode($0.url)) }
         return scored.sorted { a, b in
@@ -164,8 +151,6 @@ public enum FileSearch {
         }.map(\.hit)
     }
 
-    /// Code and data files name and mention everything ("invoice" is in every billing test, "resume" in
-    /// parser fixtures), so they come after the user's documents.
     private static let codeExtensions: Set = [
         "swift", "ts", "tsx", "mts", "js", "jsx", "mjs", "cjs", "py", "rb", "go", "rs", "java", "kt", "c", "h", "cpp", "hpp",
         "m", "mm", "cs", "php", "sh", "zsh", "css", "scss", "vue", "svelte", "sql", "json", "yml", "yaml", "toml", "xml", "plist",
@@ -179,7 +164,6 @@ public enum FileSearch {
         words.filter { url.lastPathComponent.localizedCaseInsensitiveContains($0) }.count
     }
 
-    /// macOS calls .ts files "MPEG-2 Transport Stream" (a video format), which would mislead Claude.
     private static let kindNames = ["ts": "TypeScript source", "tsx": "TypeScript JSX source", "mts": "TypeScript source"]
 
     private static func describe(_ hit: Hit, words: [String]) -> FoundFile {

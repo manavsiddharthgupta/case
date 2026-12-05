@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// The black shape hanging from the notch. At rest it's just the notch; it grows to fit what it shows.
 struct NotchView: View {
     let model: NotchModel
     let confirmations: Confirmations
     var onSize: (CGSize) -> Void
 
-    /// The pointer is over the notch while a meeting records, which opens its Pause and Stop.
     @State private var pointing = false
 
     init(model: NotchModel, confirmations: Confirmations, pointing: Bool = false, onSize: @escaping (CGSize) -> Void) {
@@ -20,12 +18,9 @@ struct NotchView: View {
     private var isResting: Bool {
         model.mode == .resting && confirmations.current == nil && model.reminder == nil && model.meetingNotes == nil
     }
-    /// A meeting's dot and time, with nothing else to show.
     private var showsWings: Bool { isResting && model.recording != nil && !pointing }
     private var showsOffer: Bool { isResting && model.offer != nil && model.recording == nil }
     private var opensRecording: Bool { isResting && model.recording != nil && pointing }
-    /// Without a notch to sit in, a resting Case would just be a black bar, so it hides. A meeting being recorded
-    /// still shows.
     private var isHidden: Bool { isResting && model.recording == nil && model.offer == nil && !model.hasNotch }
 
     var body: some View {
@@ -73,10 +68,8 @@ struct NotchView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    /// Wide enough for the call's name, its time, and Pause and Stop.
     static let recordingWidth: CGFloat = 340
 
-    /// Opens at once; closes a moment after the pointer leaves, so passing over the edge doesn't flicker it.
     private func point(_ inside: Bool) {
         leaving?.cancel()
         if inside {

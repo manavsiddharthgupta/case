@@ -2,7 +2,6 @@ import Foundation
 @testable import NotchUI
 import Testing
 
-/// What a day's card on the Notes page shows, and how the cards are grouped.
 struct NotePreviewTests {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)

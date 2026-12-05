@@ -3,8 +3,6 @@ import Foundation
 @testable import Notes
 import Testing
 
-/// A pretend model: words that mean the same thing point the same way, every other word gets its own
-/// direction. So the tests know exactly what should match, without the real model.
 private actor FakeEmbedder: Embedder {
     nonisolated let model: String
     nonisolated let closeEnough: Float = 0.5
@@ -103,7 +101,6 @@ struct MeaningSearchTests {
         #expect(try await setup.store.search("arrive").isEmpty)
         #expect(try await setup.store.search("flight").count == 1)
 
-        // Once the model's ready, the next run catches up.
         await setup.embedder.set(ready: true)
         await setup.store.embedMissing()
         #expect(try await setup.store.search("arrive").count == 1)
@@ -115,7 +112,6 @@ struct MeaningSearchTests {
         let start = ContinuousClock.now
         try await setup.store.add("Priya's flight lands at 6:30 pm")
         #expect(ContinuousClock.now - start < .seconds(1))
-        // Found by its words straight away.
         #expect(try await setup.store.search("flight").count == 1)
     }
 
@@ -123,7 +119,6 @@ struct MeaningSearchTests {
         let setup = Setup()
         try await setup.store.add("Priya's flight lands at 6:30 pm")
         await setup.store.embedMissing()
-        // Adding a note rewrites the day's file; the first note keeps its fingerprint.
         try await setup.store.add("Gym membership renewed")
         await setup.store.embedMissing()
         await setup.store.embedMissing()
@@ -259,7 +254,6 @@ struct SummarySearchTests {
         await setup.store.embedMissing()
         #expect(try await setup.store.search("trip").count == 1)
 
-        // A note added to that day after its summary makes the summary out of date.
         try setup.write("# Thursday\n\n- 09:00 · Booked a cab\n- 21:00 · Paid the hotel\n", to: "2026-11-26.md", modified: setup.now)
         #expect(try await setup.store.search("trip").isEmpty)
     }
@@ -285,7 +279,6 @@ struct MergingTests {
     }
 }
 
-/// A save only indexes its own line, unless the file was edited by hand since.
 struct QuickSaveTests {
     @Test func aHandEditBetweenSavesIsStillPickedUp() async throws {
         let setup = Setup()

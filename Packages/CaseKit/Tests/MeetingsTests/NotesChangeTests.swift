@@ -106,18 +106,14 @@ struct NotesChangeTests {
                 notes: base, transcript: transcript, meetingStart: start) else { return nil }
             return notes.actions.first
         }
-        // Only the text changed: the day said stays, worked out as before.
         #expect(action(#"{"id": "a1", "text": "Send the file", "owner": "You", "when": "Monday"}"#)?.due == monday)
-        // A new day, given: that day.
         let tuesday = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 9))!
         #expect(action(#"{"id": "a1", "text": "Send it", "owner": "You", "when": "Tuesday", "due": "2026-12-08"}"#)?.due == tuesday)
-        // A new time without a day Case can read: no old day left behind to remind at.
         #expect(action(#"{"id": "a1", "text": "Send it", "owner": "You", "when": "sometime soon"}"#)?.due == nil)
     }
 
     @Test func aNamedSpeakerCanBeRenamedButNotAnUnknownLabel() throws {
         let named = MeetingNotes(title: "x", summary: "y", speakers: ["Speaker 1": "Sorab"])
-        // The transcript as the page reads it, names given, so "Speaker 1" no longer shows in it.
         let said = "[0:05] Sorab: The events are in PostHog.\nIt's Saurabh, not Sorab"
         guard case .changed(let notes, _)? = NotesChange.parse(
             #"{"reply": "Renamed.", "notes": {"title": "x", "summary": "y", "speakers": {"Speaker 1": "Saurabh", "Speaker 7": "Saurabh"}}}"#,

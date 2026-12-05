@@ -1,7 +1,6 @@
 @testable import Brain
 import Testing
 
-/// The version shown at the foot of the window's sidebar, from `claude --version`.
 struct ClaudeVersionTests {
     @Test(arguments: [
         ("2.1.4 (Claude Code)", "2.1.4"),

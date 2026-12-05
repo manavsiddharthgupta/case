@@ -1,8 +1,6 @@
 import Foundation
 import Safety
 
-/// A meeting's notes, written by Claude from its transcript: a title, a short summary, the main topics, and what
-/// people said they'd do. Kept beside the transcript as `notes.json`.
 public struct MeetingNotes: Codable, Equatable, Sendable {
     public struct Section: Codable, Equatable, Sendable {
         public var heading: String
@@ -14,27 +12,18 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
         }
     }
 
-    /// Something someone said they'd do.
     public struct Action: Codable, Equatable, Identifiable, Sendable {
-        /// The owner of what the user said they'd do.
         public static let you = "You"
 
         public var id: String
         public var text: String
-        /// "You", or a name said in the meeting.
         public var owner: String?
-        /// When, as it was said: "by Friday".
         public var when: String?
-        /// That day, worked out from the meeting's date, for a reminder.
         public var due: Date?
-        /// The reminder made for it, once the user asked for one.
         public var reminderID: String?
 
-        /// Someone else's to do. The user's own, and one nobody was named for, can be reminded of.
         public var isSomeoneElses: Bool { owner != nil && owner != Self.you }
 
-        /// When to be reminded: when it was said for, or 9 the next morning when no time was said or it's already
-        /// past.
         public func reminderDate(now: Date = .now, calendar: Calendar = .current) -> Date {
             if let due, due > now { return due }
             let nine = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: now)!
@@ -56,10 +45,8 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
     public var summary: String
     public var sections: [Section]
     public var actions: [Action]
-    /// Names for the speakers told apart, like "Speaker 2" → "Priya", only where the meeting said who they were.
     public var speakers: [String: String]
 
-    /// These notes, with any reminder set in `latest` meanwhile kept on the same action item.
     public func keepingReminders(from latest: MeetingNotes) -> MeetingNotes {
         var notes = self
         for index in notes.actions.indices where notes.actions[index].reminderID == nil {
@@ -77,15 +64,11 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
     }
 }
 
-/// Turns a transcript into notes with one call to Claude, and checks what comes back.
 public enum NotesWriter {
-    /// One answer from Claude: the transcript, then its instructions.
     public typealias Ask = @Sendable (_ text: String, _ instructions: String) async throws -> String
 
     public enum Failure: LocalizedError, Equatable {
-        /// Nobody said anything, so there's nothing to write.
         case nothingSaid
-        /// Claude answered, twice, with something that wasn't notes.
         case unreadable
 
         public var errorDescription: String? {
@@ -96,13 +79,10 @@ public enum NotesWriter {
         }
     }
 
-    /// The most action items kept: just what matters, so the user isn't handed a reminder for every step.
     static let maxActions = 4
 
-    /// The most transcript sent, in characters: about four hours of talk.
     static let longest = 250_000
 
-    /// Writes the notes, asking a second time if the first answer can't be read or Claude can't be reached.
     public static func write(_ record: MeetingRecord, lines: [TranscriptLine], calendar: Calendar = .current,
                              using ask: Ask) async throws -> MeetingNotes {
         guard let input = input(record, lines: lines, calendar: calendar) else { throw Failure.nothingSaid }
@@ -119,14 +99,11 @@ public enum NotesWriter {
         throw lastError
     }
 
-    /// What Claude is shown: what the meeting was and when, then who said what, secrets hidden. Nil when nothing
-    /// was said.
     public static func input(_ record: MeetingRecord, lines: [TranscriptLine], calendar: Calendar = .current) -> String? {
         let cleaned = Transcript.cleaned(lines, asides: record.asides)
         guard !cleaned.isEmpty else { return nil }
         var transcript = Transcript.text(cleaned)
         if transcript.count > longest { transcript = String(transcript.prefix(longest)) + "\n[The rest of the meeting is cut off.]" }
-        // The day as Claude writes days back, so a "by Friday" is worked out the same way.
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = calendar
@@ -176,8 +153,6 @@ public enum NotesWriter {
         language the meeting was in, in plain text: no markdown, no emoji.
         """
 
-    /// Claude's notes, checked: a title and a summary at least, owners and speaker names only where the transcript
-    /// says them, and days on or after the meeting's. Nil when the answer isn't notes.
     static func parse(_ answer: String, transcript: String, meetingStart: Date, calendar: Calendar = .current) -> MeetingNotes? {
         guard let open = answer.firstIndex(of: "{"), let close = answer.lastIndex(of: "}"), open < close,
               let raw = try? JSONDecoder().decode(Raw.self, from: Data(answer[open ... close].utf8)) else { return nil }
@@ -207,7 +182,6 @@ public enum NotesWriter {
         return MeetingNotes(title: title, summary: summary, sections: sections, actions: actions, speakers: speakers)
     }
 
-    /// "You", or a name the meeting said. A name it didn't is dropped rather than guessed.
     static func owner(_ owner: String?, in said: String) -> String? {
         guard let owner = owner.map(tidy), !owner.isEmpty, owner.lowercased() != "null" else { return nil }
         if ["you", "me", "the user"].contains(owner.lowercased()) { return MeetingNotes.Action.you }
@@ -215,8 +189,6 @@ public enum NotesWriter {
         return !words.isEmpty && words.allSatisfy({ said.contains($0) }) ? owner : nil
     }
 
-    /// "2026-12-05" is 9 in the morning that day; "2026-12-05T15:00" is that time. A day before the meeting's is a
-    /// misreading, and dropped.
     static func due(_ text: String?, after meetingStart: Date, calendar: Calendar = .current) -> Date? {
         guard let text, let match = text.wholeMatch(of: /(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/) else { return nil }
         var parts = DateComponents()
@@ -234,7 +206,6 @@ public enum NotesWriter {
         text.replacing(/\*\*|__|`/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Claude's answer as it comes, every field allowed to be missing.
     private struct Raw: Decodable {
         struct Section: Decodable {
             var heading: String?
@@ -258,7 +229,6 @@ public enum NotesWriter {
             case title, summary, sections, actions, speakers
         }
 
-        /// A part Claude got wrong, like a speaker given as null, is left out rather than losing the notes.
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: Keys.self)
             title = try container.decode(String.self, forKey: .title)

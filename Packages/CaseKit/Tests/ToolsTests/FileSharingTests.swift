@@ -4,7 +4,6 @@ import Notes
 import Testing
 @testable import Tools
 
-/// What Claude gets when it reads a file in chat. Nothing asks first; only these numbers are held back.
 struct FileSharingTests {
     @Test func aSalarySlipIsSharedWithItsNumbersHidden() {
         let slip = "Acme Pvt Ltd\nPAN ABCDE1234F\nAadhaar 2345 6789 0121\nA/c No: 50100123456789\nCard 4111 1111 1111 1111\nSSN 123-45-6789\nNet pay Rs 85,000"
@@ -38,7 +37,6 @@ struct FileSharingTests {
     }
 }
 
-/// Opening the file behind a note, when there's no file to open.
 struct NotedFileTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "noted-\(UUID().uuidString)")
 

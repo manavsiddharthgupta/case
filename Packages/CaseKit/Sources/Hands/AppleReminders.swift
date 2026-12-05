@@ -1,6 +1,5 @@
 import EventKit
 
-/// Plain reminders, kept in Apple's Reminders app so they go off with the Mac asleep and reach the iPhone.
 public enum AppleReminders {
     public struct Item: Sendable, Equatable {
         public var id: String
@@ -40,14 +39,12 @@ public enum AppleReminders {
         reminder.notes = notes
         reminder.url = url
         reminder.dueDateComponents = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: due)
-        // The due date alone doesn't alert on every device; the alarm does.
         reminder.addAlarm(EKAlarm(absoluteDate: due))
         if let repeating { reminder.addRecurrenceRule(rule(repeating)) }
         try store.save(reminder, commit: true)
         return item(reminder)
     }
 
-    /// Reminders not done yet, soonest first. Ones without a due date come last.
     @concurrent
     public static func upcoming() async throws -> [Item] {
         let store = try await allowedStore()
@@ -80,7 +77,6 @@ public enum AppleReminders {
 
     // MARK: Helpers
 
-    /// macOS asks the user the first time.
     private static func allowedStore() async throws -> EKEventStore {
         let store = EKEventStore()
         guard (try? await store.requestFullAccessToReminders()) == true else { throw Failure.notAllowed }

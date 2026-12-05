@@ -2,7 +2,6 @@ import Foundation
 @testable import Setup
 import Testing
 
-/// Telling Case what to change about the user, with Claude played by the test.
 struct AboutYouChangeTests {
     private let lines = ["Name: Manav Gupta, goes by Manav", "Work: lead engineer", "Projects: askluma, cartbook",
                          "People: Devansh (friend), Saurabh (friend)", "Email: Gmail"]

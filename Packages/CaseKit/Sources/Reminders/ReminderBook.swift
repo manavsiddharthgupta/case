@@ -1,8 +1,6 @@
 import CaseCore
 import Foundation
 
-/// The smart reminders waiting in Case, and the rules for when each goes off. It only decides; the app
-/// feeds it app switches and regular checks, and shows what comes back.
 public actor ReminderBook {
     public typealias RepliedCheck = @Sendable (_ address: String, _ since: Date) async -> Bool?
     public typealias DownloadsList = @Sendable () -> [ArrivedFile]
@@ -21,7 +19,6 @@ public actor ReminderBook {
 
     public static let snoozeLength: TimeInterval = 10 * 60
     public static let longestWait: TimeInterval = 30 * 24 * 60 * 60
-    /// An alert this late says when it was due, like after the Mac slept through it.
     private static let lateAfter: TimeInterval = 2 * 60
 
     private struct Saved: Codable {
@@ -29,7 +26,6 @@ public actor ReminderBook {
 
         init() {}
 
-        /// A reminder this version can't read, like one of a kind that was taken out, is skipped instead of losing them all.
         init(from decoder: any Decoder) throws {
             reminders = try decoder.container(keyedBy: CodingKeys.self).decode([Readable].self, forKey: .reminders).compactMap(\.reminder)
         }
@@ -47,7 +43,6 @@ public actor ReminderBook {
     private let downloads: DownloadsList
     private var saved: Saved
 
-    /// A nil file keeps everything in memory, for tests. A file that can't be read starts empty.
     public init(file: URL? = Paths.reminders, calendar: Calendar = .current, now: @escaping @Sendable () -> Date = { .now },
                 hasReplied: @escaping RepliedCheck, downloads: @escaping DownloadsList) {
         self.file = file
@@ -76,7 +71,6 @@ public actor ReminderBook {
         return reminder
     }
 
-    /// Takes a reminder out, whether it's waiting or showing. Done on a card does the same.
     @discardableResult
     public func remove(_ id: String) -> SmartReminder? {
         guard let index = saved.reminders.firstIndex(where: { $0.id == id }) else { return nil }
@@ -92,8 +86,6 @@ public actor ReminderBook {
 
     // MARK: Going off
 
-    /// What should show now. Each one is marked shown before anything is awaited, so checks that overlap
-    /// (a timer, waking up, an app switch) can never show the same reminder twice.
     public func check() async -> [ReminderAlert] {
         let now = now()
         saved.reminders.removeAll { $0.state == .waiting && now >= $0.created + Self.longestWait }
@@ -120,7 +112,6 @@ public actor ReminderBook {
 
         for waiting in awaitingReply {
             let replied = await hasReplied(waiting.address, waiting.since)
-            // It may have been taken out while Messages was being checked.
             guard let index = saved.reminders.firstIndex(where: { $0.id == waiting.id }) else { continue }
             if replied == true {
                 saved.reminders.remove(at: index)
@@ -143,7 +134,6 @@ public actor ReminderBook {
         return alerts
     }
 
-    /// Reminders that were showing when Case last quit, to show again.
     public func unfinished() -> [ReminderAlert] {
         saved.reminders.compactMap { reminder in
             guard case .shown(let detail) = reminder.state else { return nil }
@@ -157,7 +147,6 @@ public actor ReminderBook {
         return ReminderAlert(id: reminder.id, text: reminder.text, detail: detail)
     }
 
-    /// "Missed at 9:00 PM", or "Missed at Fri 9:00 PM" from an earlier day. Nil when it's on time.
     private func late(_ due: Date, _ now: Date) -> String? {
         guard now.timeIntervalSince(due) > Self.lateAfter else { return nil }
         var style = Date.FormatStyle(date: .omitted, time: .shortened)

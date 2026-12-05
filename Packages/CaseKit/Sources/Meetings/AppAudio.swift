@@ -2,9 +2,6 @@
 import CoreAudio
 import Foundation
 
-/// The sound one app is playing, like a call's other side, taken as it goes to the speakers. It goes on playing as
-/// usual; Case only gets a copy. Apps are named by bundle ID, so a helper that restarts mid-call, as Chrome's do,
-/// is picked up again. macOS asks once for System Audio Recording; with it off, the copy is silence.
 public nonisolated final class AppAudio: @unchecked Sendable {
     public enum Failure: LocalizedError {
         case couldntTap(OSStatus)
@@ -26,13 +23,11 @@ public nonisolated final class AppAudio: @unchecked Sendable {
     private var procID: AudioDeviceIOProcID?
     private let queue = DispatchQueue(label: "case.meeting.app-audio", qos: .userInitiated)
 
-    /// The apps to hear: by bundle ID, which follows their helpers, or one process, for a tool without one.
     public enum Source: Sendable {
         case apps([String])
         case process(pid_t)
     }
 
-    /// `muted` keeps the app's sound from the speakers too, for tests that shouldn't be heard.
     public init(_ source: Source, muted: Bool = false, handler: @escaping Handler) throws {
         let description: CATapDescription
         switch source {
@@ -63,7 +58,6 @@ public nonisolated final class AppAudio: @unchecked Sendable {
         }
         self.format = format
 
-        // The tap is read through a private device of its own, clocked by the speakers the sound goes to.
         var settings: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Case meeting",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
@@ -104,7 +98,6 @@ public nonisolated final class AppAudio: @unchecked Sendable {
         guard status == noErr else { throw Failure.couldntListen(status) }
     }
 
-    /// Stops and takes everything apart. Safe to call more than once.
     public func stop() {
         if let procID {
             AudioDeviceStop(deviceID, procID)
@@ -125,7 +118,6 @@ public nonisolated final class AppAudio: @unchecked Sendable {
         stop()
     }
 
-    /// The sound handed over is only valid during the call, so it's copied out.
     private static func copy(_ list: UnsafePointer<AudioBufferList>, format: AVAudioFormat) -> AVAudioPCMBuffer? {
         guard let borrowed = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: list, deallocator: nil),
               borrowed.frameLength > 0,

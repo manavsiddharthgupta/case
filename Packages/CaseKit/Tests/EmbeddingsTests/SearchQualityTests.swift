@@ -5,8 +5,6 @@ import MLX
 @testable import Notes
 import Testing
 
-/// Made-up notes shaped like real ones, and questions worded differently from them. It scores word search,
-/// meaning search and both together, and prints the scores that set each model's `closeEnough`.
 extension LiveEmbeddingTests {
 @Suite struct SearchQualityTests {
     static let notes = [
@@ -48,7 +46,6 @@ extension LiveEmbeddingTests {
         "h6": "Plumber Sunday ko aayega bathroom ka nal theek karne",
     ]
 
-    /// Each question and the notes that answer it.
     static let questions: [(String, Set<String>)] = [
         ("when does Priya arrive", ["n1"]),
         ("how much was my phone bill", ["n2"]),
@@ -90,14 +87,12 @@ extension LiveEmbeddingTests {
         ("dentist kab hai", ["n7"]),
     ]
 
-    /// Questions none of the notes answer.
     static let unanswerable = [
         "what's my blood group", "when did I last go swimming", "how much did I spend on petrol",
         "what's my manager's name", "guitar lessons schedule", "when is my anniversary",
         "which shoes did I order", "pet vaccination date", "flight to London booking", "salary hike letter",
     ]
 
-    /// A store holding the test notes, plus any extra, and each note's id mapped back to its key.
     static func store(_ embedder: (any Embedder)?, adding extra: [String: String] = [:]) async throws -> (NotesStore, [String: String]) {
         let folder = FileManager.default.temporaryDirectory.appending(path: "quality-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -114,7 +109,6 @@ extension LiveEmbeddingTests {
 
     private func percent(_ part: Int, _ whole: Int) -> String { "\(part * 100 / max(whole, 1))%" }
 
-    /// 27 Nov 2026, 4-bit / 8-bit: meaning alone 94% / 94% in the top 3; 335 / 633 MB loaded; 15 / 11 ms a note.
     @Test func scores() async throws {
         let model = QwenEmbedder.Model.fourBit
         let embedder = QwenEmbedder(model)
@@ -128,9 +122,7 @@ extension LiveEmbeddingTests {
         let perNote = (ContinuousClock.now - embedStart) / keys.count
         let byKey = Dictionary(uniqueKeysWithValues: zip(keys, vectors))
 
-        // Meaning alone: where the answer ranks, and how close the best wrong guess is for unanswerable questions.
         var answerScores: [Float] = [], top1 = 0, top3 = 0
-        // How far the best note stands out from a typical one.
         var margins = (answered: [Float](), unanswerable: [Float]())
         var queryTime = Duration.zero
         for (question, answers) in Self.questions {
@@ -169,8 +161,6 @@ extension LiveEmbeddingTests {
         print("  GPU memory after unloading \(Memory.activeMemory / 1_000_000) MB")
     }
 
-    /// The whole search, words and meaning together, as Claude gets it.
-    /// 27 Nov 2026, 4-bit / 8-bit: 84% / 86% first, 94% / 94% in the top 3; words alone 52% first, 63% in the top 3.
     @Test func searchAsClaudeSeesIt() async throws {
         let model = QwenEmbedder.Model.fourBit
         let (words, wordIDs) = try await Self.store(nil)
@@ -189,7 +179,6 @@ extension LiveEmbeddingTests {
                 if byBoth.prefix(3).contains(where: answers.contains) { hinglish.found += 1 }
             }
         }
-        // A shared word can still match; what counts is meaning adding nothing it made up.
         var emptyByMeaning = 0
         for question in Self.unanswerable {
             let byWords = Set(try await words.search(question).compactMap { wordIDs[$0.id] })

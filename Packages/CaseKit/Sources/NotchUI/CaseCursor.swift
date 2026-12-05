@@ -1,10 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Case's cursor: an amber arrow with a "Case" tag, gliding to where Case acts so the user can follow along. It
-/// never takes clicks, so it can't get in the way, and it shows on every Space, full screen included.
 public final class CursorPanel: NSPanel {
-    /// Room for the arrow and its tag. The arrow's tip is at the top-left corner, with a little room for its outline.
     private static let size = CGSize(width: 76, height: 44)
     private static let tip = CGPoint(x: 3, y: 3)
 
@@ -22,8 +19,6 @@ public final class CursorPanel: NSPanel {
         contentView = NSHostingView(rootView: CaseCursorView())
     }
 
-    /// Glides to a point on the screen, given from the top-left of the main screen, the way Accessibility gives
-    /// positions. Appears there first if it was hidden.
     public func move(to point: CGPoint, glide: Duration) {
         let frame = Self.frame(pointingAt: point, mainScreenHeight: Double(NSScreen.screens.first?.frame.height ?? 0))
         guard isVisible, alphaValue > 0 else {
@@ -36,12 +31,10 @@ public final class CursorPanel: NSPanel {
             context.duration = Double(glide.components.seconds) + Double(glide.components.attoseconds) / 1e18
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             animator().setFrame(frame, display: true)
-            // It may be fading out from a hide just before; this move wins, so it comes back in as it glides.
             animator().alphaValue = 1
         }
     }
 
-    /// Fades out.
     public func hide() {
         NSAnimationContext.runAnimationGroup { $0.duration = 0.3; animator().alphaValue = 0 } completionHandler: { [weak self] in
             MainActor.assumeIsolated {
@@ -50,7 +43,6 @@ public final class CursorPanel: NSPanel {
         }
     }
 
-    /// The panel's frame in AppKit's coordinates, from the bottom-left, with the arrow's tip on the point.
     static func frame(pointingAt point: CGPoint, mainScreenHeight: Double) -> CGRect {
         CGRect(x: point.x - tip.x, y: mainScreenHeight - point.y - size.height + tip.y, width: size.width, height: size.height)
     }
@@ -59,7 +51,6 @@ public final class CursorPanel: NSPanel {
     override public var canBecomeKey: Bool { false }
 }
 
-/// The arrow and its tag, in Case's amber, outlined dark so it shows on light and dark pages alike.
 struct CaseCursorView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -83,7 +74,6 @@ struct CaseCursorView: View {
     }
 }
 
-/// A pointer's arrow, tip at the top-left.
 private nonisolated struct Arrow: Shape {
     func path(in rect: CGRect) -> Path {
         let w = rect.width, h = rect.height

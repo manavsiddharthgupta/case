@@ -20,7 +20,6 @@ public struct CaseMark: View {
         .aspectRatio(1, contentMode: .fit)
     }
 
-    /// The mark is 50 units tall and 47 wide (ring's left edge to the dot's right edge), centred in the box.
     static func draw(in context: inout GraphicsContext, size: CGSize, ink: Color, dot: Color) {
         let unit = min(size.width, size.height) / 50
         let center = CGPoint(x: size.width / 2 + 1.5 * unit, y: size.height / 2)
@@ -45,7 +44,6 @@ public struct CaseMark: View {
 }
 
 extension CaseMark {
-    /// The mark as a template image for the menu bar, where macOS colours it to match.
     public static func menuBarImage() -> NSImage {
         let renderer = ImageRenderer(content: CaseMark(ink: .black, dot: .black).frame(width: 16, height: 16))
         renderer.scale = 2

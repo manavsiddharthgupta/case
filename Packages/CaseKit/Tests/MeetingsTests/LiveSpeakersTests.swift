@@ -2,9 +2,6 @@ import Foundation
 @testable import Meetings
 import Testing
 
-/// Three of the Mac's voices taking turns, in nine sound files on the meeting's clock, the way a call's side is
-/// kept. Runs only with CASE_LIVE set: the first run downloads the speaker models. The files are made with `say`
-/// into CASE_VOICES: Daniel, Samantha and Aman taking turns. Two voices as alike as Samantha and Karen are heard as one.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] != nil && ProcessInfo.processInfo.environment["CASE_VOICES"] != nil))
 struct LiveSpeakersTests {
     @Test func threeVoicesAreToldApart() async throws {
@@ -14,7 +11,6 @@ struct LiveSpeakersTests {
         print("Speakers found:", speakers.sorted(), segments.map { "\($0.speaker) \(Int($0.start))–\(Int($0.end))" })
         #expect(speakers.count == 3)
 
-        // A line for each turn, where each file starts: the turns go Daniel, Samantha, Karen, three times.
         let starts = try FileManager.default.contentsOfDirectory(atPath: folder.path).compactMap { Speakers.start(of: $0, side: .them) }.sorted()
         let lines = starts.enumerated().map { index, start in
             TranscriptLine(side: .them, start: start, end: (index + 1 < starts.count ? starts[index + 1] : start + 4) - 0.7, text: "Turn \(index + 1)")
@@ -25,8 +21,6 @@ struct LiveSpeakersTests {
     }
 }
 
-/// A meeting Case really recorded, with nobody speaking on the user's side: CASE_MEETING=<the meeting's folder>.
-/// Everything the mic heard was the call through the speakers, so none of it should be left as the user's.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_MEETING"] != nil))
 struct LiveEchoTests {
     @Test func theMicsEchoIsAllDropped() throws {

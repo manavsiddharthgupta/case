@@ -14,7 +14,6 @@ struct AutoHideTests {
         var hidden = 0
         autoHide.start { true } hide: { hidden += 1 }
         #expect(hidden == 0)
-        // Up to a second: with every suite running at once, the timer can run late.
         for _ in 0 ..< 50 where hidden == 0 { await wait(1) }
         #expect(hidden == 1)
         #expect(!autoHide.isWaiting)
@@ -76,11 +75,11 @@ struct QuietCardTests {
     }
 
     @Test(arguments: [
-        (Exchange.Status.working, NotchModel.Mode.conversation, ""), // still answering
-        (.done, .typing, "and the older one?"), // typing a follow-up
-        (.done, .listening, ""), // speaking a follow-up
-        (.done, .hint("Didn't catch that"), ""), // a hint is showing
-        (.done, .resting, ""), // already tucked away
+        (Exchange.Status.working, NotchModel.Mode.conversation, ""),
+        (.done, .typing, "and the older one?"),
+        (.done, .listening, ""),
+        (.done, .hint("Didn't catch that"), ""),
+        (.done, .resting, ""),
     ])
     func busyCardsAreNotQuiet(_ status: Exchange.Status, _ mode: NotchModel.Mode, _ draft: String) {
         let (model, id) = model(status, mode: mode, draft: draft)

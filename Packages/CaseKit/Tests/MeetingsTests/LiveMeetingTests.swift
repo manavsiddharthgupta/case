@@ -1,12 +1,11 @@
 @preconcurrency import AVFoundation
 import CoreAudio
 import Foundation
+import Input
 @testable import Meetings
 import Synchronization
 import Testing
 
-/// A made-up meeting, spoken by the Mac's voices, heard the way a real one is. Runs only with CASE_LIVE set: it
-/// needs Apple's speech model, and the tap test needs System Audio Recording.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] != nil))
 struct LiveMeetingTests {
     static let script: [(voice: String, text: String)] = [
@@ -16,7 +15,6 @@ struct LiveMeetingTests {
         ("Karen", "Please also check the cart route migration before Monday."),
     ]
 
-    /// The script spoken into one file, a short pause between people.
     static func meetingFile() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appending(path: "case-meeting-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -50,7 +48,6 @@ struct LiveMeetingTests {
         process.waitUntilExit()
     }
 
-    /// The whole meeting read from the file in small pieces, as a live stream arrives, with times on the clock.
     @Test func aFileSentInPiecesComesBackAsLines() async throws {
         let file = try Self.meetingFile()
         let speech = try await MeetingSpeech.prepare()
@@ -70,6 +67,7 @@ struct LiveMeetingTests {
             heard += Double(buffer.frameLength) / input.processingFormat.sampleRate
         }
         await listener.finish()
+        Parakeet.unload()
 
         let got = lines.withLock { $0 }
         let text = got.map(\.text).joined(separator: " ").lowercased()
@@ -84,8 +82,6 @@ struct LiveMeetingTests {
         #expect(saved.count == 1 && saved[0].hasPrefix("them-2000"), "the audio is kept, named by when it started: \(saved)")
     }
 
-    /// The same meeting played by another program, heard through a tap on it, muted so the Mac stays quiet. With
-    /// System Audio Recording off, all that comes through is silence, and that's what the test says.
     @Test func anAppsSoundIsHeardThroughATap() async throws {
         let file = try Self.meetingFile()
         let speech = try await MeetingSpeech.prepare()
@@ -100,7 +96,6 @@ struct LiveMeetingTests {
         player.executableURL = URL(filePath: "/usr/bin/afplay")
         player.arguments = [file.path]
         try player.run()
-        // The player has to be making sound before macOS has it as an audio process.
         var tap: AppAudio?
         for _ in 0 ..< 40 where tap == nil {
             try await Task.sleep(for: .milliseconds(50))
@@ -122,8 +117,6 @@ struct LiveMeetingTests {
         }
     }
 
-    /// How calls are really heard: by the app's bundle ID, as Chrome's helpers are, with the tap made while the app is
-    /// already playing (`afterStart`) or before it plays at all.
     @Test(arguments: [true, false]) func anAppIsHeardByItsBundleID(afterStart: Bool) async throws {
         let app = URL(filePath: "/tmp/case-probe/TestPlayer.app/Contents/MacOS/TestPlayer")
         try #require(FileManager.default.fileExists(atPath: app.path), "build the test player first")
@@ -160,7 +153,6 @@ struct LiveMeetingTests {
         #expect(got.map(\.text).joined(separator: " ").lowercased().contains("friday"))
     }
 
-    /// The whole recorder, mic and call sound at once, as the app runs it, with the test player as the call.
     @MainActor @Test func aCallIsRecordedEndToEnd() async throws {
         let app = URL(filePath: "/tmp/case-probe/TestPlayer.app/Contents/MacOS/TestPlayer")
         try #require(FileManager.default.fileExists(atPath: app.path), "build the test player first")
@@ -181,7 +173,6 @@ struct LiveMeetingTests {
     }
 }
 
-/// Now on the host clock, which the tap stamps its sound with.
 private func hostSecondsNow() -> Double {
     Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) / 1_000_000_000
 }

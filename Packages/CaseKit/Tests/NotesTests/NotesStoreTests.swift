@@ -2,7 +2,6 @@ import Foundation
 @testable import Notes
 import Testing
 
-/// A store in a fresh folder with a clock the test moves by hand.
 private final class Setup: @unchecked Sendable {
     let folder = FileManager.default.temporaryDirectory.appending(path: "notes-\(UUID().uuidString)")
     var calendar = Calendar(identifier: .gregorian)
@@ -147,7 +146,6 @@ struct NotesStoreTests {
         await setup.store.endOfDay { _ in "Worked on Case." }
         #expect(try await setup.store.days(from: Day("2026-11-27")!, to: Day("2026-11-28")!).map(\.summary) == ["Worked on Case."])
 
-        // A line added to that day later makes its summary stale until the next run.
         let url = setup.folder.appending(path: "2026-11-27.md")
         try (try String(contentsOf: url, encoding: .utf8) + "- late idea\n").write(to: url, atomically: true, encoding: .utf8)
         #expect(try await setup.store.days(from: Day("2026-11-27")!, to: Day("2026-11-27")!).first?.summary == nil)
@@ -160,7 +158,6 @@ struct EndOfDayTests {
         try await setup.store.add("Worked on Case")
         let asked = Counter()
 
-        // Before 11 pm the day isn't over.
         await setup.store.endOfDay { _ in asked.add(); return "summary" }
         #expect(asked.count == 0)
 
@@ -211,7 +208,6 @@ struct EndOfDayTests {
     }
 }
 
-/// A note about a file remembers where the file is and the days it covers, and is found by those days.
 struct FileNoteTests {
     private let statement = NoteFile(path: "~/Downloads/gpay.pdf", covers: Day("2026-08-01")! ... Day("2026-10-31")!)
 
@@ -250,7 +246,6 @@ private final class Counter: @unchecked Sendable {
     func add() { count += 1 }
 }
 
-/// Notes saved from a web page keep its link.
 struct LinkNoteTests {
     @Test func aNoteKeepsItsLinkAfterARebuild() async throws {
         let setup = Setup()
@@ -277,7 +272,6 @@ struct LinkNoteTests {
     }
 }
 
-/// A noted file that moved: its note points to the new place, and nothing else in the line changes.
 struct MovedFileTests {
     @Test func theNoteKeepsEverythingButThePath() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "moved-\(UUID().uuidString)")

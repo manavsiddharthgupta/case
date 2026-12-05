@@ -5,17 +5,11 @@ import MLXEmbedders
 import MLXLMCommon
 import Tokenizers
 
-/// Qwen3-Embedding on the Mac, through MLX. It downloads itself the first time, loads when it's
-/// needed, and gives its memory back after a few quiet minutes.
 public actor QwenEmbedder: Embedder {
     public struct Model: Sendable {
         public let name: String
-        /// A fixed build, so every vector ever stored comes from the same weights.
         let revision: String
-        /// Each file and its size in bytes, which tells a finished download from a broken one.
         let files: [String: Int]
-        /// Every answer in SearchQualityTests scored above it. Unrelated notes can too, so it only drops
-        /// what's clearly off; Claude decides whether what's left answers the question.
         let closeEnough: Float
 
         public static let fourBit = Model(name: "Qwen3-Embedding-0.6B-4bit-DWQ", revision: "6c3ae70858513f1a78e9cdca3cae330d9075cd2a",
@@ -26,7 +20,6 @@ public actor QwenEmbedder: Embedder {
                                         "special_tokens_map.json": 613, "added_tokens.json": 707]
     }
 
-    /// Questions get an instruction in front; the notes they're compared with don't. This is how Qwen was trained.
     static let instruction = "Instruct: Given a question, find the personal notes that answer it\nQuery:"
     private static let maxTokens = 512
     private static let batchSize = 16
@@ -58,7 +51,6 @@ public actor QwenEmbedder: Embedder {
 
     public var isLoaded: Bool { container != nil }
 
-    /// Downloads whatever's missing. True once the whole model is on the Mac. Safe to call any number of times.
     @discardableResult
     public func prepare() async -> Bool {
         if isDownloaded { return true }
@@ -78,7 +70,6 @@ public actor QwenEmbedder: Embedder {
         await embed([Self.instruction + text])?.first
     }
 
-    /// Frees the model's memory now, rather than after the quiet minutes.
     public func unload() {
         unloader?.cancel()
         container = nil
@@ -99,7 +90,6 @@ public actor QwenEmbedder: Embedder {
         return vectors
     }
 
-    /// One padded batch through the model. The mask marks the real tokens, so the last real one is pooled.
     private static func run(_ texts: [String], _ context: EmbedderModelContext) -> [[Float]] {
         let end = context.tokenizer.eosTokenId ?? 0
         let tokens = texts.map { text in
@@ -116,11 +106,9 @@ public actor QwenEmbedder: Embedder {
         return pooled.map { $0.asArray(Float.self) }
     }
 
-    /// Never waits for a download: until the model's on the Mac, there's nothing to load.
     private func loaded() async -> EmbedderModelContainer? {
         if let container { return container }
         guard isDownloaded else { return nil }
-        // Calls that arrive while it's loading share the one load.
         let load = loading ?? Task { [directory] in
             try? await EmbedderModelFactory.shared.loadContainer(from: directory, using: TokenizerLoader())
         }
@@ -141,7 +129,6 @@ public actor QwenEmbedder: Embedder {
 
     // MARK: Downloading
 
-    /// Each missing file goes to a temporary name first and only takes its real name once its size is right.
     private static func fetch(_ spec: Model, into directory: URL) async -> Bool {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for (name, size) in spec.files.sorted(by: { $0.value < $1.value }) {
@@ -158,7 +145,6 @@ public actor QwenEmbedder: Embedder {
     }
 }
 
-/// Reads the model's tokenizer with swift-transformers.
 private struct TokenizerLoader: MLXLMCommon.TokenizerLoader {
     func load(from directory: URL) async throws -> any MLXLMCommon.Tokenizer {
         Bridge(upstream: try await AutoTokenizer.from(modelFolder: directory))

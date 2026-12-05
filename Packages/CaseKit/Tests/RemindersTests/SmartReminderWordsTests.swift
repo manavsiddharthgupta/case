@@ -3,7 +3,6 @@ import Foundation
 @testable import Reminders
 import Testing
 
-/// How each kind of smart reminder is put into words in the window.
 struct SmartReminderWordsTests {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A meeting's time, ticking while it records and standing still while it's paused.
 struct RecordingTime: View {
     var recording: Recording
 
@@ -16,7 +15,6 @@ struct RecordingTime: View {
         .monospacedDigit()
     }
 
-    /// "4:05", or "1:02:03" past an hour.
     static func clock(_ seconds: TimeInterval) -> String {
         let total = Int(max(seconds, 0))
         let (hours, minutes, rest) = (total / 3600, total / 60 % 60, total % 60)
@@ -24,11 +22,8 @@ struct RecordingTime: View {
     }
 }
 
-/// The bars that show Case listening, in amber: they rise as anyone in the meeting talks, and lie flat and grey
-/// while it's paused.
 struct RecordingBars: View {
     var recording: Recording
-    /// How loud the meeting is now; the sample's own level when nil, for pictures.
     var level: Double?
 
     var body: some View {
@@ -36,7 +31,6 @@ struct RecordingBars: View {
     }
 }
 
-/// At rest: the notch with the bars on one side and the time on the other, like a call on a phone.
 struct RecordingWings: View {
     var recording: Recording
     var level: Double? = nil
@@ -59,7 +53,6 @@ struct RecordingWings: View {
     }
 }
 
-/// Opened by pointing at the notch: what's being recorded, for how long, and the only two things to do about it.
 struct RecordingPanel: View {
     var recording: Recording
     var level: Double? = nil
@@ -91,7 +84,6 @@ struct RecordingPanel: View {
     }
 }
 
-/// Above anything else the notch shows, so a chat never hides that a meeting's being recorded.
 struct RecordingRow: View {
     var recording: Recording
     var level: Double? = nil
@@ -121,9 +113,7 @@ struct RecordingRow: View {
 
 // MARK: Before and after
 
-/// A call has started: Case asks before it takes notes. Goes away by itself if it's not answered.
 public struct MeetingOffer: Equatable {
-    /// "Google Meet", "Zoom".
     public var app: String
 
     public init(app: String) {
@@ -131,15 +121,12 @@ public struct MeetingOffer: Equatable {
     }
 }
 
-/// The offer as wings: nothing opens. The question on the left of the notch; Not now and Take notes side by side on
-/// the right, against its outer edge. Both wings are as wide, so the notch stays centred.
 struct MeetingOfferWings: View {
     var offer: MeetingOffer
     var notch: CGSize
     var onTake: () -> Void = {}
     var onDismiss: () -> Void = {}
 
-    /// Each side of the notch, so the whole thing is as wide as the notch is when it opens.
     private var wing: CGFloat { max((Theme.width - notch.width) / 2, 0) }
 
     var body: some View {
@@ -163,7 +150,6 @@ struct MeetingOfferWings: View {
     }
 }
 
-/// Not now and Take notes, side by side.
 struct OfferButtons: View {
     var onTake: () -> Void
     var onDismiss: () -> Void
@@ -194,7 +180,6 @@ struct OfferButtons: View {
     }
 }
 
-/// The offer above a chat, when the notch is already open.
 struct OfferRow: View {
     var offer: MeetingOffer
     var onTake: () -> Void
@@ -211,7 +196,6 @@ struct OfferRow: View {
     }
 }
 
-/// The meeting's over and Case is writing its notes, which takes Claude a few seconds.
 struct MeetingWritingView: View {
     var minutes: Int
 
@@ -225,15 +209,12 @@ struct MeetingWritingView: View {
     }
 }
 
-/// A meeting that's over, in the notch: its notes being written, then ready.
 public enum MeetingNotesCard: Equatable {
     case writing(minutes: Int)
     case ready(MeetingDone)
 }
 
-/// The notes are written: a preview of them, with the way to open them. What to do next is on the Meetings page.
 public struct MeetingDone: Equatable {
-    /// The meeting's, for Open notes.
     public var id: String
     public var title: String
     public var app: String
@@ -255,7 +236,6 @@ public struct MeetingDone: Equatable {
     }
 }
 
-/// The card itself.
 struct MeetingNotesCardView: View {
     var card: MeetingNotesCard
     var onOpen: (String) -> Void

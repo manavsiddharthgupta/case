@@ -6,9 +6,7 @@ import Hands
 import Notes
 import Safety
 
-/// Case's memory: saving notes, and finding them again by words, by day, or by the numbers in them.
 enum NoteTools {
-    /// The web page the user is looking at, if any.
     typealias PageInFront = @Sendable () async -> URL?
 
     static func all(notes: NotesStore, places: FilePlaces? = nil, pageInFront: @escaping PageInFront = Chrome.pageInFront) -> [Tool] {
@@ -191,9 +189,6 @@ enum NoteTools {
         }
     }
 
-    /// Notes with their files where they are now. A file still at its noted path costs one check; a missing one is
-    /// followed by its bookmark, and its note updated, so the path Claude shows the user is where the file really is.
-    /// Only the first few missing files are looked for, so a list of long-deleted files stays quick.
     static func located(_ entries: [Entry], _ notes: NotesStore, _ places: FilePlaces?) async -> [Entry] {
         guard let places else { return entries }
         var lookedFor = 0
@@ -218,7 +213,6 @@ enum NoteTools {
         return result
     }
 
-    /// Notes whose file isn't at the path they give, even after looking for it: deleted, or moved somewhere unknown.
     static func gone(_ entries: [Entry]) -> Set<String> {
         Set(entries.filter { entry in
             entry.file.map { !FileManager.default.fileExists(atPath: FileTools.policy.resolve($0.path).path) } ?? false
@@ -267,7 +261,6 @@ enum NoteTools {
                 guard FileTools.policy.check(url) == .allowed else {
                     return .error("The file is now somewhere Case doesn't read (\(FileTools.policy.shortPath(url))). Answer from the note: \(entry.text)")
                 }
-                // Best effort: the file is read even if its note can't be updated this time.
                 if let movedTo { _ = try? await notes.moveFile(of: entry.id, to: movedTo) }
                 let read = await FileTools.readText(url, part: input["part"]?.int ?? 1)
                 guard let heading, !read.isError else { return read }
@@ -307,10 +300,6 @@ enum NoteTools {
 
     // MARK: Formatting
 
-
-    /// "[a1b2c3d4] Fri 27 Nov 14:05 · Booked a flight to Delhi (booking · ₹6,240.00 · IndiGo · happens 12 Dec)",
-    /// for a file from Downloads "… · file ~/Downloads/gpay.pdf, covers 2026-08-01 to 2026-10-31", and for a web page
-    /// "… · link https://…"
     static func line(_ entry: Entry, withDay: Bool, calendar: Calendar, gone: Set<String> = []) -> String {
         var style = Date.FormatStyle(date: .omitted, time: .shortened)
         if withDay { style = style.weekday(.abbreviated).day().month(.abbreviated) }
@@ -330,7 +319,6 @@ enum NoteTools {
         return (["[\(entry.id)] \(entry.at.formatted(style)) · \(entry.text)"] + details).joined(separator: " ")
     }
 
-    /// A note as above, or "Fri 27 Nov · day summary: Worked on the launch…", on one line.
     static func line(_ found: Found, calendar: Calendar, gone: Set<String> = []) -> String {
         switch found {
         case .note(let entry): line(entry, withDay: true, calendar: calendar, gone: gone)
@@ -338,7 +326,6 @@ enum NoteTools {
         }
     }
 
-    /// The records, then totals per currency (and per group), all added up in Swift.
     static func summary(of records: [Entry], groupedBy group: String?, calendar: Calendar, gone: Set<String> = []) -> String {
         let shown = records.prefix(50).map { line($0, withDay: true, calendar: calendar, gone: gone) }
         var text = "\(records.count) record\(records.count == 1 ? "" : "s"):\n" + shown.joined(separator: "\n")
@@ -352,14 +339,12 @@ enum NoteTools {
         return text
     }
 
-    /// Money that came in is never added to money that went out: "₹7,139.50; income ₹85,000.00".
     private static func totals(_ records: [Entry]) -> String {
         let spent = sum(records.filter { $0.record?.kind != "income" })
         guard let earned = sum(records.filter { $0.record?.kind == "income" }) else { return spent ?? "no amounts" }
         return (spent.map { "\($0); " } ?? "") + "income \(earned)"
     }
 
-    /// Each currency on its own, since rupees and dollars can't be added together. Nil when nothing has an amount.
     private static func sum(_ records: [Entry]) -> String? {
         let priced = records.compactMap { entry in entry.record?.amount.map { (amount: $0, currency: entry.record?.currency ?? "") } }
         guard !priced.isEmpty else { return nil }

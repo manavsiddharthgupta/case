@@ -24,7 +24,6 @@ public struct MeetingStore: Sendable {
         read(MeetingRecord.self, from: file(id, "meeting.json"))
     }
 
-    /// Adds a line to the end, in one short write. Callers take turns: two writes at once could mix their bytes.
     public func append(_ line: TranscriptLine, to id: String) throws {
         let url = file(id, "lines.jsonl")
         let data = try JSONEncoder().encode(line) + [0x0A]
@@ -51,7 +50,6 @@ public struct MeetingStore: Sendable {
         try write(notes, to: file(id, "notes.json"))
     }
 
-    /// The meeting's notes, once they're written.
     public func notes(_ id: String) -> MeetingNotes? {
         read(MeetingNotes.self, from: file(id, "notes.json"))
     }
@@ -61,7 +59,6 @@ public struct MeetingStore: Sendable {
         all().filter { $0.ended != nil && $0.notesFailed != true && notes($0.id) == nil }
     }
 
-    /// Every meeting, newest first.
     public func all() -> [MeetingRecord] {
         let ids = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         return ids.compactMap(record).sorted { $0.started > $1.started }
@@ -84,12 +81,10 @@ public struct MeetingStore: Sendable {
         }
     }
 
-    /// Where each side's sound goes while the meeting is on.
     public func audioFolder(_ id: String) -> URL {
         folder.appending(path: id, directoryHint: .isDirectory).appending(path: "audio", directoryHint: .isDirectory)
     }
 
-    /// The sound goes for good once the notes are written; only the text stays.
     public func deleteAudio(_ id: String) {
         try? FileManager.default.removeItem(at: audioFolder(id))
     }

@@ -2,9 +2,6 @@ import CaseCore
 import Foundation
 import Observation
 
-/// The user's yes for risky actions, one at a time. Nothing happens unless they say yes:
-/// Allow, Return (only after a moment, so a key already held can't answer), or saying it.
-/// Esc, Deny, no answer for two minutes, or the caller giving up all count as no.
 @Observable
 public final class Confirmations {
     public static let timeout = Duration.seconds(120)
@@ -50,7 +47,6 @@ public final class Confirmations {
         queue.map(\.id).forEach { finish($0, yes: false) }
     }
 
-    /// Returns false when the words were neither yes nor no, so the question stays up.
     @discardableResult
     public func answer(spoken: String) -> Bool {
         guard let current, let yes = SpokenAnswer.parse(spoken, action: current.action) else { return false }
@@ -85,7 +81,6 @@ public final class Confirmations {
     }
 }
 
-/// Reads a spoken yes or no. Any "no" wins, so "yes, no wait" is a no.
 nonisolated enum SpokenAnswer {
     private static let no: Set = ["no", "nope", "nah", "don't", "dont", "stop", "cancel", "deny", "wait", "not"]
     private static let yes: Set = ["yes", "yeah", "yep", "yup", "sure", "ok", "okay", "allow", "confirm", "go", "do"]

@@ -12,3 +12,6 @@ App/Case.entitlements
 
 # Planning notes stay local
 PLAN.md
+
+# Built by Packages/TranscribeCpp/build.sh
+Packages/TranscribeCpp/TranscribeCpp.xcframework/

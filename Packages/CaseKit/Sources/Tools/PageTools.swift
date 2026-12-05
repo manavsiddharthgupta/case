@@ -3,7 +3,6 @@ import CaseCore
 import Hands
 import Safety
 
-/// Reading what's in a window: the page in Chrome, a document, an email, a chat.
 enum PageTools {
     static let all = [readPage]
 

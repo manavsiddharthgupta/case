@@ -2,13 +2,9 @@ import CryptoKit
 import Foundation
 import GRDB
 
-/// The SQLite index over the note files: entries, their records, day summaries, keyword search, and each
-/// text's meaning fingerprint. It holds nothing the files can't give back, so it's thrown away and rebuilt
-/// whenever its layout changes.
 final class NotesIndex: Sendable {
     private let database: DatabaseQueue
 
-    /// Nil keeps it in memory, for tests.
     init(file: URL?) throws {
         if let file {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -41,7 +37,6 @@ final class NotesIndex: Sendable {
 
     // MARK: Files
 
-    /// Each file's modified date when it was last indexed.
     func indexed() throws -> [String: Date] {
         try database.read { db in
             try Row.fetchAll(db, sql: "SELECT name, modified FROM files").reduce(into: [:]) { files, row in
@@ -50,7 +45,6 @@ final class NotesIndex: Sendable {
         }
     }
 
-    /// Swaps a file's old entries for what it holds now.
     func replace(_ name: String, modified: Date, with entries: [Entry], calendar: Calendar) throws {
         try database.write { db in
             try remove(name, in: db)
@@ -59,7 +53,6 @@ final class NotesIndex: Sendable {
         }
     }
 
-    /// One more entry at the end of a file the index already matches, without going over the rest again.
     func append(_ entry: Entry, to name: String, modified: Date, calendar: Calendar) throws {
         try database.write { db in
             try db.execute(sql: "INSERT OR REPLACE INTO files VALUES (?, ?)", arguments: [name, modified.timeIntervalSinceReferenceDate])
@@ -93,7 +86,6 @@ final class NotesIndex: Sendable {
         try db.execute(sql: "DELETE FROM files WHERE name = ?", arguments: [name])
     }
 
-    /// A day's summary, or nil to take it out.
     func setSummary(_ text: String?, for day: Day) throws {
         try database.write { db in
             if let text {
@@ -114,7 +106,6 @@ final class NotesIndex: Sendable {
         try fetch("WHERE e.id = ?", [id]).first
     }
 
-    /// Notes about files, for days they cover or, when a file covers no days, the day it was noted.
     func filed(from: Day?, to: Day?) throws -> [Entry] {
         try fetch("""
             WHERE e.file_path IS NOT NULL
@@ -127,7 +118,6 @@ final class NotesIndex: Sendable {
         try fetch("WHERE e.day BETWEEN ? AND ? ORDER BY e.at", [from.description, to.description])
     }
 
-    /// Best matches first. Every word must match; if nothing does, any word will, and `allWords` is false.
     func search(_ query: String, from: Day?, to: Day?, limit: Int) throws -> (entries: [Entry], allWords: Bool) {
         let words = query.lowercased().split { !$0.isLetter && !$0.isNumber }.map { "\"\($0)\"*" }
         guard !words.isEmpty else { return ([], true) }
@@ -161,7 +151,6 @@ final class NotesIndex: Sendable {
 
     // MARK: Meaning
 
-    /// Notes and summaries with no vector from this model yet.
     func unembedded(model: String, limit: Int) throws -> [(hash: String, text: String)] {
         try database.read { db in
             try Row.fetchAll(db, sql: """
@@ -180,7 +169,6 @@ final class NotesIndex: Sendable {
         }
     }
 
-    /// Drops vectors from another model, and ones whose text is gone.
     func pruneVectors(keeping model: String) throws {
         try database.write { db in
             try db.execute(sql: """
@@ -195,14 +183,12 @@ final class NotesIndex: Sendable {
         }
     }
 
-    /// From one model, or from all of them.
     func vectorCount(model: String? = nil) throws -> Int {
         try database.read { db in
             try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM vectors WHERE ? IS NULL OR model = ?", arguments: [model, model]) ?? 0
         }
     }
 
-    /// Every note and summary in the range that has a vector from this model, with its vector.
     func embedded(model: String, from: Day?, to: Day?) throws -> [(found: Found, vector: [Float])] {
         try database.read { db in
             let range: StatementArguments = [model, Self.start(from), Self.end(to)]
@@ -222,7 +208,6 @@ final class NotesIndex: Sendable {
         }
     }
 
-    /// Copied out byte by byte, since SQLite doesn't promise the blob is aligned for floats.
     private static func vector(_ blob: Data) -> [Float] {
         [Float](unsafeUninitializedCapacity: blob.count / MemoryLayout<Float>.size) { buffer, count in
             count = blob.copyBytes(to: buffer) / MemoryLayout<Float>.size
@@ -256,7 +241,6 @@ final class NotesIndex: Sendable {
         )
     }
 
-    /// A missing end of a date range reaches as far as any note.
     private static func start(_ day: Day?) -> String { day?.description ?? "0000-00-00" }
     private static func end(_ day: Day?) -> String { day?.description ?? "9999-99-99" }
 }

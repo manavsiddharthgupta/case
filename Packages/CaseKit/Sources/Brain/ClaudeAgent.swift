@@ -2,8 +2,6 @@ import CaseCore
 import Foundation
 import os
 
-/// One long-running `claude` process in stream-json mode: the same protocol Anthropic's Agent SDK
-/// speaks underneath. It starts once and keeps the conversation until `reset()`.
 public actor ClaudeAgent: Agent {
     public struct Setup: Sendable {
         public var model: String
@@ -19,7 +17,6 @@ public actor ClaudeAgent: Agent {
         }
     }
 
-    /// Longer than a confirmation can wait, so a late yes never lands on a call Claude gave up on.
     private static let toolTimeout = "180000"
     private static let log = Logger(subsystem: "com.manav.case", category: "claude")
 
@@ -31,15 +28,12 @@ public actor ClaudeAgent: Agent {
     private var output = ClaudeOutput()
     private var recentErrors = ""
     private var turn: AsyncThrowingStream<AgentEvent, any Error>.Continuation?
-    /// Messages sent whose result hasn't arrived. Only the newest one's events are shown,
-    /// so an interrupted reply still finishing can't leak into the next one.
     private var unanswered = 0
 
     public init(_ setup: Setup) {
         self.setup = setup
     }
 
-    /// Launches `claude` ahead of the first message, so it answers without a startup wait.
     public func start() async throws {
         if process != nil { return }
         if let launching { return try await launching.value }
@@ -73,7 +67,6 @@ public actor ClaudeAgent: Agent {
         Task { try? await start() }
     }
 
-    /// Ends the conversation and the process, without starting a new one the way `reset()` does.
     public func shutDown() {
         interrupt()
         generation += 1

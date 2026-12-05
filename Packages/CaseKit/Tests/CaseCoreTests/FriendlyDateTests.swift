@@ -2,7 +2,6 @@
 import Foundation
 import Testing
 
-/// Reminder and note dates, as words: the day's name, and the time only when one was set.
 struct FriendlyDateTests {
     private func calendar(_ zone: String = "Asia/Kolkata") -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -30,7 +29,6 @@ struct FriendlyDateTests {
     }
 
     @Test func theDayIsTheMacsNotUTCs() {
-        // 20:00 UTC on the 3rd is already the 4th in India.
         #expect(FriendlyDate.day(at("2026-12-03T20:00:00Z"), now: now, calendar: calendar()).hasPrefix("Tomorrow, "))
     }
 

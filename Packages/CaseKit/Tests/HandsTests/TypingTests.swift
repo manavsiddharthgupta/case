@@ -1,7 +1,6 @@
 @testable import Hands
 import Testing
 
-/// Whether a field really took what Case typed into it.
 struct TypingTests {
     @Test(arguments: [
         ("Riya Test Sharma", "Riya Test Sharma"),

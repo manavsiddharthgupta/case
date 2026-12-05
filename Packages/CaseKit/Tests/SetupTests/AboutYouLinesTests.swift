@@ -2,7 +2,6 @@ import Foundation
 @testable import Setup
 import Testing
 
-/// What Case knows about the user, as the window's lines: read from what onboarding saved, and saved back.
 struct AboutYouLinesTests {
     private let url = FileManager.default.temporaryDirectory.appending(path: "about-\(UUID().uuidString).md")
 

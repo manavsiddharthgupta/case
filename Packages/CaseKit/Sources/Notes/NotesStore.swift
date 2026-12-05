@@ -6,17 +6,12 @@ import Safety
 public struct DayNotes: Sendable, Equatable {
     public var day: Day
     public var entries: [Entry]
-    /// Nil until the day's been summed up, and again once its note changes.
     public var summary: String?
 }
 
-/// The daily notes: one Markdown file a day, with the index on top.
-/// Every change goes to the file first and the index after; edits made by hand are picked up on the next read.
 public actor NotesStore {
     public static let endOfDayHour = 23
-    /// Past the first few, meaning matches are mostly near misses.
     private static let meaningLimit = 8
-    /// With fewer fingerprints than this, what they have in common says nothing.
     private static let fewestToCentre = 20
 
     public nonisolated let calendar: Calendar
@@ -26,14 +21,10 @@ public actor NotesStore {
     private let embedder: (any Embedder)?
     private var isEndingDay = false
     private var embedding: Task<Void, Never>?
-    /// A run waiting for the current one to finish. It hasn't looked at the notes yet, so it covers any new change.
     private var queued: Task<Void, Never>?
-    /// The average fingerprint, and how many it was taken over.
     private var centre: (count: Int, mean: [Float])?
-    /// Summary files and their modified dates as last seen, to notice new and changed ones.
     private var summariesSeen: [String: Date] = [:]
 
-    /// Without an embedder, search goes by words alone.
     public init(folder: URL = Paths.notes, index: URL? = Paths.notesIndex, calendar: Calendar = .current,
                 embedder: (any Embedder)? = nil, now: @escaping @Sendable () -> Date = { .now }) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -48,7 +39,6 @@ public actor NotesStore {
 
     // MARK: Writing
 
-    /// Saves a note. Passwords and keys in it are hidden first.
     @discardableResult
     public func add(_ text: String, record: Record? = nil, source: String? = nil, file: NoteFile? = nil, link: URL? = nil) throws -> Entry {
         let id = String(UUID().uuidString.lowercased().prefix(8))
@@ -62,7 +52,6 @@ public actor NotesStore {
         return entry
     }
 
-    /// Takes a note out of its file. Nil when there's no such note.
     public func remove(_ id: String) throws -> Entry? {
         try refresh()
         guard let name = try index.file(of: id), let entry = try index.entry(id), let file = read(name) else { return nil }
@@ -73,7 +62,6 @@ public actor NotesStore {
         return entry
     }
 
-    /// Points a note at the place its file was moved to. Nil when there's no such note, or it isn't about a file.
     @discardableResult
     public func moveFile(of id: String, to path: String) throws -> Entry? {
         try refresh()
@@ -86,7 +74,6 @@ public actor NotesStore {
         return entry
     }
 
-    /// A note Case wrote carries its id; one typed in by hand is known by its line number ("2026-11-27.md-4").
     private static func line(of id: String, in lines: [String], file name: String) -> Int? {
         if let line = lines.firstIndex(where: { $0.contains("\"id\":\"\(id)\"") }) { return line }
         guard id.hasPrefix(name + "-"), let number = Int(id.dropFirst(name.count + 1)), lines.indices.contains(number - 1) else { return nil }
@@ -95,8 +82,6 @@ public actor NotesStore {
 
     // MARK: Reading
 
-    /// Notes that share the question's words, merged with notes and summaries that mean something close.
-    /// A note added a moment ago is found by its words until its fingerprint is ready.
     public func search(_ query: String, from: Day? = nil, to: Day? = nil, limit: Int = 20) async throws -> [Found] {
         try refresh()
         let words = try index.search(query, from: from, to: to, limit: limit)
@@ -106,9 +91,6 @@ public actor NotesStore {
         return Self.merged([(byWords.map(Found.note), 1), (byMeaning, 1)], limit: limit)
     }
 
-    /// Notes and summaries past the model's cutoff, closest first. The cutoff was measured on plain scores; ranking
-    /// leaves out what every fingerprint has in common, which stops ordinary notes that are a little close to
-    /// everything from crowding out the answer (EdgeCaseTests).
     private func meaning(_ question: [Float], with embedder: any Embedder, from: Day?, to: Day?, limit: Int) throws -> [Found] {
         let mean = try centre(of: embedder.model)
         let centred = mean.map { Self.unit(vDSP.subtract(question, $0)) }
@@ -123,8 +105,6 @@ public actor NotesStore {
             .map(\.found)
     }
 
-    /// Notes with every number in the question. Notes matching only some of its words ("when", "does") would crowd
-    /// out closer meanings, but the model hardly tells "₹24,990" from any other amount, so numbers still count.
     private func numbers(in query: String, from: Day?, to: Day?, limit: Int) throws -> [Entry] {
         let numbers = query.split { !$0.isNumber }.joined(separator: " ")
         guard !numbers.isEmpty else { return [] }
@@ -132,7 +112,6 @@ public actor NotesStore {
         return found.allWords ? found.entries : []
     }
 
-    /// The average of every fingerprint, worked out again only when their number changes. Nil when there are few.
     private func centre(of model: String) throws -> [Float]? {
         let count = try index.vectorCount(model: model)
         if let centre, centre.count == count { return centre.mean }
@@ -149,7 +128,6 @@ public actor NotesStore {
         return length > 0 ? vDSP.divide(vector, length) : vector
     }
 
-    /// Reciprocal rank fusion: each list gives a result weight / (60 + rank), so one high in both lists comes first.
     static func merged(_ lists: [(found: [Found], weight: Double)], limit: Int) -> [Found] {
         var scores: [String: Double] = [:]
         var order: [Found] = []
@@ -170,7 +148,6 @@ public actor NotesStore {
         return try index.records(filter, limit: limit)
     }
 
-    /// Notes about files that cover any of these days, or, for files about no days in particular, were noted on them.
     public func files(from: Day? = nil, to: Day? = nil) throws -> [Entry] {
         try refresh()
         return try index.filed(from: from, to: to)
@@ -189,8 +166,6 @@ public actor NotesStore {
 
     // MARK: End of day
 
-    /// The 11 pm job. It's safe to run any number of times: it sums up each finished day that needs it.
-    /// A summary that fails is tried again next time.
     public func endOfDay(summarize: @Sendable (String) async throws -> String) async {
         guard !isEndingDay else { return }
         isEndingDay = true
@@ -208,12 +183,9 @@ public actor NotesStore {
 
     // MARK: Meaning
 
-    /// Gives every note and summary its fingerprint, a batch at a time, and returns once they all have one.
-    /// It runs after each change, and does nothing while the model isn't ready, so it's called again once it is.
     public func embedMissing() async {
         guard let embedder else { return }
         if let queued { return await queued.value }
-        // Runs take turns: each waits for the one before, then catches anything that one missed.
         let previous = embedding
         let run = Task {
             await previous?.value
@@ -225,13 +197,11 @@ public actor NotesStore {
         await run.value
     }
 
-    /// Fingerprints stored, and texts still waiting for one. For tests.
     func fingerprintCounts() throws -> (stored: Int, missing: Int) {
         try refresh()
         return (try index.vectorCount(), try index.unembedded(model: embedder?.model ?? "", limit: .max).count)
     }
 
-    /// Stops early while the model isn't ready; the next run picks up where it stopped.
     private func embedEverything(with embedder: any Embedder) async throws {
         try refresh()
         while case let batch = try index.unembedded(model: embedder.model, limit: 32), !batch.isEmpty {
@@ -259,7 +229,6 @@ public actor NotesStore {
         .sorted()
     }
 
-    /// A day's summary, if it was written after the note last changed.
     private func summary(of day: Day) -> String? {
         let url = folder.appending(path: "\(day).summary.md")
         guard let written = modified(url), let noted = modified(folder.appending(path: "\(day).md")), written >= noted else { return nil }
@@ -272,7 +241,6 @@ public actor NotesStore {
         try? String(contentsOf: folder.appending(path: name), encoding: .utf8)
     }
 
-    /// Indexes only the new entry when the index already matched the file; after an edit by hand, all of it.
     private func append(_ entry: Entry, as text: String, to name: String) throws {
         let url = folder.appending(path: name)
         guard let before = modified(url), try index.indexed()[name] == before else { return try write(text, to: name) }
@@ -287,7 +255,6 @@ public actor NotesStore {
         try reindex(name, text: text, modified: modified(url) ?? now())
     }
 
-    /// Indexes note and summary files that are new or changed since last time, and forgets deleted ones.
     private func refresh() throws {
         let files = try listing()
         let notes = files.filter { Self.isNote($0.key) }
@@ -310,7 +277,6 @@ public actor NotesStore {
         guard let day = Self.day(name) else { return }
         let entries = NoteLine.entries(in: text, day: day, name: name, calendar: calendar)
         try index.replace(name, modified: modified, with: entries, calendar: calendar)
-        // A change to the day's note can make its summary stale.
         try updateSummary(day)
     }
 
@@ -318,7 +284,6 @@ public actor NotesStore {
         try index.setSummary(summary(of: day), for: day)
     }
 
-    /// Daily notes ("2026-11-27.md"), with their modified dates.
     private func noteFiles() throws -> [String: Date] {
         try listing().filter { Self.isNote($0.key) }
     }
@@ -327,30 +292,25 @@ public actor NotesStore {
         day(name) != nil
     }
 
-    /// Every file in the notes folder, with its modified date.
     private func listing() throws -> [String: Date] {
         let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
         return urls.reduce(into: [:]) { files, url in files[url.lastPathComponent] = modified(url) }
     }
 
-    /// The day a daily note is for, from its name: "2026-11-27.md".
     private static func day(_ file: String) -> Day? {
         file.hasSuffix(".md") ? Day(file.dropLast(3)) : nil
     }
 
-    /// The day a summary is for: "2026-11-27.summary.md".
     private static func summaryDay(_ file: String) -> Day? {
         file.hasSuffix(".summary.md") ? Day(file.dropLast(11)) : nil
     }
 
-    /// Read fresh each time: a value cached from before a write would make the index think the file changed again.
     private func modified(_ url: URL) -> Date? {
         var url = url
         url.removeAllCachedResourceValues()
         return try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
-    /// One line, with passwords hidden and nothing that could break the hidden comment.
     private static func clean(_ text: String) -> String {
         Redaction.hidingSecrets(in: text).text
             .split(whereSeparator: \.isNewline).joined(separator: " ")

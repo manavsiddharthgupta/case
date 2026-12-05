@@ -3,7 +3,6 @@ import Input
 import os
 import Speech
 
-/// Apple's speech model for meetings, ready to use: the language and the audio format it wants.
 public struct MeetingSpeech: Sendable {
     public enum Failure: LocalizedError {
         case unsupported
@@ -11,11 +10,11 @@ public struct MeetingSpeech: Sendable {
         public var errorDescription: String? { "Speech recognition isn't available for this language." }
     }
 
-    let locale: Locale
+    let locale: Locale?
     let format: AVAudioFormat
 
-    /// The Mac's language if speech recognition has it, else US English. The model downloads once, if needed.
     public static func prepare() async throws -> MeetingSpeech {
+        if MeetingReader.isAvailable { return MeetingSpeech(locale: nil, format: SpeechAudio.format) }
         var locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current)
         if locale == nil { locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) }
         guard let locale else { throw Failure.unsupported }
@@ -27,24 +26,17 @@ public struct MeetingSpeech: Sendable {
         return MeetingSpeech(locale: locale, format: format)
     }
 
-    /// Finished lines only, each with the stretch of audio it came from.
     static func transcriber(_ locale: Locale) -> SpeechTranscriber {
         SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange])
     }
 }
 
-/// Where each buffer goes on the meeting's clock. Sound is counted out by its samples, which keeps the two sides
-/// in step; when one arrives later than the count says, as after a dropped stretch, the gap is filled with silence
-/// so what follows still lines up.
 struct RunClock {
     let sampleRate: Double
-    /// Seconds into the meeting when this stretch's first sample was heard.
     private(set) var start: Double?
     private(set) var frames: Int64 = 0
-    /// A gap shorter than this is jitter, not lost sound.
     static let tolerance: Double = 0.25
 
-    /// The silence to put in before a buffer heard at `heard` seconds into the meeting, in frames.
     mutating func silenceBefore(heardAt heard: Double) -> Int64 {
         guard let start else {
             self.start = max(0, heard)
@@ -59,30 +51,31 @@ struct RunClock {
         frames += count
     }
 
-    /// The meeting clock at a moment of this stretch's audio.
     func meetingTime(_ secondsIntoRun: Double) -> Double {
         (start ?? 0) + secondsIntoRun
     }
 }
 
-/// One side of a meeting, for one stretch between pauses: its sound goes to speech recognition on the Mac, and each
-/// finished line comes back placed on the meeting's clock. The sound is also written to a file in the meeting's
-/// folder, so speakers can be told apart afterwards; it's deleted once they have been.
 public nonisolated final class SideListener: @unchecked Sendable {
     static let log = Logger(subsystem: "com.manav.case", category: "meetings")
+
+    public struct Reread: Sendable {
+        public let side: TranscriptLine.Side
+        public let file: URL
+        public let start: Double
+        public let end: Double
+    }
 
     public let side: TranscriptLine.Side
     private let meetingStart: Double
     private let converter: AudioConverter
-    private let feed: AsyncStream<AnalyzerInput>.Continuation
-    private let analyzer: SpeechAnalyzer
-    private let results: Task<Void, Never>
+    private let feed: AsyncStream<AnalyzerInput>.Continuation?
+    private let analyzer: SpeechAnalyzer?
+    private let results: Task<Void, Never>?
+    private let reader: MeetingReader?
     private let lock = OSAllocatedUnfairLock<State>(initialState: State())
-    /// Whether anything but exact silence has come through. A call's sound with System Audio Recording off is
-    /// nothing but zeros.
     public var hasHeardSound: Bool { lock.withLock { $0.heardSound } }
 
-    /// How loud this side is right now, 0 to 1; nothing once its sound stops coming.
     public var level: Double {
         lock.withLock { Date.now.timeIntervalSince($0.levelAt) < 0.5 ? $0.level : 0 }
     }
@@ -91,23 +84,37 @@ public nonisolated final class SideListener: @unchecked Sendable {
         var clock: RunClock?
         var file: AVAudioFile?
         var fileURL: URL?
+        var written: URL?
         var heardSound = false
-        /// How loud the last buffer was, 0 to 1, and when it was heard.
         var level = 0.0
         var levelAt = Date.distantPast
     }
 
-    /// `meetingStart` is when the meeting began, in seconds on the host clock.
     public init(side: TranscriptLine.Side, speech: MeetingSpeech, meetingStart: Double, audioFolder: URL,
                 onLine: @escaping @Sendable (TranscriptLine) -> Void) async throws {
         self.side = side
         self.meetingStart = meetingStart
         converter = AudioConverter(to: speech.format)
+        let lock = lock
+        guard let locale = speech.locale else {
+            feed = nil
+            analyzer = nil
+            results = nil
+            reader = MeetingReader(raisesQuiet: side != .them) { line in
+                let clock = lock.withLock { $0.clock }
+                let start = clock?.meetingTime(line.start) ?? line.start
+                let end = clock?.meetingTime(line.end) ?? line.end
+                onLine(TranscriptLine(side: side, start: start, end: max(start, end), text: line.text))
+            }
+            lock.withLock { $0.fileURL = audioFolder }
+            return
+        }
+        reader = nil
         let (audio, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
         self.feed = feed
-        let transcriber = MeetingSpeech.transcriber(speech.locale)
-        analyzer = SpeechAnalyzer(modules: [transcriber])
-        let lock = lock
+        let transcriber = MeetingSpeech.transcriber(locale)
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        self.analyzer = analyzer
         results = Task {
             do {
                 for try await result in transcriber.results where result.isFinal {
@@ -127,7 +134,6 @@ public nonisolated final class SideListener: @unchecked Sendable {
         lock.withLock { $0.fileURL = audioFolder }
     }
 
-    /// One buffer of this side's sound, heard at `heard` seconds on the host clock.
     public func take(_ buffer: AVAudioPCMBuffer, heard: Double?) {
         guard let converted = converter.convert(buffer) else { return }
         let format = converter.format
@@ -137,6 +143,7 @@ public nonisolated final class SideListener: @unchecked Sendable {
             let silence = state.clock!.silenceBefore(heardAt: at)
             if state.file == nil, let folder = state.fileURL, let start = state.clock?.start {
                 let url = folder.appending(path: "\(side.rawValue)-\(Int(start * 1000)).caf")
+                state.written = url
                 state.file = try? AVAudioFile(forWriting: url, settings: format.settings, commonFormat: format.commonFormat,
                                               interleaved: format.isInterleaved)
             }
@@ -154,28 +161,47 @@ public nonisolated final class SideListener: @unchecked Sendable {
             try? state.file?.write(from: buffer)
             state.clock?.advance(Int64(buffer.frameLength))
         }
-        feed.yield(AnalyzerInput(buffer: buffer))
+        if let reader {
+            reader.take(SpeechAudio.samples(buffer))
+        } else {
+            feed?.yield(AnalyzerInput(buffer: buffer))
+        }
     }
 
-    /// Finishes the last words and closes the file.
-    public func finish() async {
-        feed.finish()
-        do {
-            try await analyzer.finalizeAndFinishThroughEndOfInput()
-        } catch {
-            Self.log.error("A meeting's speech didn't finish: \(error.localizedDescription, privacy: .public)")
+    @discardableResult
+    public func finish() async -> Reread? {
+        if let reader {
+            await reader.finish()
+        } else {
+            feed?.finish()
+            do {
+                try await analyzer?.finalizeAndFinishThroughEndOfInput()
+            } catch {
+                Self.log.error("A meeting's speech didn't finish: \(error.localizedDescription, privacy: .public)")
+            }
+            await results?.value
         }
-        await results.value
-        // Without its folder, sound still on its way can't start the file over and wipe what was kept.
-        lock.withLock { state in
+        return lock.withLock { state -> Reread? in
             state.file = nil
             state.fileURL = nil
+            guard reader?.isIncomplete == true, let file = state.written, let clock = state.clock, let start = clock.start else { return nil }
+            return Reread(side: side, file: file, start: start, end: clock.meetingTime(Double(clock.frames) / clock.sampleRate))
+        }
+    }
+
+    public static func reread(_ part: Reread) async -> [TranscriptLine]? {
+        do {
+            let lines = try await MeetingReader.reread(part.file, raisesQuiet: part.side != .them)
+            return lines.map { line in
+                TranscriptLine(side: part.side, start: part.start + line.start, end: part.start + max(line.start, line.end), text: line.text)
+            }
+        } catch {
+            log.error("A meeting's recording couldn't be read again: \(error.localizedDescription, privacy: .public)")
+            return nil
         }
     }
 
     private static func silence(frames: Int64, format: AVAudioFormat) -> AVAudioPCMBuffer? {
-        // Filled at most 30 seconds at a time, so one buffer never makes a huge one; a longer gap is filled over the
-        // next few. The Mac sleeping pauses the meeting instead, so gaps that long shouldn't come.
         let frames = AVAudioFrameCount(min(frames, Int64(format.sampleRate * 30)))
         guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return nil }
         buffer.frameLength = frames

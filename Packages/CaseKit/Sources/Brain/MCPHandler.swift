@@ -1,11 +1,9 @@
 import CaseCore
 import Foundation
 
-/// The MCP side of the tool server: JSON-RPC in, JSON-RPC out. No networking, so it's easy to test.
 struct MCPHandler: Sendable {
     let tools: [Tool]
 
-    /// The reply to send back, or nil for a notification, which gets none.
     func reply(to body: Data) async -> JSON? {
         guard let message = try? JSON(data: body), let method = message["method"]?.string else {
             return Self.error(id: .null, code: -32700, "Parse error")

@@ -4,7 +4,6 @@ import CaseCore
 import Foundation
 import Hands
 
-/// Reading the user's iMessages and texts, and sending one when they ask. Every send asks first.
 enum MessageTools {
     static func all(confirm: @escaping Confirm) -> [Tool] {
         [read(confirm: confirm), send(confirm: confirm)]
@@ -81,7 +80,6 @@ enum MessageTools {
         "[\(message.date.formatted(when))] \(message.sender): \(message.text)"
     }
 
-    /// Full Disk Access can't be asked for in code; the user turns it on in Settings, and Case can read at once.
     private static func askForFullDiskAccess(_ confirm: Confirm) async -> Tool.Result {
         let asked = Confirmation(
             title: "Case needs Full Disk Access to read Messages",

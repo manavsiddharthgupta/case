@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Every meeting Case took notes in, day by day, and one opened: its notes first, what to do next with a Remind
-/// button each, and what was said a click away. Laid out like a notes app for meetings, in Case's Darkroom look.
 struct MeetingsPage: View {
     @Bindable var window: WindowModel
     @State private var search = ""
@@ -98,7 +96,6 @@ struct MeetingsPage: View {
         }
     }
 
-    /// Today, Yesterday, then the day's name within the week, then the date.
     static func groups(_ meetings: [MeetingRow], now: Date, calendar: Calendar) -> [(title: String, meetings: [MeetingRow])] {
         var groups: [(title: String, meetings: [MeetingRow])] = []
         let today = calendar.startOfDay(for: now)
@@ -121,7 +118,6 @@ struct MeetingsPage: View {
     }
 }
 
-/// A meeting in the list: what it was, who was in it, and when.
 private struct MeetingListRow: View {
     var meeting: MeetingRow
     var onOpen: () -> Void
@@ -181,7 +177,6 @@ private struct MeetingListRow: View {
     }
 }
 
-/// The square at a meeting's left: the bars while it records, otherwise what kind of meeting it was.
 private struct MeetingTile: View {
     var meeting: MeetingRow
 
@@ -201,7 +196,6 @@ private struct MeetingTile: View {
         .frame(width: 34, height: 34)
     }
 
-    /// "Saurabh, Priya +2".
     static func people(_ names: [String]) -> String {
         names.count <= 2 ? names.joined(separator: ", ") : names.prefix(2).joined(separator: ", ") + " +\(names.count - 2)"
     }
@@ -213,25 +207,18 @@ private struct OpenMeeting: View {
     var meeting: MeetingRow
     @Bindable var window: WindowModel
     var onBack: () -> Void
-    /// The page's width, for whether the transcript fits beside the notes or goes over them.
     @State private var width: CGFloat = 0
 
     private var showsTranscript: Bool { window.showsTranscript }
     private var change: MeetingChange { window.meetingChangeID == meeting.id ? window.meetingChange : .idle }
-    /// This meeting's notes are being changed.
     private var isWorking: Bool { change == .working }
-    /// A change is going for some meeting: one at a time, so the box waits on every page.
     private var isBusy: Bool { window.meetingChange == .working }
-    /// Only written notes can be changed or asked about.
     private var canChange: Bool { meeting.state == .done }
 
-    /// A piece of the notes the last change wrote, lit for a moment.
     private func isNew(_ text: String) -> Bool { window.meetingChangeID == meeting.id && window.meetingUpdated.contains(text) }
 
-    /// Where a piece of the notes is, to scroll to.
     private static func place(of text: String) -> String { "notes: " + text }
 
-    /// The notes need this much beside the transcript; narrower, the transcript goes over them.
     private static let notesNeed: CGFloat = 440
     private var transcriptWidth: CGFloat { min(360, max(280, width - Self.notesNeed)) }
     private var transcriptFits: Bool { width - transcriptWidth >= Self.notesNeed }
@@ -246,7 +233,6 @@ private struct OpenMeeting: View {
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         .animation(Theme.motion, value: showsTranscript)
-        // What was typed for one meeting isn't left in the box of the next.
         .onChange(of: meeting.id) { if !isBusy { window.meetingDraft = "" } }
     }
 
@@ -259,7 +245,6 @@ private struct OpenMeeting: View {
         .transition(.move(edge: .trailing))
     }
 
-    /// The notes, and under them the box to fix them or ask about the meeting, the same box as a chat's.
     private var page: some View {
         VStack(spacing: 0) {
             ScrollViewReader { scroll in
@@ -275,13 +260,11 @@ private struct OpenMeeting: View {
                     .frame(maxWidth: .infinity)
                     .opacity(isWorking ? 0.5 : 1)
                     .animation(Theme.motion, value: isWorking)
-                    // The new notes fade in where the old were, the changed parts lit, then the light fades.
                     .animation(.smooth(duration: 0.5), value: meeting)
                     .animation(.smooth(duration: 0.8), value: window.meetingUpdated)
                 }
                 .scrollIndicators(.never)
                 .fadesAboveBox()
-                // A change below the fold is brought into view, so it's seen lighting up.
                 .onChange(of: window.meetingUpdated) { _, updated in
                     guard let first = meeting.written.first(where: updated.contains) else { return }
                     withAnimation(.smooth(duration: 0.5)) { scroll.scrollTo(Self.place(of: first), anchor: .center) }
@@ -299,7 +282,6 @@ private struct OpenMeeting: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// What Case changed, or its answer, just above the box.
     @ViewBuilder private var status: some View {
         switch change {
         case .idle:
@@ -376,7 +358,6 @@ private struct OpenMeeting: View {
         }
     }
 
-    /// Shows what was said beside the notes, lit while it shows.
     private var transcriptButton: some View {
         Button { window.showsTranscript.toggle() } label: {
             Label("Transcript", systemImage: "text.alignleft")
@@ -456,8 +437,6 @@ private struct OpenMeeting: View {
         }
     }
 
-    /// What to do after the meeting, last, like the end of a meeting. The user's own have a Remind button; what
-    /// someone else said they'd do just says who.
     private var actions: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -501,7 +480,6 @@ private struct OpenMeeting: View {
     }
 }
 
-/// Remind, and once tapped the same button set: same size and place, lit amber, so the two read as one control.
 private struct RemindButton: View {
     var isReminded: Bool
     var action: () -> Void
@@ -529,8 +507,6 @@ private struct RemindButton: View {
 }
 
 extension View {
-    /// A part of the notes a change just wrote: a soft amber wash behind it, with a bar at its edge, like a line
-    /// About you just changed. Nothing when `isLit` is false, so it fades in and out in place.
     fileprivate func lit(_ isLit: Bool) -> some View {
         padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -543,7 +519,6 @@ extension View {
     }
 }
 
-/// Chips side by side, each at its full width, going on to another row rather than being squeezed.
 private struct ChipRows: Layout {
     var spacing: CGFloat
 
@@ -558,7 +533,6 @@ private struct ChipRows: Layout {
         }
     }
 
-    /// Where each goes, left to right, a new row when the next doesn't fit.
     private func arrange(_ subviews: Subviews, in width: CGFloat) -> [CGRect] {
         var places: [CGRect] = []
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
@@ -595,7 +569,6 @@ private struct Chip: View {
     }
 }
 
-/// What was said, by whom and when, beside the notes.
 private struct TranscriptPanel: View {
     var meeting: MeetingRow
     var onClose: () -> Void

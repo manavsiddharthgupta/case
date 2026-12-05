@@ -2,8 +2,6 @@ import CaseCore
 import Foundation
 import Network
 
-/// Case's tools as an MCP server over HTTP, reachable only from this Mac and only with a secret
-/// that changes every launch. Claude Code connects with `mcpConfig`.
 public final class ToolServer: Sendable {
     private let handler: MCPHandler
     private let token = UUID().uuidString
@@ -26,7 +24,6 @@ public final class ToolServer: Sendable {
                 case .failed(let error): continuation.resume(throwing: error)
                 default: return
                 }
-                // Resume only once; later states don't matter here.
                 listener.stateUpdateHandler = nil
             }
             listener.newConnectionHandler = { [weak self] connection in self?.serve(connection) }
@@ -64,7 +61,6 @@ public final class ToolServer: Sendable {
     }
 
     private func respond(to request: HTTPRequest, on connection: NWConnection) {
-        // Web pages send an Origin header; only Claude Code, holding the secret, gets in.
         guard request.path == "/mcp" else { return send(404, on: connection) }
         guard request.headers["authorization"] == "Bearer \(token)" else { return send(401, on: connection) }
         guard request.headers["origin"] == nil else { return send(403, on: connection) }
@@ -79,7 +75,6 @@ public final class ToolServer: Sendable {
             guard !Task.isCancelled else { return }
             if let reply { send(200, reply, on: connection) } else { send(202, on: connection) }
         }
-        // Stop the call if the connection drops.
         connection.stateUpdateHandler = { state in
             if case .cancelled = state { work.cancel() }
             if case .failed = state { work.cancel() }
@@ -95,7 +90,6 @@ public final class ToolServer: Sendable {
     }
 }
 
-/// A complete HTTP request, or nil while more of it is still arriving.
 struct HTTPRequest {
     let method: String
     let path: String

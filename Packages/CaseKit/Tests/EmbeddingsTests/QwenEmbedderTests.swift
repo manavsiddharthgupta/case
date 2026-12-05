@@ -4,8 +4,6 @@ import Foundation
 import MLX
 import Testing
 
-/// These run the real model, so they need it downloaded, and run one at a time so memory readings are fair:
-/// `TEST_RUNNER_CASE_LIVE=1 xcodebuild test -scheme CaseKit -destination platform=macOS -only-testing:EmbeddingsTests`
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] != nil), .serialized)
 enum LiveEmbeddingTests {}
 
@@ -24,7 +22,6 @@ extension LiveEmbeddingTests {
         #expect(flight > gym + 0.1)
     }
 
-    /// Not bit for bit: MLX picks different matrix kernels for different batch sizes (0.9975 measured).
     @Test func aBatchGivesTheSameVectorsAsOneAtATime() async throws {
         let embedder = QwenEmbedder()
         let texts = ["short", "a much longer note about paying the Airtel bill before the due date on Friday"]
@@ -53,7 +50,6 @@ extension LiveEmbeddingTests {
         await embedder.unload()
     }
 
-    /// The download a new user gets: a few files missing, fetched from Hugging Face at the pinned build.
     @Test func downloadsWhatsMissing() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "models-\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }

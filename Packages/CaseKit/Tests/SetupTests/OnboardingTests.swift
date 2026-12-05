@@ -5,15 +5,12 @@ import NotchUI
 @testable import Setup
 import Testing
 
-/// Claude for onboarding tests: each message plays the next scripted reply, which can write, call onboarding's
-/// tools, fail, or hang until the next message stops it, the way the real one is interrupted.
 @MainActor
 final class FakeClaude: Agent {
     enum Step {
         case say(String)
         case call(String, JSON = [:])
         case fail(any Error)
-        /// Stays open, as if Claude were still writing, until a newer message takes its place.
         case hang
     }
 
@@ -67,14 +64,12 @@ final class FakeClaude: Agent {
     func reset() async {}
 }
 
-/// What onboarding was given and did, outside the flow.
 @MainActor
 final class OnboardingWorld {
     let model = NotchModel()
     let memory = SetupMemory()
     let folder = FileManager.default.temporaryDirectory.appending(path: "onboarding-\(UUID().uuidString)")
     var claudes: [FakeClaude] = []
-    /// Scripts for the next Claudes to start, oldest first; one fresh Claude per connection.
     var scripts: [[[FakeClaude.Step]]] = []
     var connectError: (any Error)?
     var status = ClaudeCLI.Status.ready
@@ -100,7 +95,6 @@ final class OnboardingWorld {
         return flow
     }
 
-    /// Waits up to two seconds for `condition`.
     func until(_ condition: () -> Bool, _ what: String = "", sourceLocation: SourceLocation = #_sourceLocation) async {
         for _ in 0 ..< 200 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
         #expect(condition(), "\(what)", sourceLocation: sourceLocation)
@@ -119,7 +113,6 @@ struct OnboardingTests {
     private func save(_ about: String) -> FakeClaude.Step { .call("save_about_you", ["about": .string(about)]) }
     private static let finish = FakeClaude.Step.call("finish_onboarding", ["covered": ["name", "work", "people", "apps"]])
 
-    /// Starts onboarding and waits for its first question.
     private func started(_ flow: Onboarding) async -> Task<Void, Never> {
         let running = Task { await flow.run() }
         await world.until({ world.isWaitingForAnswer }, "the first question")
@@ -439,7 +432,6 @@ struct OnboardingTests {
         await answered(first, "Priya")
         #expect(!first.isDone)
 
-        // Reopened: a new flow on the same memory and file.
         world.model.exchanges = []
         world.asked = []
         let again = world.flow()

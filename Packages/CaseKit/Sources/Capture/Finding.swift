@@ -2,7 +2,6 @@ import CaseCore
 import Foundation
 import Notes
 
-/// What Claude made of one file: something to save as a record, a note on its own, or nothing.
 struct Finding: Equatable {
     enum Save: Equatable {
         case record(Record)
@@ -11,13 +10,9 @@ struct Finding: Equatable {
     }
 
     var save: Save
-    /// A few words for the notch, like "IndiGo BLR → DEL, 12 Dec".
     var title = ""
-    /// One word for what it is, like "Booking" or "Contract". Not always the record's kind: a lease is an event.
     var label = ""
-    /// The note itself, written to make sense months later. It's all Case keeps of the file.
     var line = ""
-    /// The days the file is about, like a statement's period, so a question about a month finds it.
     var covers: ClosedRange<Day>?
 
     static let kinds = ["purchase", "payment", "bill", "task", "booking", "event", "income"]
@@ -68,7 +63,6 @@ struct Finding: Equatable {
 
     // MARK: Reading the answer
 
-    /// Nil when the answer isn't one Case can use, so the file is tried again rather than counted as nothing.
     init?(answer: String) {
         guard let start = answer.firstIndex(of: "{"), let end = answer.lastIndex(of: "}"),
               let json = try? JSON(data: Data(answer[start ... end].utf8)) else { return nil }

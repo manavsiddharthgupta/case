@@ -2,24 +2,19 @@ import Brain
 import Hands
 import NotchUI
 
-/// What the checklist says: one row for Claude Code and one per permission, in the order they're done. The first
-/// that isn't done is the one to act on; the rest wait their turn.
 struct Checklist {
     var claude: ClaudeCLI.Status?
     var permissions: [Permission]
     var states: [Permission: PermissionState]
-    /// Sent to System Settings for these, and waiting for the switch.
     var waiting: Set<Permission>
     var screenAtLaunch: Bool
 
-    /// Done means Case can use it now: Screen Recording switched on after launch isn't, until Case reopens.
     func isDone(_ permission: Permission) -> Bool {
         states[permission] == .on && (permission != .screenRecording || screenAtLaunch)
     }
 
     var isClaudeDone: Bool { claude == .ready || claude == nil }
 
-    /// What the user acts on next: Claude Code, or a permission.
     enum Item: Equatable {
         case claude
         case permission(Permission)
@@ -65,16 +60,13 @@ struct Checklist {
         return SetupRow(id: id, title: title, why: Self.why(permission), state: .current(action: action))
     }
 
-    /// While the user is in System Settings: where to look, and a way back there.
     private func waitingRow(for permission: Permission) -> SetupRow {
         let id = permission.rawValue, name = permission.name
         switch permission {
         case .screenRecording:
-            // The Mac only says it's on once Case restarts, so Reopen is the way on.
             return SetupRow(id: id, title: "Switch on Case in Screen Recording", why: "Privacy & Security, then press Reopen",
                             state: .waiting(action: "Reopen", sends: .reopen, isWatched: false))
         case .chrome, .messages:
-            // Whether Case may control an app is only known while it's open, so the user says when to look again.
             return SetupRow(id: id, title: "Switch on \(name) under Case", why: "Privacy & Security › Automation",
                             state: .waiting(action: "Check again", sends: .primary, isWatched: false))
         default:
@@ -98,7 +90,6 @@ struct Checklist {
 
     // MARK: A question asked too early
 
-    /// Why a question is waiting, for the first thing that isn't done.
     var heldDetail: String {
         switch current {
         case .claude: return "Case needs Claude Code to answer. It'll answer this once it's set up."

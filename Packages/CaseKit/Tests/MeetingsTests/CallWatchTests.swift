@@ -2,7 +2,6 @@ import Foundation
 @testable import Meetings
 import Testing
 
-/// Which processes are a call, and when a meeting starts and ends.
 struct CallAppsTests {
     private func process(_ id: String, mic: Bool = false, sound: Bool = false) -> CallApps.Process {
         .init(bundleID: id, usesMic: mic, playsSound: sound)
@@ -89,7 +88,6 @@ struct CallWatchTests {
               playsSound: sound, showsCall: showing)
     }
 
-    /// Looks every 2 seconds from `from` to `to` seconds, seeing the same thing; the changes on the way.
     private func run(_ watch: inout CallWatch, _ from: Double, _ to: Double, _ calls: [CallApps.Seen]) -> [CallWatch.Change] {
         stride(from: from, through: to, by: 2).compactMap { watch.update(calls, at: start + $0) }
     }

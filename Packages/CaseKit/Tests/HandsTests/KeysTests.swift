@@ -19,7 +19,6 @@ struct KeysTests {
         #expect(!layout.values.contains(Key.special["return"]!))
     }
 
-    /// Shift+c types "C", so a capital comes out as one.
     @MainActor @Test func shiftGivesTheCapital() throws {
         let c = try #require(Key.layout()["c"])
         #expect(Key.character(of: c, shift: true) == "C")

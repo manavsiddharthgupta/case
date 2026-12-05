@@ -3,7 +3,6 @@ import Foundation
 import Meetings
 import Testing
 
-/// A real fix and a real question, asked of Claude, on a copy of a meeting: CASE_LIVE=1 CASE_MEETING=<a copy's folder>.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] != nil && ProcessInfo.processInfo.environment["CASE_MEETING"] != nil))
 struct LiveNotesChangeTests {
     let folder = URL(filePath: ProcessInfo.processInfo.environment["CASE_MEETING"] ?? "/tmp")

@@ -1,21 +1,15 @@
 import Foundation
 import Safety
 
-/// What the user types on a meeting's page: a fix to its notes, like "it's Cartbook, not Cardbook", or a question
-/// about it. Claude sees the notes and the transcript and either changes the notes or answers. It has no tools, so a
-/// request can't reach anything but this meeting.
 public enum NotesChange {
     public enum Outcome: Equatable, Sendable {
-        /// The notes, changed, and a short line saying what changed.
         case changed(MeetingNotes, said: String)
-        /// A question, answered; the notes are as they were.
         case answered(String)
     }
 
     public enum Failure: LocalizedError, Equatable {
         case nothingAsked
         case unreadable
-        /// The meeting, or its notes, aren't there to change.
         case gone
 
         public var errorDescription: String? {
@@ -27,7 +21,6 @@ public enum NotesChange {
         }
     }
 
-    /// Changes `notes` as `request` asks, or answers it. `transcript` is the meeting as it reads, names given.
     public static func apply(_ request: String, to notes: MeetingNotes, of record: MeetingRecord, transcript: [TranscriptLine],
                              calendar: Calendar = .current, using ask: NotesWriter.Ask) async throws -> Outcome {
         let request = request.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -49,7 +42,6 @@ public enum NotesChange {
         return outcome
     }
 
-    /// The notes as Claude reads them: the same JSON it's asked to answer with, action items with their ids.
     static func describe(_ notes: MeetingNotes) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -80,7 +72,6 @@ public enum NotesChange {
         Plain text: no markdown, no emoji.
         """
 
-    /// Claude's answer, checked the way new notes are. An action item it kept keeps its reminder.
     static func parse(_ answer: String, notes old: MeetingNotes, transcript: String, meetingStart: Date,
                       calendar: Calendar = .current) -> Outcome? {
         guard let open = answer.firstIndex(of: "{"), let close = answer.lastIndex(of: "}"), open < close,
@@ -118,7 +109,6 @@ public enum NotesChange {
         return .changed(notes, said: reply.isEmpty ? "Updated the notes." : reply)
     }
 
-    /// Claude's answer as it comes, every field allowed to be missing.
     private struct Raw: Decodable {
         struct Section: Codable {
             var heading: String?
@@ -152,7 +142,6 @@ public enum NotesChange {
                 case title, summary, sections, actions, speakers
             }
 
-            /// A part Claude got wrong, like a speaker given as null, is left out rather than losing the change.
             init(from decoder: Decoder) throws {
                 let container = try decoder.container(keyedBy: Keys.self)
                 title = try? container.decodeIfPresent(String.self, forKey: .title)

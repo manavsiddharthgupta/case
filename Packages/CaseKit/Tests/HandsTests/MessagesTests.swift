@@ -3,7 +3,6 @@ import Foundation
 import Testing
 
 struct MessageTextTests {
-    /// Messages stores words the same way: an NSAttributedString in the old typedstream archive.
     private func archived(_ text: String) -> Data {
         NSArchiver.archivedData(withRootObject: NSAttributedString(string: text))
     }
@@ -11,8 +10,8 @@ struct MessageTextTests {
     @Test(arguments: [
         "On my way",
         "Running 10 min late 🙏 see you at Café Mocha",
-        String(repeating: "long message ", count: 40), // over 127 bytes: a two-byte length
-        String(repeating: "x", count: 70_000), // over 65535 bytes: a four-byte length
+        String(repeating: "long message ", count: 40),
+        String(repeating: "x", count: 70_000),
     ])
     func readsTheWordsBack(_ text: String) {
         #expect(MessageText.plain(fromArchive: archived(text)) == text)
@@ -24,7 +23,6 @@ struct MessageTextTests {
     }
 
     @Test func storedDates() {
-        // 1 Jan 2026 00:00 UTC, as newer Messages (nanoseconds) and older Messages (seconds) store it.
         let date = Date(timeIntervalSince1970: 1_767_225_600)
         let seconds = Int64(date.timeIntervalSinceReferenceDate)
         #expect(Messages.date(fromStored: seconds * 1_000_000_000) == date)

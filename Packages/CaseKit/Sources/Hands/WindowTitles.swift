@@ -1,8 +1,6 @@
 import AppKit
 import ApplicationServices
 
-/// The titles of an app's windows, read through Accessibility, which Case already has. Only the titles: unlike
-/// reading a page, this never asks Chrome to build its page tree, so it's cheap enough to do every few seconds.
 public enum WindowTitles {
     public nonisolated static func of(bundleID: String) -> [String] {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).flatMap { app -> [String] in

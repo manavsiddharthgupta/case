@@ -4,7 +4,6 @@ import Safety
 import UniformTypeIdentifiers
 import Vision
 
-/// Opening files in their app and pulling text out of them on the Mac.
 public enum Files {
     public enum ReadError: LocalizedError {
         case folder, tooBig, unsupported(String), empty, locked
@@ -37,7 +36,6 @@ public enum Files {
         )
     }
 
-    /// When the file came from the internet in the last day, and from which site.
     public static func recentDownload(_ url: URL, within interval: TimeInterval = 24 * 60 * 60) -> Download? {
         guard let properties = try? url.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties,
               let date = properties[kLSQuarantineTimeStampKey as String] as? Date,
@@ -50,14 +48,11 @@ public enum Files {
         try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    /// The file's text, read on this Mac: PDFs, plain text and code, emails, Word, RTF and OpenDocument files,
-    /// and the words in pictures and scans. `pages` stops a long PDF early.
     @concurrent
     public static func text(of url: URL, pages: Int = .max) async throws -> String {
         let values = try url.resourceValues(forKeys: [.contentTypeKey, .isDirectoryKey, .isPackageKey, .fileSizeKey, .localizedTypeDescriptionKey])
         if values.isDirectory == true, values.isPackage != true { throw ReadError.folder }
         if values.fileSize ?? 0 > largestReadable { throw ReadError.tooBig }
-        // PDFKit fails silently when macOS hasn't given Case the folder, so check first.
         guard FileManager.default.isReadableFile(atPath: url.path) else { throw CocoaError(.fileReadNoPermission) }
         let type = values.contentType ?? .data
 
@@ -80,7 +75,6 @@ public enum Files {
         return trimmed
     }
 
-    /// A scanned PDF has no text of its own, so its pages are read like pictures.
     private static func pdfText(_ url: URL, pages limit: Int) async throws -> String {
         guard let pdf = PDFDocument(url: url) else { return "" }
         if pdf.isLocked { throw ReadError.locked }
@@ -96,7 +90,6 @@ public enum Files {
         return scanned.joined(separator: "\n")
     }
 
-    /// Apple's on-device text recognition, line by line from the top.
     private static func recognizedText(in image: NSImage?) async throws -> String {
         guard let image = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return "" }
         var request = RecognizeTextRequest()
@@ -105,7 +98,6 @@ public enum Files {
         return lines.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
-    /// What `NSAttributedString` reads besides plain text.
     private static let documentTypes: [UTType] = [
         .rtf, .rtfd, .flatRTFD,
         UTType("com.microsoft.word.doc"), UTType("org.openxmlformats.wordprocessingml.document"),

@@ -4,10 +4,8 @@ import Foundation
 import Notes
 import Testing
 
-/// Made-up files sent to the real Haiku, to check it sorts them the way Case expects. Only with CASE_LIVE=1.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] == "1"))
 struct LiveCaptureTests {
-    /// A file, and what Case should make of it: a record of one of these kinds, a note, or nothing.
     private struct Case: Sendable {
         let name: String
         let pages: [String]

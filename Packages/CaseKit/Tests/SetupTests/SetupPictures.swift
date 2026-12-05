@@ -5,14 +5,11 @@ import Hands
 import SwiftUI
 import Testing
 
-/// Every screen setup has, drawn in the notch from the real flow on a fake Mac, so the pictures always say what
-/// the app says. Run with CASE_RENDER=<folder>.
 @MainActor
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CASE_RENDER"] != nil))
 struct SetupPictures {
     private let folder = URL(filePath: ProcessInfo.processInfo.environment["CASE_RENDER"] ?? "/tmp")
 
-    /// The fake Mac with the first `on` permissions on, after the flow's first look and any presses.
     private func screen(on count: Int = 0, _ change: (FakeMac) -> Void = { _ in }, presses: Int = 0,
                         then: ((FakeMac) -> Void)? = nil) async -> Setup? {
         let mac = FakeMac()
@@ -57,7 +54,6 @@ struct SetupPictures {
         try save(flow.hold("What's on my screen right now?"), "17 Asked before setup is done")
     }
 
-    /// Onboarding's chat as it goes: asking, typing, listening, thinking, Claude out of reach, and the closing line.
     @Test func onboardingScreens() throws {
         func turn(_ question: String, _ answer: String, _ status: Exchange.Status = .done) -> Exchange {
             var exchange = Exchange(question: question)
