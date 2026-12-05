@@ -105,6 +105,35 @@ public actor NotesStore {
             .map(\.found)
     }
 
+    // Later notes about the same thing as each shown note, newest first: a note is only true as of when it was
+    // written, and a later one may finish, change or cancel it. The threshold was measured on real notes with
+    // Qwen3-Embedding-0.6B; it may need retuning as the notes grow or if the model changes.
+    public func later(than shown: [Entry]) async throws -> [String: [Entry]] {
+        guard let embedder, let earliest = shown.map(\.at).min() else { return [:] }
+        await embedMissing()
+        try refresh()
+        guard let mean = try centre(of: embedder.model) else { return [:] }
+        let shownIDs = Set(shown.map(\.id))
+        let notes = try index.embedded(model: embedder.model, from: Day(earliest, in: calendar), to: nil).compactMap { candidate in
+            candidate.found.entry.map { (entry: $0, vector: Self.unit(vDSP.subtract(candidate.vector, mean))) }
+        }
+        let vectors = Dictionary(notes.map { ($0.entry.id, $0.vector) }, uniquingKeysWith: { first, _ in first })
+        var later: [String: [Entry]] = [:]
+        for entry in shown {
+            guard let vector = vectors[entry.id] else { continue }
+            let matches = notes
+                .filter { $0.entry.at > entry.at && !shownIDs.contains($0.entry.id) && vDSP.dot(vector, $0.vector) >= Self.sameThing }
+                .map(\.entry)
+                .sorted { $0.at > $1.at }
+                .prefix(Self.mostLater)
+            if !matches.isEmpty { later[entry.id] = Array(matches) }
+        }
+        return later
+    }
+
+    private static let sameThing: Float = 0.35
+    private static let mostLater = 2
+
     private func numbers(in query: String, from: Day?, to: Day?, limit: Int) throws -> [Entry] {
         let numbers = query.split { !$0.isNumber }.joined(separator: " ")
         guard !numbers.isEmpty else { return [] }

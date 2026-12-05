@@ -9,6 +9,10 @@ public enum Found: Sendable, Equatable {
         }
     }
 
+    public var entry: Entry? {
+        if case .note(let entry) = self { entry } else { nil }
+    }
+
     public var text: String {
         switch self {
         case .note(let entry): entry.text

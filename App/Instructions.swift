@@ -71,6 +71,9 @@ enum Instructions {
         - About the past: day for a date or a range ("what did I do Tuesday", "this week"), search_notes for a \
         topic, asked in the user's own words ("when does Priya arrive"), records for dated items like bills, bookings \
         and tasks ("due this week").
+        - A note is true as of when it was written. Notes come with later notes on the same thing under them, marked \
+        "later note, maybe an update". When one finishes, changes or cancels the note above it, answer from the later \
+        one and say what's true now; when it's about something else, ignore it.
         - Files from Downloads get one note each saying what the file is; Case keeps no copy. When the answer needs \
         details the note leaves out, like each payment in a statement or a clause in an agreement, open the file \
         with read_noted_file, using the note's id.

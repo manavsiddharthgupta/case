@@ -98,12 +98,15 @@ enum NoteTools {
             do {
                 let (from, to) = try dates(input)
                 var found = try await notes.search(input["query"]?.string ?? "", from: from, to: to)
-                let entries = await located(found.compactMap { if case .note(let entry) = $0 { entry } else { nil } }, notes, places)
+                let entries = await located(found.compactMap(\.entry), notes, places)
                 let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 found = found.map { if case .note(let entry) = $0, let now = byID[entry.id] { .note(now) } else { $0 } }
                 guard !found.isEmpty else { return Tool.Result("Nothing in the notes matches.") }
+                var later = await LaterNotes(for: entries, notes)
                 let gone = gone(entries)
-                return Tool.Result(header + found.map { line($0, calendar: notes.calendar, gone: gone) }.joined(separator: "\n"))
+                return Tool.Result(header + found.map { result in
+                    later.under(line(result, calendar: notes.calendar, gone: gone), result.entry)
+                }.joined(separator: "\n"))
             } catch {
                 return .error(error.localizedDescription)
             }
@@ -129,11 +132,15 @@ enum NoteTools {
                 var days = try await notes.days(from: start, to: last)
                 guard !days.isEmpty else { return Tool.Result("No notes from then.") }
                 for index in days.indices { days[index].entries = await located(days[index].entries, notes, places) }
+                let summarized = { (day: DayNotes) in start != last && day.day != today && day.summary != nil }
+                var later = await LaterNotes(for: days.filter { !summarized($0) }.flatMap(\.entries), notes)
                 let text = days.map { day in
                     let heading = day.day.heading(in: notes.calendar)
-                    if start != last, day.day != today, let summary = day.summary { return "\(heading) (summary):\n\(summary)" }
+                    if summarized(day), let summary = day.summary { return "\(heading) (summary):\n\(summary)" }
                     let gone = gone(day.entries)
-                    return heading + ":\n" + day.entries.map { line($0, withDay: false, calendar: notes.calendar, gone: gone) }.joined(separator: "\n")
+                    return heading + ":\n" + day.entries.map { entry in
+                        later.under(line(entry, withDay: false, calendar: notes.calendar, gone: gone), entry)
+                    }.joined(separator: "\n")
                 }
                 return Tool.Result(header + text.joined(separator: "\n\n"))
             } catch {
@@ -162,7 +169,9 @@ enum NoteTools {
                                           merchant: input["merchant"]?.string, category: input["category"]?.string)
                 let found = await located(try await notes.records(filter), notes, places)
                 guard !found.isEmpty else { return Tool.Result("No records match.") }
-                return Tool.Result(header + summary(of: found, groupedBy: input["group_by"]?.string, calendar: notes.calendar, gone: gone(found)))
+                let later = await LaterNotes(for: Array(found.prefix(mostRecordsShown)), notes)
+                return Tool.Result(header + summary(of: found, groupedBy: input["group_by"]?.string, calendar: notes.calendar, gone: gone(found),
+                                                    later: later))
             } catch {
                 return .error(error.localizedDescription)
             }
@@ -181,8 +190,11 @@ enum NoteTools {
                 let (from, to) = try dates(input)
                 let found = await located(try await notes.files(from: from, to: to), notes, places)
                 guard !found.isEmpty else { return Tool.Result("No noted files match.") }
+                var later = await LaterNotes(for: found, notes)
                 let gone = gone(found)
-                return Tool.Result(header + found.map { line($0, withDay: true, calendar: notes.calendar, gone: gone) }.joined(separator: "\n"))
+                return Tool.Result(header + found.map { entry in
+                    later.under(line(entry, withDay: true, calendar: notes.calendar, gone: gone), entry)
+                }.joined(separator: "\n"))
             } catch {
                 return .error(error.localizedDescription)
             }
@@ -326,8 +338,12 @@ enum NoteTools {
         }
     }
 
-    static func summary(of records: [Entry], groupedBy group: String?, calendar: Calendar, gone: Set<String> = []) -> String {
-        let shown = records.prefix(50).map { line($0, withDay: true, calendar: calendar, gone: gone) }
+    static let mostRecordsShown = 50
+
+    static func summary(of records: [Entry], groupedBy group: String?, calendar: Calendar, gone: Set<String> = [],
+                        later: LaterNotes = LaterNotes()) -> String {
+        var later = later
+        let shown = records.prefix(mostRecordsShown).map { later.under(line($0, withDay: true, calendar: calendar, gone: gone), $0) }
         var text = "\(records.count) record\(records.count == 1 ? "" : "s"):\n" + shown.joined(separator: "\n")
         if records.count > shown.count { text += "\n(\(records.count - shown.count) more not listed; the totals count them all.)" }
         text += "\nTotal: " + totals(records)
@@ -383,5 +399,34 @@ enum NoteTools {
         return Record(kind: kind, happens: input["happens"]?.string.flatMap(Day.init), amount: input["amount"]?.amount,
                       currency: input["currency"]?.string?.uppercased(), merchant: input["merchant"]?.string,
                       category: input["category"]?.string?.lowercased())
+    }
+}
+
+// Later notes on the same thing go right under the note they may update, each written out once per reply.
+struct LaterNotes {
+    private var byNote: [String: [Entry]] = [:]
+    private var calendar = Calendar.current
+    private var gone: Set<String> = []
+    private var written: Set<String> = []
+
+    init() {}
+
+    init(_ byNote: [String: [Entry]], calendar: Calendar) {
+        self.byNote = byNote
+        self.calendar = calendar
+        gone = NoteTools.gone(byNote.values.flatMap(\.self))
+    }
+
+    init(for shown: [Entry], _ notes: NotesStore) async {
+        self.init((try? await notes.later(than: shown)) ?? [:], calendar: notes.calendar)
+    }
+
+    mutating func under(_ line: String, _ entry: Entry?) -> String {
+        guard let entry, let later = byNote[entry.id] else { return line }
+        return ([line] + later.map { note in
+            defer { written.insert(note.id) }
+            let shown = written.contains(note.id) ? "[\(note.id)] (written out above)" : NoteTools.line(note, withDay: true, calendar: calendar, gone: gone)
+            return "   ↳ later note, maybe an update: " + shown
+        }).joined(separator: "\n")
     }
 }

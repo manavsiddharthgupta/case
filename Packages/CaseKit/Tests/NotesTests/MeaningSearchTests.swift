@@ -300,3 +300,88 @@ struct QuickSaveTests {
         #expect(try await setup.store.search("number 499").first?.text == "Note number 499")
     }
 }
+
+// MARK: - Later notes
+
+extension MeaningSearchTests {
+    private static func filler(_ setup: Setup) async throws {
+        let words = ["apple", "banana", "cherry", "violin", "pencil", "rocket", "garden", "silver", "button", "candle", "forest",
+                     "marble", "pepper", "quartz", "saddle", "tunnel", "velvet", "walnut", "yogurt", "zipper", "anchor", "bucket"]
+        for (index, word) in words.enumerated() {
+            try await setup.store.add("\(word) \(words[(index + 7) % words.count]) bought")
+            setup.now += 60
+        }
+    }
+
+    private static func note(_ setup: Setup, _ text: String) async throws -> Entry {
+        setup.now += 60
+        return try await setup.store.add(text)
+    }
+
+    @Test func aLaterNoteOnTheSameThingComesUnderTheOlderOne() async throws {
+        let setup = Setup()
+        let before = try await Self.note(setup, "Cartroute places table bug found")
+        let task = try await Self.note(setup, "Fix the cartroute places table bug")
+        try await Self.filler(setup)
+        let fixed = try await Self.note(setup, "Cartroute places table bug is fixed")
+        let trip = try await Self.note(setup, "Goa holiday booked")
+
+        let later = try await setup.store.later(than: [task, trip])
+        #expect(later[task.id] == [fixed])
+        #expect(later[task.id]?.contains(before) == false)
+        #expect(later[trip.id] == nil)
+    }
+
+    @Test func theNewestLaterNotesWinTheCap() async throws {
+        let setup = Setup()
+        let task = try await Self.note(setup, "Cartroute places table bug needs fixing")
+        try await Self.filler(setup)
+        let first = try await Self.note(setup, "Cartroute places table bug half fixed")
+        let second = try await Self.note(setup, "Cartroute places table bug mostly fixed")
+        let third = try await Self.note(setup, "Cartroute places table bug fully fixed")
+
+        let later = try await setup.store.later(than: [task])
+        #expect(later[task.id] == [third, second])
+        #expect(later[task.id]?.contains(first) == false)
+    }
+
+    @Test func aLaterNoteAlreadyShownIsNotRepeated() async throws {
+        let setup = Setup()
+        let task = try await Self.note(setup, "Fix the cartroute places table bug")
+        try await Self.filler(setup)
+        let fixed = try await Self.note(setup, "Cartroute places table bug is fixed")
+
+        #expect(try await setup.store.later(than: [task, fixed]).isEmpty)
+    }
+
+    @Test func aNoteSavedJustNowIsFound() async throws {
+        let setup = Setup()
+        let task = try await Self.note(setup, "Fix the cartroute places table bug")
+        try await Self.filler(setup)
+        await setup.store.embedMissing()
+        let fixed = try await Self.note(setup, "Cartroute places table bug is fixed")
+
+        #expect(try await setup.store.later(than: [task])[task.id] == [fixed])
+    }
+
+    @Test func withoutMeaningsThereAreNoLaterNotes() async throws {
+        let setup = Setup()
+        let plain = setup.makeStore(NoMeaning())
+        let task = try await plain.add("Fix the cartroute places table bug")
+        setup.now += 60
+        try await plain.add("Cartroute places table bug is fixed")
+        #expect(try await plain.later(than: [task]).isEmpty)
+
+        let few = Setup()
+        let early = try await Self.note(few, "Fix the cartroute places table bug")
+        _ = try await Self.note(few, "Cartroute places table bug is fixed")
+        #expect(try await few.store.later(than: [early]).isEmpty)
+    }
+}
+
+private struct NoMeaning: Embedder {
+    let model = "none@1"
+    let closeEnough: Float = 0.5
+    func documents(_ texts: [String]) async -> [[Float]]? { nil }
+    func query(_ text: String) async -> [Float]? { nil }
+}

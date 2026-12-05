@@ -16,6 +16,21 @@ struct NoteToolsTests {
         Entry(id: id, at: Day(day)!.at(hour: 14, minute: 5, in: calendar), text: text, record: record)
     }
 
+    @Test func laterNotesGoUnderTheNoteTheyMayUpdateAndAreWrittenOnce() {
+        let schema = entry("a", "Redesign the schema", Record(kind: "task"), day: "2026-12-03")
+        let migration = entry("b", "Write the migration", Record(kind: "task"), day: "2026-12-03")
+        let done = entry("c", "Schema and migration are done", day: "2026-12-05")
+        let later = LaterNotes(["a": [done], "b": [done]], calendar: calendar)
+
+        let lines = NoteTools.summary(of: [schema, migration], groupedBy: nil, calendar: calendar, later: later).split(separator: "\n")
+        #expect(lines[1].hasPrefix("[a] "))
+        #expect(lines[2].contains("later note, maybe an update: [c] Sat, 5 Dec"))
+        #expect(lines[2].contains("Schema and migration are done"))
+        #expect(lines[3].hasPrefix("[b] "))
+        #expect(lines[4].hasSuffix("[c] (written out above)"))
+        #expect(lines[5].hasPrefix("Total: "))
+    }
+
     @Test func totalsKeepCurrenciesApart() {
         let records = [
             entry("a", "Flight", Record(kind: "booking", amount: 6240, currency: "INR", merchant: "IndiGo")),
