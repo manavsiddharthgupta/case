@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Case: the assistant in your Mac's notch</title>
+<meta name="description" content="Hold ⌥⌘ and say what you need. Case reads your screen, works your apps and remembers what matters, right under the notch. Native Swift, on-device speech and search, running on the Claude Code you already have.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://images.unsplash.com">
+<link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to the page</a>
+
+<!-- The top of the screen: a menu bar with the notch in the middle -->
+<header class="menubar">
+  <nav class="menus" aria-label="Sections">
+    <a class="app" href="#top">
+      <svg class="mark" viewBox="0 0 50 50" aria-hidden="true"><use href="#case-mark"/></svg>
+      <b>Case</b>
+    </a>
+    <a href="#talk">Talk</a>
+    <a href="#states">In the notch</a>
+    <a href="#specs">Specs</a>
+    <a href="#build">Build</a>
+  </nav>
+  <div class="status">
+    <a href="https://github.com/manavsiddharthgupta/case" aria-label="Case on GitHub">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+    <svg class="battery" viewBox="0 0 26 12" width="24" height="12" aria-hidden="true"><rect x="0.5" y="0.5" width="22" height="11" rx="3" fill="none" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="16" height="8" rx="1.6" fill="currentColor"/><path d="M24 4v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".45"/></svg>
+    <time id="clock"></time>
+  </div>
+</header>
+
+<div class="notch" id="notch" aria-live="polite" aria-label="Case, answering in the notch">
+  <div class="notch-content" id="notch-content"></div>
+</div>
+
+<main id="main">
+
+  <!-- The Mac's screen: the desktop, and Case in the notch -->
+  <section class="display" id="top" data-scene="hero">
+    <img class="wallpaper" src="https://images.unsplash.com/photo-1510851896000-498520af2236?w=2400&q=80&auto=format&fit=crop"
+         srcset="https://images.unsplash.com/photo-1510851896000-498520af2236?w=1200&q=75&auto=format&fit=crop 1200w,
+                 https://images.unsplash.com/photo-1510851896000-498520af2236?w=2400&q=80&auto=format&fit=crop 2400w,
+                 https://images.unsplash.com/photo-1510851896000-498520af2236?w=3200&q=80&auto=format&fit=crop 3200w"
+         sizes="100vw" alt="" fetchpriority="high">
+    <div class="hero">
+      <h1>Ask your <em>notch.</em></h1>
+      <p>Case is an assistant that lives in your Mac’s notch. It reads your screen, works your apps and remembers what matters, on the Claude Code you already have.</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/manavsiddharthgupta/case">Get Case on GitHub</a>
+        <span class="try">or hold <kbd>⌥</kbd><kbd>⌘</kbd> to try it here</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Talk -->
+  <section class="talk" id="talk" data-scene="work">
+    <div class="talk-copy">
+      <h2>Hold two keys. <em>Say it.</em></h2>
+      <p>Hold <kbd>⌥⌘</kbd> and talk, or tap them and type. Your words are turned into text on your Mac, with the names you use spelled the way you spell them. Case clicks and types in your apps with its own cursor, and asks before anything sends, pays or deletes.</p>
+    </div>
+    <div class="keys" id="keys" aria-hidden="true">
+      <div class="key"><span class="glyph">⌥</span><span class="word">option</span></div>
+      <div class="key wide"><span class="glyph">⌘</span><span class="word">command</span></div>
+    </div>
+  </section>
+
+  <!-- What it does: four asks, each on the screen it happens on -->
+  <section class="abilities" id="abilities">
+    <div class="markers" aria-hidden="true">
+      <i data-scene="screen"></i><i data-scene="remember"></i><i data-scene="remind"></i><i data-scene="screenshot"></i>
+    </div>
+    <div class="stage">
+
+      <div class="feature active" data-scene="screen" data-name="screen">
+        <div class="feature-copy">
+          <h3>Reads what’s <em>in front of you</em></h3>
+          <p>The window you’re looking at, including pages you’re signed in to. When the text isn’t enough, it looks at the screen itself.</p>
+        </div>
+        <div class="screen-frame"><div class="screen">
+          <div class="screen-bar"><b>Xcode</b><span>File</span><span>Edit</span><span>View</span><span>Product</span></div>
+          <div class="notch in-screen"><div class="notch-content"></div></div>
+          <div class="window xcode">
+            <div class="titlebar"><i></i><i></i><i></i><span>Scroll.swift — CaseKit</span></div>
+            <div class="code">
+              <div class="ln"><span>158</span><code><em>for</em> element <em>in</em> candidates {</code></div>
+              <div class="ln"><span>159</span><code>    <em>guard let</em> info = frame(of: element) <em>else</em> { <em>continue</em> }</code></div>
+              <div class="ln"><span>160</span><code>    <em>let</em> size = info.frame.width * info.frame.height</code></div>
+              <div class="ln"><span>161</span><code>    <em>if</em> size &gt; best.size {</code></div>
+              <div class="ln bad"><span>162</span><code>        best = (element, size)</code></div>
+              <div class="issue">Cannot assign value of type ‘(AXUIElement, CGFloat)’ to type ‘(element: AXUIElement, size: Double)’</div>
+              <div class="ln"><span>163</span><code>    }</code></div>
+              <div class="ln"><span>164</span><code>}</code></div>
+              <div class="ln"><span>165</span><code><em>return</em> best.element</code></div>
+            </div>
+          </div>
+        </div></div>
+      </div>
+
+      <div class="feature" data-scene="remember" data-name="remember">
+        <div class="feature-copy">
+          <h3>Remembers, <em>so you don’t have to</em></h3>
+          <p>Bills and tickets that land in Downloads are read for the amount and the date. Ask later in your own words, even in Hinglish.</p>
+        </div>
+        <div class="screen-frame"><div class="screen">
+          <div class="screen-bar"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span></div>
+          <div class="notch in-screen"><div class="notch-content"></div></div>
+          <div class="window finder">
+            <div class="titlebar"><i></i><i></i><i></i><span>Downloads</span></div>
+            <div class="files">
+              <div class="file head"><span>Name</span><span>Date added</span><span>Size</span></div>
+              <div class="file"><span><b class="pdf"></b>rent-receipt-october.pdf</span><span>1 Nov</span><span>84 KB</span></div>
+              <div class="file"><span><b class="pdf"></b>swiggy-invoice-2910.pdf</span><span>29 Oct</span><span>41 KB</span></div>
+              <div class="file"><span><b class="pdf"></b>airtel-bill-oct-2026.pdf</span><span>24 Oct</span><span>212 KB</span></div>
+              <div class="file"><span><b class="pdf"></b>bescom-electricity-oct.pdf</span><span>18 Oct</span><span>96 KB</span></div>
+              <div class="file"><span><b class="pdf"></b>uber-trip-receipts.pdf</span><span>15 Oct</span><span>58 KB</span></div>
+              <div class="file"><span><b class="pdf"></b>indigo-BLR-DEL-booking.pdf</span><span>9 Oct</span><span>133 KB</span></div>
+              <div class="file"><span><b class="img"></b>pharmacy-bill.jpeg</span><span>4 Oct</span><span>1.2 MB</span></div>
+            </div>
+          </div>
+        </div></div>
+      </div>
+
+      <div class="feature" data-scene="remind" data-name="remind">
+        <div class="feature-copy">
+          <h3>Reminds you <em>at the right moment</em></h3>
+          <p>At a time, through Apple Reminders, so it reaches your iPhone. Or when something happens: a reply that doesn’t come, an app you open.</p>
+        </div>
+        <div class="screen-frame"><div class="screen">
+          <div class="screen-bar"><b>Messages</b><span>File</span><span>Edit</span><span>View</span><span>Conversations</span></div>
+          <div class="notch in-screen"><div class="notch-content"></div></div>
+          <div class="window messages">
+            <div class="titlebar"><i></i><i></i><i></i><span>Priya</span></div>
+            <div class="thread">
+              <p class="them">Sending the deck tonight, promise</p>
+              <p class="day">Today 11:40</p>
+              <p class="me">Morning! Any chance you can send it before five? The review’s at 5:30</p>
+              <p class="read">Delivered</p>
+            </div>
+          </div>
+        </div></div>
+      </div>
+
+      <div class="feature" data-scene="screenshot" data-name="screenshot">
+        <div class="feature-copy">
+          <h3>Sees your <em>screenshots</em></h3>
+          <p>Take one and it’s already in the notch, waiting for your question, and on your clipboard too.</p>
+        </div>
+        <div class="screen-frame"><div class="screen">
+          <div class="screen-bar"><b>Terminal</b><span>Shell</span><span>Edit</span><span>View</span><span>Window</span></div>
+          <div class="notch in-screen"><div class="notch-content"></div></div>
+          <div class="window terminal-window">
+            <div class="titlebar"><i></i><i></i><i></i><span>case — xcodebuild</span></div>
+            <pre><span class="dim">CompileSwift normal arm64 Hands/Control/Scroll.swift</span>
+<span class="dim">Scroll.swift:162:16:</span> <span class="err">error:</span> cannot assign value of type
+  '(AXUIElement, CGFloat)' to type '(element: AXUIElement, size: Double)'
+
+<span class="err">** BUILD FAILED **</span>
+
+<span class="dim">The following build commands failed:</span>
+	CompileSwift normal arm64 Scroll.swift
+<span class="dim">(1 failure)</span></pre>
+          </div>
+          <div class="shot"><div class="shot-image"><span></span><span></span><span class="red"></span><span></span></div></div>
+        </div></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- The other things the notch shows -->
+  <section class="states" id="states" data-scene="states">
+    <h2>One notch, and <em>everything it needs to tell you.</em></h2>
+    <div class="shelf">
+      <figure data-card="wings">
+        <div class="hang wings" aria-hidden="true">
+          <span class="bars"><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="gap"></span>
+          <span class="timer">12:04</span>
+        </div>
+        <figcaption><b>Meeting notes.</b> It hears both sides of the call, knows who said what, and writes the notes when you hang up.</figcaption>
+      </figure>
+      <figure data-card="notice">
+        <div class="hang card" aria-hidden="true">
+          <div class="row"><span class="dot safelight"></span><div><p class="title"><span class="from">From Downloads:</span> IndiGo BLR → DEL, 12 Dec</p><p class="detail">Booking · ₹6,240 · noted</p></div><span class="ghost">Undo</span></div>
+        </div>
+        <figcaption><b>Downloads, read.</b> A ticket or a bill lands, and Case tells you what it noted.</figcaption>
+      </figure>
+      <figure data-card="reminder">
+        <div class="hang card" aria-hidden="true">
+          <div class="row"><span class="dot safelight"></span><div><p class="title">Reply to Priya</p><p class="detail">You opened Slack</p></div></div>
+          <div class="buttons"><span class="ghost">Snooze 10 min</span><span class="primary">Done</span></div>
+        </div>
+        <figcaption><b>Reminders.</b> At a time, or the moment it matters.</figcaption>
+      </figure>
+      <figure data-card="confirm">
+        <div class="hang card" aria-hidden="true">
+          <div class="row"><span class="dot"></span><div class="confirm-copy"><p class="title">Send this to Devansh?</p><p class="quote">I’m running late, be there in 15</p></div></div>
+          <div class="buttons"><span class="ghost">Don’t send</span><span class="primary">Send</span></div>
+        </div>
+        <figcaption><b>Your yes.</b> Anything that sends, pays or deletes waits for it.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- Specs -->
+  <section class="specs" id="specs" data-scene="specs">
+    <h2>Under the <em>notch.</em></h2>
+    <dl>
+      <div><dt>Thinks with</dt><dd>Claude, through the Claude Code you already have. No extra account or key.</dd></div>
+      <div><dt>Hears with</dt><dd>Parakeet speech recognition, on your Mac, with your own vocabulary</dd></div>
+      <div><dt>Searches with</dt><dd>An embedding model that runs on your Mac</dd></div>
+      <div><dt>Built with</dt><dd>Swift 6 and SwiftUI. No web view, no Electron.</dd></div>
+      <div><dt>Keeps</dt><dd>Notes, chats and a log of every action, on your Mac</dd></div>
+      <div><dt>Hides</dt><dd>Passwords, card numbers and keys, before Claude sees them</dd></div>
+      <div><dt>Never touches</dt><dd>SSH keys and <code>.env</code> files</dd></div>
+      <div><dt>Tested by</dt><dd>Nearly 800 tests, including live runs against Claude</dd></div>
+      <div><dt>Needs</dt><dd>macOS 26 and Claude Code, signed in</dd></div>
+    </dl>
+  </section>
+
+  <!-- Build -->
+  <section class="build" id="build" data-scene="build">
+    <div class="build-copy">
+      <svg class="mark big" viewBox="0 0 50 50" aria-hidden="true"><use href="#case-mark"/></svg>
+      <h2>Build it <em>tonight.</em></h2>
+      <p>Three commands, then setup walks you through each permission in the notch, one at a time.</p>
+      <a class="button" href="https://github.com/manavsiddharthgupta/case">Get Case on GitHub</a>
+    </div>
+    <div class="terminal" role="img" aria-label="Terminal: brew install xcodegen, xcodegen, xcodebuild -downloadComponent MetalToolchain, open Case.xcodeproj">
+      <div class="terminal-bar"><i></i><i></i><i></i><span>case — zsh</span></div>
+      <pre><span class="prompt">~/case</span> brew install xcodegen && xcodegen
+<span class="out">Created project at ~/case/Case.xcodeproj</span>
+<span class="prompt">~/case</span> xcodebuild -downloadComponent MetalToolchain
+<span class="out">Done downloading: Metal Toolchain.</span>
+<span class="prompt">~/case</span> open Case.xcodeproj<span class="out">   # then press ⌘R</span></pre>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <span class="sign">Case lives in your Mac’s <em>notch.</em></span>
+  <span>Wallpaper from <a href="https://unsplash.com/photos/lit-desk-lamp-on-top-of-desk-EH9f0TI5wco">Unsplash</a>.</span>
+</footer>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <mask id="case-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="50" height="50">
+      <rect width="50" height="50" fill="#fff"/>
+      <rect x="10" y="-2.25" width="16" height="4.5" fill="#000" transform="translate(26.5 25) rotate(135)"/>
+    </mask>
+    <symbol id="case-mark" viewBox="0 0 50 50">
+      <path d="M39.23 37.73 A18 18 0 1 1 39.23 12.27" fill="none" stroke="#F2F2F0" stroke-width="14" stroke-linecap="round" mask="url(#case-cut)"/>
+      <circle cx="43" cy="25" r="5.5" fill="#FFB547"/>
+    </symbol>
+  </defs>
+</svg>
+
+<script src="notch.js"></script>
+</body>
+</html>
