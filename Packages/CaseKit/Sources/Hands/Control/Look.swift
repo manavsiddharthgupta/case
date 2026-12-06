@@ -166,7 +166,7 @@ extension Control {
             && abs(one.width - other.width) < 2 && abs(one.height - other.height) < 2
     }
 
-    private static func jpeg(_ image: CGImage) -> Data? {
+    static func jpeg(_ image: CGImage) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else {
             return nil

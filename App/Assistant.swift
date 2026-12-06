@@ -56,6 +56,8 @@ final class Assistant {
                                              keep: { [setup] in setup.keep($0) }, connect: Self.onboardingClaude)
     private var capturer: Capturer?
     private var downloadsWatch: FolderWatch?
+    private var screenshotsWatch: FolderWatch?
+    private var knownScreenshots: Set<String> = []
     private lazy var fileNotices = FileNotices(model: model) { [unowned self] in
         model.mode == .resting && model.reminder == nil && model.meetingNotes == nil && confirmations.current == nil
     } isPointedAt: { [unowned self] in
@@ -102,6 +104,7 @@ final class Assistant {
         if let held = setup.takeHeldQuestion() { ask(held) }
         startEndOfDay()
         startMeaningSearch()
+        startScreenshots()
         await startCapture()
     }
 
@@ -669,6 +672,7 @@ final class Assistant {
     }
 
     private func endInput() {
+        model.screenshot = nil
         model.mode = modeBeforeInput
         if modeBeforeInput == .resting, confirmations.current == nil { panel.releaseKeyboard() }
     }
@@ -816,12 +820,15 @@ final class Assistant {
 
     private func answer(_ question: String, source: String, inNotch: Bool) {
         guard agent != nil else { return showHint("Case is still starting. Try again in a moment.") }
+        let screenshot = inNotch ? model.screenshot : nil
+        if inNotch { model.screenshot = nil }
+        let question = question.isEmpty && screenshot != nil ? "What's in this screenshot?" : question
         autoHide.cancel()
         confirmations.denyAll()
         forgetIfQuiet()
         lastActive = .now
         Control.resume()
-        let exchange = Exchange(question: question)
+        let exchange = Exchange(question: question, screenshot: screenshot)
         let turn = ActivityLog.Turn(chat: chatID, turn: exchange.id.uuidString)
         model.exchanges.append(exchange)
         if inNotch { model.mode = .conversation }
@@ -829,6 +836,10 @@ final class Assistant {
         ActivityLog.record("asked", ["question": .string(Redaction.hidingAll(in: question)), "source": .string(source)], in: turn)
         ActivityLog.beginTurn(turn)
         var message = Self.stamped(question)
+        if let screenshot {
+            message += "\n\n[With a screenshot the user just took, saved at \(FilePolicy.standard.shortPath(screenshot))]"
+            ActivityLog.record("screenshot sent", [:], in: turn)
+        }
         if let earlier = continuing {
             continuing = nil
             if let context = ChatLog.context(of: earlier) { message = context + "\n\n" + message }
@@ -844,7 +855,15 @@ final class Assistant {
             do {
                 await restarting?.value
                 guard let agent = self.agent else { throw AgentError.cancelled }
-                for try await event in agent.send(message) {
+                var images: [Tool.Image] = []
+                if let screenshot {
+                    if let picture = await Screenshots.picture(of: screenshot) {
+                        images.append(Tool.Image(data: picture.data, type: picture.type))
+                    } else {
+                        Self.log.error("Couldn't read the screenshot to send it")
+                    }
+                }
+                for try await event in agent.send(message, images: images) {
                     switch event {
                     case .text(let piece):
                         answer += piece
@@ -945,6 +964,36 @@ final class Assistant {
             Task { await capturer.scan() }
         }
         Task { await capturer.scan() }
+    }
+
+    // MARK: Screenshots
+
+    /// Watches where macOS saves screenshots and puts each new one in the notch, ready to ask about.
+    private func startScreenshots() {
+        let folder = Screenshots.folder
+        knownScreenshots = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+        screenshotsWatch = FolderWatch(folder, after: 0.3) { [weak self] in
+            Task { @MainActor in self?.lookForScreenshot(in: folder) }
+        }
+    }
+
+    private func lookForScreenshot(in folder: URL) {
+        let newest = Screenshots.newest(in: folder, besides: knownScreenshots)
+        knownScreenshots = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+        guard let newest else { return }
+        screenshotTaken(newest)
+    }
+
+    private func screenshotTaken(_ url: URL) {
+        guard setup.isReady, !model.isOnboarding, confirmations.current == nil else { return }
+        ActivityLog.record("screenshot attached", [:])
+        model.screenshot = url
+        switch model.mode {
+        case .typing, .listening: break
+        case .conversation where model.exchanges.last?.status == .working: break
+        case .setup: model.screenshot = nil
+        default: startTyping()
+        }
     }
 
     // MARK: Reminders
@@ -1056,6 +1105,7 @@ final class Assistant {
         guard !model.isOnboarding else { return }
         autoHide.cancel()
         endChat(because: reason)
+        model.screenshot = nil
         model.mode = .resting
         if confirmations.current == nil { panel.releaseKeyboard() }
     }

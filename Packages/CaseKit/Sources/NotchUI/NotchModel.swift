@@ -30,6 +30,8 @@ public final class NotchModel {
     public var heardDraft = ""
     public var level = 0.0
     public var draft = ""
+    /// A screenshot the user just took, sent to Claude with their next question.
+    public var screenshot: URL?
     public var exchanges: [Exchange] = []
     public var reminder: ReminderCard?
     public var recording: Recording?
@@ -69,13 +71,15 @@ public struct Exchange: Equatable, Identifiable {
 
     public let id = UUID()
     public var question: String
+    public var screenshot: URL?
     public var steps: [String] = []
     public var step: String?
     public var answer = ""
     public var status = Status.working
 
-    public init(question: String) {
+    public init(question: String, screenshot: URL? = nil) {
         self.question = question
+        self.screenshot = screenshot
     }
 }
 

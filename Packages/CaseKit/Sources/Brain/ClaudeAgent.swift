@@ -44,9 +44,21 @@ public actor ClaudeAgent: Agent {
     }
 
     public nonisolated func send(_ text: String) -> AsyncThrowingStream<AgentEvent, any Error> {
+        send(text, images: [])
+    }
+
+    /// Sends `text` with pictures Claude sees before the words, such as a screenshot the user took.
+    public nonisolated func send(_ text: String, images: [Tool.Image]) -> AsyncThrowingStream<AgentEvent, any Error> {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: AgentEvent.self)
-        Task { await begin(text, continuation) }
+        Task { await begin(Self.content(text, images: images), continuation) }
         return stream
+    }
+
+    static func content(_ text: String, images: [Tool.Image]) -> JSON {
+        let pictures: [JSON] = images.map {
+            ["type": "image", "source": ["type": "base64", "media_type": .string($0.type), "data": .string($0.data.base64EncodedString())]]
+        }
+        return .array(pictures + [["type": "text", "text": .string(text)]])
     }
 
     public func interrupt() {
@@ -77,12 +89,12 @@ public actor ClaudeAgent: Agent {
         output = ClaudeOutput()
     }
 
-    private func begin(_ text: String, _ continuation: AsyncThrowingStream<AgentEvent, any Error>.Continuation) async {
+    private func begin(_ content: JSON, _ continuation: AsyncThrowingStream<AgentEvent, any Error>.Continuation) async {
         interrupt()
         do {
             try await start()
             turn = continuation
-            try write(["type": "user", "message": ["role": "user", "content": [["type": "text", "text": .string(text)]]]])
+            try write(["type": "user", "message": ["role": "user", "content": content]])
             unanswered += 1
         } catch {
             turn = nil
