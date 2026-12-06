@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import Hands
 import Testing
@@ -27,5 +28,19 @@ struct ScreenCaptureTests {
         #expect(ScreenCapture.clampedLength(0) == 1)
         #expect(ScreenCapture.clampedLength(30) == 30)
         #expect(ScreenCapture.clampedLength(600) == 120)
+    }
+
+    @Test func aThinStripIsntAWindow() {
+        #expect(!ScreenCapture.isWindowSized(CGRect(x: 0, y: 0, width: 1920, height: 82)))
+        #expect(!ScreenCapture.isWindowSized(CGRect(x: 0, y: 0, width: 1269, height: 178)))
+        #expect(ScreenCapture.isWindowSized(CGRect(x: 0, y: 0, width: 1200, height: 800)))
+    }
+
+    @Test func aTitledWindowBeatsAnUntitledStripInFrontOfIt() {
+        // Chrome: an untitled helper in front, then the real window, then one on another desktop
+        let chrome: [(id: CGWindowID, titled: Bool, onScreen: Bool)] = [(1, false, true), (2, true, true), (3, true, false)]
+        #expect(ScreenCapture.rank(chrome) == 2)
+        #expect(ScreenCapture.rank([(1, false, true), (3, true, false)]) == 3)
+        #expect(ScreenCapture.rank([]) == nil)
     }
 }

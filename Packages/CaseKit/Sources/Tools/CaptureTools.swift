@@ -10,7 +10,7 @@ enum CaptureTools {
 
     private static let whatInput: JSON = [
         "type": "string", "enum": ["screen", "window"],
-        "description": "screen (default): the whole screen the user is on. window: one app's front window, even if covered.",
+        "description": "screen (default): the whole screen the user is on. window: one app's front window, even if covered; if it's on another desktop, the app is brought over first.",
     ]
 
     private static let screenshot = Tool(

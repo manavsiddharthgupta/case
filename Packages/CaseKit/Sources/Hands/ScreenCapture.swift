@@ -179,7 +179,8 @@ public enum ScreenCapture {
     /// What to capture, leaving Case's own windows (the notch, the cursor) out of a whole-screen capture.
     private static func filter(for target: Target) async throws -> SCContentFilter {
         await MainActor.run { _ = NSApplication.shared }
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        // Windows on other desktops too, so "record Chrome" works when Chrome isn't on this one
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         switch target {
         case .screen:
             let mouse = CGEvent(source: nil)?.location ?? .zero
@@ -189,13 +190,55 @@ public enum ScreenCapture {
             let case_ = content.applications.filter { $0.processID == getpid() }
             return SCContentFilter(display: display, excludingApplications: case_, exceptingWindows: [])
         case .window(let pid, let name):
-            // Windows come front to back, so the first big enough one is the window in front
-            guard let window = content.windows.first(where: {
-                $0.owningApplication?.processID == pid && $0.windowLayer == 0 && $0.frame.width > 60 && $0.frame.height > 60
-            }) else { throw CaptureError.noWindow(name) }
+            guard var window = pick(in: content, of: pid) else { throw CaptureError.noWindow(name) }
+            // macOS can't capture a window on another desktop, so bring the app over first, as asking for it means wanting it
+            if !window.isOnScreen {
+                await MainActor.run { _ = NSRunningApplication(processIdentifier: pid)?.activate() }
+                try? await Task.sleep(for: .milliseconds(700))
+                let now = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                guard let shown = pick(in: now, of: pid) else { throw CaptureError.noWindow(name) }
+                window = shown
+            }
             return SCContentFilter(desktopIndependentWindow: window)
         }
     }
+
+    private static func pick(in content: SCShareableContent, of pid: pid_t) -> SCWindow? {
+        let windows = content.windows.filter { $0.owningApplication?.processID == pid && $0.windowLayer == 0 }
+        let front = frontWindowID(of: pid).flatMap { id in windows.first { $0.windowID == id } }
+        // ScreenCaptureKit doesn't list windows front to back, so without the window server's order take the biggest
+        return front ?? windows.filter(isRealWindow).max { area($0.frame) < area($1.frame) }
+    }
+
+    /// The app's window nearest the front, in the window server's own front-to-back order. Apps like Chrome keep
+    /// untitled helper windows (thin strips, popovers), so a visible, titled window of a real size wins; one on this
+    /// desktop before one on another.
+    private static func frontWindowID(of pid: pid_t) -> CGWindowID? {
+        let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let windows = list.compactMap { info -> (id: CGWindowID, titled: Bool, onScreen: Bool)? in
+            guard info[kCGWindowOwnerPID as String] as? pid_t == pid, info[kCGWindowLayer as String] as? Int == 0,
+                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0.1,
+                  let id = info[kCGWindowNumber as String] as? CGWindowID,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds), isWindowSized(frame)
+            else { return nil }
+            let titled = !((info[kCGWindowName as String] as? String) ?? "").isEmpty
+            return (id, titled, info[kCGWindowIsOnscreen as String] as? Bool ?? false)
+        }
+        return rank(windows)
+    }
+
+    /// The first of: titled and on screen, titled anywhere, on screen, anything. The list is front to back.
+    static func rank(_ windows: [(id: CGWindowID, titled: Bool, onScreen: Bool)]) -> CGWindowID? {
+        (windows.first { $0.titled && $0.onScreen } ?? windows.first(where: \.titled) ?? windows.first(where: \.onScreen)
+            ?? windows.first)?.id
+    }
+
+    private static func isRealWindow(_ window: SCWindow) -> Bool { isWindowSized(window.frame) }
+
+    static func isWindowSized(_ frame: CGRect) -> Bool { frame.width >= 240 && frame.height >= 200 }
+
+    private static func area(_ frame: CGRect) -> CGFloat { frame.width * frame.height }
 
     /// Full resolution: the filter's own size and pixel scale. Working it out from the window and screen leaves a blank strip.
     private static func sized(_ configuration: SCStreamConfiguration, to filter: SCContentFilter) -> SCStreamConfiguration {
