@@ -19,7 +19,7 @@ struct WatchedAppsPage: View {
                         empty
                     } else {
                         list
-                        Text("Case notices the count on an app's Dock icon. Apps whose badge is off in System Settings → Notifications can't be watched.")
+                        Text("Case reads each app's notification banners, which say who wrote and what, and the count on its Dock icon. If an app's banners and badges are both off in System Settings → Notifications, Case can't see its messages.")
                             .font(WindowStyle.small)
                             .foregroundStyle(Theme.faint)
                             .lineSpacing(2)

@@ -13,8 +13,8 @@ enum WatchTools {
         Tool(
             name: "watch_messages",
             description: "Watches apps in the background, like WhatsApp, Slack or Messages, and shows new messages in the notch "
-                + "while the user is in another app. It notices the app's badge count, so it works for any app that shows one "
-                + "on its Dock icon, and for Messages it also shows who wrote and what they said. watch and stop take app names; "
+                + "while the user is in another app. It reads the app's notification banners, which say who wrote and what, and "
+                + "the count on its Dock icon, so it works for any app that notifies. watch and stop take app names; "
                 + "list says which apps are watched.",
             schema: Toolbox.schema([
                 "action": ["type": "string", "enum": ["watch", "stop", "list"]],

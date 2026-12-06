@@ -152,6 +152,14 @@ struct NoticeBoardTests {
         #expect(board.notice(now: now) == Notice(.message, title: "Priya", detail: "Messages · Sending the deck now"))
     }
 
+    @Test func moreWithWordsShowsTheNewestAndHowMany() {
+        var board = NoticeBoard()
+        board.message(message("WhatsApp", 1, sender: "Priya", text: "Hi"))
+        _ = board.showNext(isFree: true)
+        board.message(message("WhatsApp", 1, sender: "Rahul", text: "Booked!"))
+        #expect(board.notice(now: now) == Notice(.message, title: "Rahul", detail: "WhatsApp · 2 new · Booked!"))
+    }
+
     @Test func moreFromTheSameAppAddsUp() {
         var board = NoticeBoard()
         board.message(message("WhatsApp", 1))

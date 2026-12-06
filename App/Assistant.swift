@@ -961,7 +961,8 @@ final class Assistant {
         Task { [weak self] in
             while let self {
                 await self.lookForMessages()
-                try? await Task.sleep(for: .seconds(2))
+                // Banners stay up for about five seconds, so look often enough not to miss one
+                try? await Task.sleep(for: .seconds(1))
             }
         }
     }
@@ -971,11 +972,15 @@ final class Assistant {
         if window.page == .watchedApps { refreshWatchedApps() }
         let apps = await watched.watching
         guard !apps.isEmpty else { return }
-        let badges = await DockBadges.current()
+        async let badges = DockBadges.current()
+        async let banners = NotificationBanners.current()
+        let seen = await banners.map { MessageWatch.Banner(id: $0.id, spoken: $0.spoken, title: $0.title, subtitle: $0.subtitle, body: $0.body) }
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        for news in messageWatch.update(badges: badges, watching: apps, front: front) {
-            var message = NoticeBoard.Message(bundleID: news.app.bundleID, app: news.app.name, count: news.count)
-            if news.app.bundleID == "com.apple.MobileSMS", let latest = try? await Messages.recent(1).first, latest.last.sender != "You" {
+        for news in messageWatch.update(badges: await badges, banners: seen, watching: apps, front: front) {
+            var message = NoticeBoard.Message(bundleID: news.app.bundleID, app: news.app.name, count: news.count,
+                                              sender: news.sender, text: news.text)
+            if message.text == nil, news.app.bundleID == "com.apple.MobileSMS", let latest = try? await Messages.recent(1).first,
+               latest.last.sender != "You" {
                 message.sender = latest.last.sender
                 message.text = latest.last.text
             }

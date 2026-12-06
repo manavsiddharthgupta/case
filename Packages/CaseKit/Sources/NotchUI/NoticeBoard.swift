@@ -96,6 +96,10 @@ public struct NoticeBoard {
         var merged = message
         if let earlier = list[index].count, let new = message.count { merged.count = earlier + new }
         else { merged.count = nil }
+        if message.text == nil {
+            merged.sender = list[index].sender
+            merged.text = list[index].text
+        }
         list[index] = merged
         return list
     }
@@ -140,8 +144,9 @@ public struct NoticeBoard {
             return Notice(.removed, title: "Removed from notes")
         case .messages(let messages) where messages.count == 1:
             let message = messages[0]
-            if let sender = message.sender, let text = message.text, message.count == 1 {
-                return Notice(.message, title: sender, detail: "\(message.app) · \(text)")
+            if let sender = message.sender, let text = message.text {
+                let more = message.count.map { $0 > 1 ? " · \($0) new" : "" } ?? ""
+                return Notice(.message, title: sender, detail: "\(message.app)\(more) · \(text)")
             }
             return Notice(.message, title: message.app, detail: Self.new(message.count))
         case .messages(let messages):
