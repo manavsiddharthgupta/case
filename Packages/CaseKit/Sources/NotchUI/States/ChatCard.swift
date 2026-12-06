@@ -1,4 +1,3 @@
-import ImageIO
 import SwiftUI
 
 struct ChatCard: View {
@@ -52,7 +51,7 @@ struct ChatCard: View {
                 }
             }
             if let screenshot = latest.screenshot {
-                ScreenshotChip(url: screenshot).padding(.leading, Theme.dot + 10)
+                ScreenshotChip(screenshot: screenshot).padding(.leading, Theme.dot + 10)
             }
         }
     }
@@ -66,7 +65,7 @@ struct ChatCard: View {
         case .typing:
             VStack(alignment: .leading, spacing: Theme.questionGap) {
                 if let screenshot = model.screenshot {
-                    ScreenshotChip(url: screenshot) { model.screenshot = nil }
+                    ScreenshotChip(screenshot: screenshot) { model.screenshot = nil }
                         .padding(.leading, Theme.dot + 10)
                 }
                 typingLine
@@ -302,14 +301,13 @@ struct HintView: View {
 
 /// A screenshot going with the question: a small picture of it, and an × to leave it out when `onRemove` is given.
 struct ScreenshotChip: View {
-    var url: URL
+    var screenshot: Screenshot
     var onRemove: (() -> Void)?
-    @State private var thumbnail: NSImage?
 
     var body: some View {
         HStack(spacing: 8) {
             Group {
-                if let thumbnail {
+                if let thumbnail = screenshot.thumbnail {
                     Image(nsImage: thumbnail).resizable().aspectRatio(contentMode: .fill)
                 } else {
                     Theme.raised
@@ -330,18 +328,5 @@ struct ScreenshotChip: View {
                 .help("Don't send the screenshot")
             }
         }
-        .task(id: url) { thumbnail = await Self.thumbnail(of: url) }
-    }
-
-    @concurrent
-    private static func thumbnail(of url: URL) async -> NSImage? {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 120,
-        ]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 }

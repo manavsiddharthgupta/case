@@ -227,6 +227,46 @@ struct RenderExport {
         try data.write(to: folder.appending(path: name + ".png"))
     }
 
+    @Test func screenshots() async throws {
+        let picture = VStack(alignment: .leading, spacing: 10) {
+            Text("Build failed").font(.system(size: 22, weight: .semibold))
+            Text("error: cannot assign value of type '(AXUIElement, CGFloat)'").font(.system(size: 14, design: .monospaced))
+            RoundedRectangle(cornerRadius: 6).fill(.red.opacity(0.7)).frame(height: 40)
+        }
+        .padding(30)
+        .frame(width: 900, height: 560, alignment: .topLeading)
+        .background(.white)
+        let image = try #require(ImageRenderer(content: picture).cgImage)
+        let url = URL(filePath: NSTemporaryDirectory()).appending(path: "Screenshot render.png")
+        try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])).write(to: url)
+        let shot = Screenshot(url: url, thumbnail: await Screenshot.thumbnail(of: url))
+
+        func notch(_ setup: (NotchModel) -> Void) -> some View {
+            let model = NotchModel()
+            model.notchSize = CGSize(width: 180, height: 32)
+            setup(model)
+            return NotchView(model: model, confirmations: Confirmations()) { _ in }
+                .frame(width: 680, height: 260, alignment: .top)
+                .background(Color(white: 0.85))
+        }
+        try saveDrawn(notch { model in
+            model.screenshot = shot
+            model.mode = .typing
+        }, "screenshot 1 attached, ready to ask")
+        try saveDrawn(notch { model in
+            model.screenshot = shot
+            model.draft = "why did this fail?"
+            model.mode = .typing
+        }, "screenshot 2 typing a question")
+        try saveDrawn(notch { model in
+            var exchange = Exchange(question: "why did this fail?", screenshot: shot)
+            exchange.answer = "Swift won't turn a **CGFloat** into a **Double** inside a tuple. Wrap the size in `Double(...)` and it builds."
+            exchange.status = .done
+            model.exchanges = [exchange]
+            model.mode = .conversation
+        }, "screenshot 3 answered")
+    }
+
     @Test func window() throws {
         let file = URL(filePath: NSTemporaryDirectory()).appending(path: "Hampi itinerary.pdf")
         FileManager.default.createFile(atPath: file.path, contents: Data("%PDF-1.4".utf8))

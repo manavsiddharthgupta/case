@@ -838,7 +838,7 @@ final class Assistant {
         ActivityLog.beginTurn(turn)
         var message = Self.stamped(question)
         if let screenshot {
-            message += "\n\n[With a screenshot the user just took, saved at \(FilePolicy.standard.shortPath(screenshot))]"
+            message += "\n\n[With a screenshot the user just took, saved at \(FilePolicy.standard.shortPath(screenshot.url))]"
             ActivityLog.record("screenshot sent", [:], in: turn)
         }
         if let earlier = continuing {
@@ -858,7 +858,7 @@ final class Assistant {
                 guard let agent = self.agent else { throw AgentError.cancelled }
                 var images: [Tool.Image] = []
                 if let screenshot {
-                    if let picture = await Screenshots.picture(of: screenshot) {
+                    if let picture = await Screenshots.picture(of: screenshot.url) {
                         images.append(Tool.Image(data: picture.data, type: picture.type))
                     } else {
                         Self.log.error("Couldn't read the screenshot to send it")
@@ -1022,7 +1022,14 @@ final class Assistant {
     private func screenshotTaken(_ url: URL) {
         guard setup.isReady, !model.isOnboarding, confirmations.current == nil else { return }
         ActivityLog.record("screenshot attached", [:])
-        model.screenshot = url
+        model.screenshot = Screenshot(url: url)
+        Task {
+            let thumbnail = await Screenshot.thumbnail(of: url)
+            if model.screenshot?.url == url { model.screenshot?.thumbnail = thumbnail }
+            for index in model.exchanges.indices where model.exchanges[index].screenshot?.url == url {
+                model.exchanges[index].screenshot?.thumbnail = thumbnail
+            }
+        }
         switch model.mode {
         case .typing, .listening: break
         case .conversation where model.exchanges.last?.status == .working: break

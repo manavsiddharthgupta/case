@@ -88,7 +88,7 @@ struct QuietCardTests {
 
     @Test func aScreenshotWaitingToBeAskedAboutKeepsTheCardOpen() {
         let (model, id) = model(.done, mode: .typing)
-        model.screenshot = URL(filePath: "/tmp/Screenshot.png")
+        model.screenshot = Screenshot(url: URL(filePath: "/tmp/Screenshot.png"))
         #expect(!model.isQuiet(showing: id))
     }
 
