@@ -104,7 +104,7 @@ struct NotchView: View {
             case .resting: EmptyView()
             case .listening, .typing, .conversation: ChatCard(model: model)
             case .hint(let text): HintView(text: text)
-            case .notice(let notice): NoticeView(notice: notice, onUndo: model.onNoticeUndo)
+            case .notice(let notice): NoticeView(notice: notice, onUndo: model.onNoticeUndo, onOpen: model.onNoticeOpen)
             case .setup(let setup): SetupView(setup: setup, onButton: model.onSetup)
             }
             if let confirmation = confirmations.current {

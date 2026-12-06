@@ -3,6 +3,7 @@ import SwiftUI
 struct NoticeView: View {
     var notice: Notice
     var onUndo: () -> Void
+    var onOpen: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -15,6 +16,7 @@ struct NoticeView: View {
             }
             Spacer(minLength: 8)
             if notice.style == .saved { Button("Undo", action: onUndo).buttonStyle(.ghost) }
+            if notice.style == .message { Button("Open", action: onOpen).buttonStyle(.ghost) }
         }
     }
 

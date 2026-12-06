@@ -55,6 +55,7 @@ public final class NotchModel {
     public var onReminderDone: (String) -> Void = { _ in }
     public var onReminderSnooze: (String) -> Void = { _ in }
     public var onNoticeUndo: () -> Void = {}
+    public var onNoticeOpen: () -> Void = {}
     public var lookUpFile: (String) -> FileLookup = { _ in .notAFile }
     public var onOpenFile: (URL) -> Void = { _ in }
 
@@ -113,6 +114,10 @@ public struct Notice: Equatable {
         case saved
         case removed
         case problem
+        /// News from one watched app, with a button to open it.
+        case message
+        /// News from several watched apps at once.
+        case messages
     }
 
     public var style: Style

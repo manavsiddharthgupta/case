@@ -1,5 +1,6 @@
 import Capture
 import CaseCore
+import AppKit
 import Foundation
 import NotchUI
 
@@ -17,6 +18,7 @@ final class FileNotices {
         self.isFree = isFree
         self.isPointedAt = isPointedAt
         model.onNoticeUndo = { [weak self] in self?.undo() }
+        model.onNoticeOpen = { [weak self] in self?.openApp() }
     }
 
     func start(_ capturer: Capturer) async {
@@ -35,6 +37,12 @@ final class FileNotices {
             ActivityLog.record("file locked", [:])
             board.locked(name)
         }
+        refresh()
+    }
+
+    func message(_ message: NoticeBoard.Message) {
+        ActivityLog.record("message noticed", ["app": .string(message.bundleID)])
+        board.message(message)
         refresh()
     }
 
@@ -96,6 +104,15 @@ final class FileNotices {
             }
             self?.waiting = nil
         }
+    }
+
+    // MARK: Buttons
+
+    private func openApp() {
+        guard let bundleID = board.appToOpen,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        close()
     }
 
     // MARK: Undo

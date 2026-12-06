@@ -10,11 +10,21 @@ import Safety
 
 public enum Toolbox {
     public static func tools(notes: NotesStore?, places: FilePlaces? = nil, reminders: ReminderBook?, meetings: MeetingStore? = nil,
-                             confirm: @escaping Confirm) -> [Tool] {
+                             watched: WatchedApps? = nil, confirm: @escaping Confirm) -> [Tool] {
         let tools = [AppTools.all, FileTools.all, BrowserTools.all, ControlTools.all, MessageTools.all].flatMap { $0(confirm) } + PageTools.all
         let memory = (notes.map { NoteTools.all(notes: $0, places: places) } ?? []) + ReminderTools.all(book: reminders, confirm: confirm)
             + (meetings.map(MeetingTools.all) ?? [])
+            + (watched.map(WatchTools.all) ?? [])
         return (tools + memory).map(recorded)
+    }
+
+    private static func watchLabel(_ input: JSON) -> String {
+        let apps = input["apps"]?.array?.compactMap(\.string).joined(separator: " and ") ?? "your apps"
+        return switch input["action"]?.string {
+        case "watch": "Watching \(apps)"
+        case "stop": "Stopping watching \(apps)"
+        default: "Checking watched apps"
+        }
     }
 
     private static func recorded(_ tool: Tool) -> Tool {
@@ -73,6 +83,7 @@ public enum Toolbox {
         case "add_reminder", "add_smart_reminder": "Setting a reminder"
         case "list_reminders": "Checking your reminders"
         case "finish_reminder": "Updating a reminder"
+        case "watch_messages": watchLabel(input)
         case "find_meetings": "Looking through your meetings"
         case "read_meeting": "Reading a meeting's notes"
         default: "Working"

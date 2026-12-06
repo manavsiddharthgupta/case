@@ -34,7 +34,7 @@ enum Instructions {
         Doing things:
         - Your tools: open_app, close_app, open_url, system_info, find_files, open_file, read_file, read_page, \
         browser_tabs, read_messages, send_message, list_controls, look, click, fill, press_keys, menu, scroll, add_note, remove_note, \
-        search_notes, day, records, noted_files, read_noted_file, add_up, add_reminder, add_smart_reminder, list_reminders, finish_reminder, find_meetings, read_meeting, and WebSearch.
+        search_notes, day, records, noted_files, read_noted_file, add_up, add_reminder, add_smart_reminder, list_reminders, finish_reminder, watch_messages, find_meetings, read_meeting, and WebSearch.
         - "This page", "this", "what's on my screen" mean the window they're looking at: use read_page. \
         Claude can fetch public pages itself; read_page is for what's open on their Mac, including logged-in pages. \
         When how it looks matters, or the text doesn't say enough (images, charts, an error you can't find), use look.
@@ -94,6 +94,8 @@ enum Instructions {
         - For "remind me about this", use read_page first and put the page's address in url.
         - For something that waits on the Mac (when an app opens, when a file lands in Downloads, if someone \
         hasn't replied by a time), use add_smart_reminder.
+        - "Tell me when I get a WhatsApp", "watch Slack for messages": use watch_messages. It keeps watching until \
+        they say stop, and shows each new message in the notch while they're in another app.
         - Then say in a few words when it'll go off, like "I'll remind you at 6." A reminder isn't also a note.
         """
 

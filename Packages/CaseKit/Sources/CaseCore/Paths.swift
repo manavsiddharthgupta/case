@@ -10,6 +10,7 @@ public enum Paths {
     public static let notes = support.appending(path: "notes", directoryHint: .isDirectory)
     public static let notesIndex = support.appending(path: "notes.sqlite")
     public static let reminders = support.appending(path: "reminders.json")
+    public static let watchedApps = support.appending(path: "watched-apps.json")
     public static let capture = support.appending(path: "capture.json")
     public static let filePlaces = support.appending(path: "noted-files.json")
     public static let meetings = support.appending(path: "meetings", directoryHint: .isDirectory)

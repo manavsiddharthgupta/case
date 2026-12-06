@@ -122,4 +122,61 @@ struct NoticeBoardTests {
         #expect(board.notice(now: now) == nil)
         #expect(board.undo().isEmpty)
     }
+
+    // MARK: Messages from watched apps
+
+    private func message(_ app: String, _ count: Int?, sender: String? = nil, text: String? = nil) -> NoticeBoard.Message {
+        NoticeBoard.Message(bundleID: "id." + app, app: app, count: count, sender: sender, text: text)
+    }
+
+    @Test func oneAppsMessagesCanBeOpened() {
+        var board = NoticeBoard()
+        board.message(message("WhatsApp", 2))
+        _ = board.showNext(isFree: true)
+        #expect(board.notice(now: now) == Notice(.message, title: "WhatsApp", detail: "2 new messages"))
+        #expect(board.appToOpen == "id.WhatsApp")
+        #expect(board.lifetime == .seconds(8))
+    }
+
+    @Test func aDotSaysNewMessages() {
+        var board = NoticeBoard()
+        board.message(message("Slack", nil))
+        _ = board.showNext(isFree: true)
+        #expect(board.notice(now: now)?.detail == "New messages")
+    }
+
+    @Test func oneMessageWithItsWordsShowsWhoWrote() {
+        var board = NoticeBoard()
+        board.message(message("Messages", 1, sender: "Priya", text: "Sending the deck now"))
+        _ = board.showNext(isFree: true)
+        #expect(board.notice(now: now) == Notice(.message, title: "Priya", detail: "Messages · Sending the deck now"))
+    }
+
+    @Test func moreFromTheSameAppAddsUp() {
+        var board = NoticeBoard()
+        board.message(message("WhatsApp", 1))
+        _ = board.showNext(isFree: true)
+        board.message(message("WhatsApp", 2))
+        #expect(board.notice(now: now)?.detail == "3 new messages")
+    }
+
+    @Test func severalAppsBecomeOneListWithNoOpenButton() {
+        var board = NoticeBoard()
+        board.message(message("WhatsApp", 3))
+        board.message(message("Slack", nil))
+        _ = board.showNext(isFree: true)
+        #expect(board.notice(now: now) == Notice(.messages, title: "New messages", detail: "WhatsApp · 3 new messages\nSlack · New messages"))
+        #expect(board.appToOpen == nil)
+    }
+
+    @Test func messagesGoBeforeFiles() {
+        var board = NoticeBoard()
+        board.saved(file("Airtel bill"))
+        board.message(message("WhatsApp", 1))
+        _ = board.showNext(isFree: true)
+        #expect(board.notice(now: now)?.style == .message)
+        board.close()
+        _ = board.showNext(isFree: true)
+        #expect(board.notice(now: now)?.style == .saved)
+    }
 }

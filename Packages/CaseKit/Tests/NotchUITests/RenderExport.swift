@@ -643,7 +643,7 @@ struct RenderExport {
             model.notchSize = CGSize(width: 180, height: 32)
             if let notice = board.notice(now: now) { model.mode = .notice(notice) }
             try save(NotchView(model: model, confirmations: Confirmations()) { _ in }
-                .frame(width: 540, height: height).background(Color(white: 0.85)), "notice-" + name)
+                .frame(width: 700, height: height).background(Color(white: 0.85)), "notice-" + name)
         }
         try render("1-record") { $0.saved(file("IndiGo BLR → DEL, 12 Dec", "Booking", "₹6,240")) }
         try render("2-contract") { $0.saved(file("Rent agreement, ends 31 Mar 2027", "Contract", "₹25,000")) }
@@ -665,6 +665,15 @@ struct RenderExport {
             board.saved(file("Airtel bill, due 3 Dec", "Bill", "₹649"))
             _ = board.showNext(isFree: true)
             _ = board.undo()
+        }
+        try render("12-message") { $0.message(NoticeBoard.Message(bundleID: "net.whatsapp.WhatsApp", app: "WhatsApp", count: 2)) }
+        try render("13-message-words") { board in
+            board.message(NoticeBoard.Message(bundleID: "com.apple.MobileSMS", app: "Messages", count: 1,
+                                              sender: "Priya", text: "Sending the deck now, sorry it's late!"))
+        }
+        try render("14-messages", height: 240) { board in
+            board.message(NoticeBoard.Message(bundleID: "net.whatsapp.WhatsApp", app: "WhatsApp", count: 3))
+            board.message(NoticeBoard.Message(bundleID: "com.tinyspeck.slackmacgap", app: "Slack", count: nil))
         }
     }
 

@@ -40,6 +40,8 @@ final class Assistant {
     private let places = FilePlaces()
     private let reminders = ReminderBook(hasReplied: Messages.hasReplied, downloads: Assistant.downloads)
     private var reminderCards: [ReminderCard] = []
+    private let watched = WatchedApps()
+    private var messageWatch = MessageWatch()
     private let confirmations = Confirmations()
     private let keyboard = Keyboard()
     private let speech = SpeechInput()
@@ -91,6 +93,7 @@ final class Assistant {
         await setup.waitForAccessibility()
         keyboard.start()
         await startReminders()
+        startMessageWatch()
         await setup.waitUntilReady()
         startMeetings()
         menu.phase = .starting
@@ -595,7 +598,7 @@ final class Assistant {
     }
 
     private func startAgent() async {
-        let tools = Toolbox.tools(notes: notes, places: places, reminders: reminders, meetings: meetings.store) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
+        let tools = Toolbox.tools(notes: notes, places: places, reminders: reminders, meetings: meetings.store, watched: watched) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
         let server = try? ToolServer(tools: tools)
         let config = try? await server?.start()
         toolServer = server
@@ -945,6 +948,32 @@ final class Assistant {
             Task { await capturer.scan() }
         }
         Task { await capturer.scan() }
+    }
+
+    // MARK: Messages in watched apps
+
+    private func startMessageWatch() {
+        Task { [weak self] in
+            while let self {
+                await self.lookForMessages()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    private func lookForMessages() async {
+        let apps = await watched.apps
+        guard !apps.isEmpty else { return }
+        let badges = await DockBadges.current()
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        for news in messageWatch.update(badges: badges, watching: apps, front: front) {
+            var message = NoticeBoard.Message(bundleID: news.app.bundleID, app: news.app.name, count: news.count)
+            if news.app.bundleID == "com.apple.MobileSMS", let latest = try? await Messages.recent(1).first, latest.last.sender != "You" {
+                message.sender = latest.last.sender
+                message.text = latest.last.text
+            }
+            fileNotices.message(message)
+        }
     }
 
     // MARK: Reminders
