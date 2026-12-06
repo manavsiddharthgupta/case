@@ -250,6 +250,12 @@ struct RenderExport {
                 SmartRow(id: "s2", text: "Check the PMS login API", kind: .app, when: "When Google Chrome opens", state: "Snoozed until 4:30 PM"),
                 SmartRow(id: "s3", text: "Follow up with Saurabh", kind: .reply, when: "At 6:00 PM if Saurabh hasn't replied"),
             ]
+            func app(_ id: String, _ name: String, on: Bool = true) -> WatchedAppRow {
+                let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+                return WatchedAppRow(id: id, name: name, icon: url.map { NSWorkspace.shared.icon(forFile: $0.path) }, isOn: on)
+            }
+            window.watchedApps = [app("net.whatsapp.WhatsApp", "WhatsApp"), app("com.tinyspeck.slackmacgap", "Slack"),
+                                  app("com.apple.MobileSMS", "Messages"), app("com.apple.mail", "Mail", on: false)]
             window.reminders = [
                 ReminderRow(id: "r0", title: "Send the MSME spend plan", due: "Yesterday, 5:00 PM", isLate: true),
                 ReminderRow(id: "r1", title: "Read Shiva's Notion notes from the askluma onboarding", due: "Today, 9:00 AM", isLate: true),
@@ -297,7 +303,7 @@ struct RenderExport {
             return (model, window)
         }
         let pages: [(String, WindowModel.Page, Bool)] = [("1 chat", .chat, true), ("2 new chat", .chat, false), ("3 notes", .notes, false), ("5 reminders", .reminders, false),
-                                                        ("4 about you", .aboutYou, false)]
+                                                        ("4 about you", .aboutYou, false), ("6 watched apps", .watchedApps, false)]
         for (name, page, conversation) in pages {
             let (model, window) = make(page, conversation: conversation)
             try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
@@ -312,6 +318,10 @@ struct RenderExport {
             try saveDrawn(CaseWindowView(model: model, window: window).frame(width: width, height: 760)
                 .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window " + name)
         }
+        let (emptyModel, emptyWindow) = make(.watchedApps, conversation: false)
+        emptyWindow.watchedApps = []
+        try saveDrawn(CaseWindowView(model: emptyModel, window: emptyWindow).frame(width: 1180, height: 760)
+            .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window 6b no watched apps")
         let (model, window) = make(.notes, conversation: false)
         window.openNoteDay = "2026-12-03"
         try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)

@@ -24,8 +24,9 @@ enum WatchTools {
             let names = input["apps"]?.array?.compactMap(\.string).filter { !$0.isEmpty } ?? []
             switch input["action"]?.string {
             case "list":
-                let apps = await watched.apps.map(\.name)
-                return Tool.Result(apps.isEmpty ? "No apps are watched." : "Watching: \(apps.joined(separator: ", ")).")
+                let apps = await watched.apps
+                guard !apps.isEmpty else { return Tool.Result("No apps are watched.") }
+                return Tool.Result(apps.map { "- \($0.name)" + ($0.isOn ? "" : " (switched off)") }.joined(separator: "\n"))
             case "watch":
                 guard !names.isEmpty else { return .error("Say which apps to watch.") }
                 var lines: [String] = []

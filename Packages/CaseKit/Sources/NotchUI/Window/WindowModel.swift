@@ -1,3 +1,4 @@
+import AppKit
 import CaseCore
 import Foundation
 import Observation
@@ -5,7 +6,7 @@ import Observation
 @Observable
 public final class WindowModel {
     public enum Page: Hashable {
-        case chat, notes, reminders, meetings, aboutYou
+        case chat, notes, reminders, watchedApps, meetings, aboutYou
     }
 
     public var page = Page.chat
@@ -28,6 +29,7 @@ public final class WindowModel {
     public var aboutYouUpdated: Set<String> = []
     public var reminders: [ReminderRow] = []
     public var smartReminders: [SmartRow] = []
+    public var watchedApps: [WatchedAppRow] = []
     public var vocabulary: [VocabularyEntry] = []
     public var showsVocabulary = false
     public var speechModelDownload: SpeechModelDownload?
@@ -52,6 +54,9 @@ public final class WindowModel {
     public var onShow: (Page) -> Void = { _ in }
     public var onChangeVocabulary: ([VocabularyEntry]) -> Void = { _ in }
     public var onRetrySpeechModel: () -> Void = {}
+    public var onAddWatchedApps: () -> Void = {}
+    public var onTurnWatchedApp: (WatchedAppRow, Bool) -> Void = { _, _ in }
+    public var onRemoveWatchedApp: (WatchedAppRow) -> Void = { _ in }
 
     public init() {}
 }
@@ -137,6 +142,28 @@ public struct SmartRow: Identifiable, Equatable {
         self.kind = kind
         self.when = when
         self.state = state
+    }
+}
+
+/// An app Case watches for new messages, as the Watched apps page shows it.
+public struct WatchedAppRow: Identifiable, Equatable {
+    public var id: String
+    public var name: String
+    public var icon: NSImage?
+    public var isOn: Bool
+    /// The app is no longer installed, so it can't be watched.
+    public var isMissing: Bool
+
+    public init(id: String, name: String, icon: NSImage? = nil, isOn: Bool, isMissing: Bool = false) {
+        self.id = id
+        self.name = name
+        self.icon = icon
+        self.isOn = isOn
+        self.isMissing = isMissing
+    }
+
+    public static func == (a: WatchedAppRow, b: WatchedAppRow) -> Bool {
+        a.id == b.id && a.name == b.name && a.isOn == b.isOn && a.isMissing == b.isMissing && (a.icon == nil) == (b.icon == nil)
     }
 }
 

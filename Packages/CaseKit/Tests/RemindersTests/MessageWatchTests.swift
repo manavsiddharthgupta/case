@@ -76,3 +76,37 @@ struct MessageWatchTests {
         #expect(await WatchedApps(file: file).apps == [slack])
     }
 }
+
+struct WatchedAppsSwitchTests {
+    private let whatsApp = MessageWatch.App(bundleID: "net.whatsapp.WhatsApp", name: "WhatsApp")
+
+    private func store() -> (WatchedApps, URL) {
+        let file = FileManager.default.temporaryDirectory.appending(path: "watched-\(UUID()).json")
+        return (WatchedApps(file: file), file)
+    }
+
+    @Test func aSwitchedOffAppStaysListedButIsntWatched() async {
+        let (apps, file) = store()
+        defer { try? FileManager.default.removeItem(at: file) }
+        await apps.watch(whatsApp)
+        await apps.turn(whatsApp.bundleID, on: false)
+        #expect(await apps.apps.map(\.isOn) == [false])
+        #expect(await apps.watching.isEmpty)
+        #expect(await WatchedApps(file: file).apps.map(\.isOn) == [false])
+    }
+
+    @Test func askingToWatchASwitchedOffAppTurnsItBackOn() async {
+        let (apps, file) = store()
+        defer { try? FileManager.default.removeItem(at: file) }
+        await apps.watch(whatsApp)
+        await apps.turn(whatsApp.bundleID, on: false)
+        #expect(await apps.watch(whatsApp))
+        #expect(await apps.watching == [whatsApp])
+    }
+
+    @Test func listsSavedBeforeTheSwitchExistedAreOn() throws {
+        let saved = #"[{"bundleID":"net.whatsapp.WhatsApp","name":"WhatsApp"}]"#
+        let apps = try JSONDecoder().decode([MessageWatch.App].self, from: Data(saved.utf8))
+        #expect(apps == [whatsApp])
+    }
+}

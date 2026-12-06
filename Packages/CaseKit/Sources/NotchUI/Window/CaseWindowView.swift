@@ -21,6 +21,7 @@ public struct CaseWindowView: View {
                 case .chat: ChatPage(model: model, window: window)
                 case .notes: NotesPage(window: window)
                 case .reminders: RemindersPage(window: window)
+                case .watchedApps: WatchedAppsPage(window: window)
                 case .meetings: MeetingsPage(window: window)
                 case .aboutYou:
                     if window.showsVocabulary { VocabularyPage(window: window) } else { AboutYouPage(window: window) }
@@ -120,6 +121,7 @@ private struct Sidebar: View {
                     window.openNoteDay = nil
                 }
                 NavRow(icon: "bell", title: "Reminders", isOn: window.page == .reminders) { window.page = .reminders }
+                NavRow(icon: "app.badge", title: "Watched apps", isOn: window.page == .watchedApps) { window.page = .watchedApps }
                 NavRow(icon: "waveform", title: "Meetings", isOn: window.page == .meetings) {
                     window.page = .meetings
                     window.openMeeting = nil

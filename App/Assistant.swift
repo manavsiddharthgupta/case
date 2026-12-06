@@ -15,6 +15,7 @@ import Reminders
 import Safety
 import Setup
 import Tools
+import UniformTypeIdentifiers
 
 final class Assistant {
     private static let hideAfter = Duration.seconds(30)
@@ -298,6 +299,9 @@ final class Assistant {
         window.vocabulary = Vocabulary.saved
         window.onCompleteReminder = { [weak self] in self?.completeReminder($0) }
         window.onDeleteSmartReminder = { [weak self] in self?.deleteSmartReminder($0) }
+        window.onAddWatchedApps = { [weak self] in self?.pickAppsToWatch() }
+        window.onTurnWatchedApp = { [weak self] row, isOn in self?.turnWatchedApp(row, on: isOn) }
+        window.onRemoveWatchedApp = { [weak self] in self?.removeWatchedApp($0) }
         refreshChats()
     }
 
@@ -310,6 +314,7 @@ final class Assistant {
         case .notes: refreshNotes()
         case .meetings: refreshMeetings()
         case .reminders: break
+        case .watchedApps: refreshWatchedApps()
         case .aboutYou: window.aboutYou = AboutYou().lines
         }
     }
@@ -962,7 +967,9 @@ final class Assistant {
     }
 
     private func lookForMessages() async {
-        let apps = await watched.apps
+        // Asking Case to watch an app changes the list too, so keep the open page in step
+        if window.page == .watchedApps { refreshWatchedApps() }
+        let apps = await watched.watching
         guard !apps.isEmpty else { return }
         let badges = await DockBadges.current()
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -973,6 +980,59 @@ final class Assistant {
                 message.text = latest.last.text
             }
             fileNotices.message(message)
+        }
+    }
+
+    private func refreshWatchedApps() {
+        Task {
+            let rows = await watched.apps.map { app in
+                let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID)
+                return WatchedAppRow(id: app.bundleID, name: app.name, icon: url.map { NSWorkspace.shared.icon(forFile: $0.path) },
+                                     isOn: app.isOn, isMissing: url == nil)
+            }
+            if window.watchedApps != rows { window.watchedApps = rows }
+        }
+    }
+
+    private func pickAppsToWatch() {
+        let panel = NSOpenPanel()
+        panel.title = "Watch apps for messages"
+        panel.prompt = "Watch"
+        panel.message = "Pick the apps Case should watch for new messages."
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.directoryURL = URL(filePath: "/Applications")
+        NSApp.activate()
+        guard panel.runModal() == .OK else { return }
+        let apps = panel.urls.compactMap { url -> MessageWatch.App? in
+            guard let bundleID = Bundle(url: url)?.bundleIdentifier else { return nil }
+            let name = FileManager.default.displayName(atPath: url.path).replacing(/\.app$/, with: "")
+            return MessageWatch.App(bundleID: bundleID, name: name)
+        }
+        Task {
+            for app in apps where await watched.watch(app) {
+                ActivityLog.record("app watched", ["app": .string(app.bundleID), "from": "window"])
+            }
+            refreshWatchedApps()
+        }
+    }
+
+    private func turnWatchedApp(_ row: WatchedAppRow, on isOn: Bool) {
+        if let index = window.watchedApps.firstIndex(where: { $0.id == row.id }) { window.watchedApps[index].isOn = isOn }
+        Task {
+            await watched.turn(row.id, on: isOn)
+            ActivityLog.record(isOn ? "app watched" : "app unwatched", ["app": .string(row.id), "from": "window"])
+            refreshWatchedApps()
+        }
+    }
+
+    private func removeWatchedApp(_ row: WatchedAppRow) {
+        window.watchedApps.removeAll { $0.id == row.id }
+        Task {
+            await watched.stop(row.id)
+            ActivityLog.record("app removed from watched", ["app": .string(row.id), "from": "window"])
+            refreshWatchedApps()
         }
     }
 

@@ -7,10 +7,20 @@ public struct MessageWatch: Sendable {
     public struct App: Codable, Sendable, Equatable, Hashable {
         public var bundleID: String
         public var name: String
+        /// Switched off apps stay in the list but aren't watched.
+        public var isOn: Bool
 
-        public init(bundleID: String, name: String) {
+        public init(bundleID: String, name: String, isOn: Bool = true) {
             self.bundleID = bundleID
             self.name = name
+            self.isOn = isOn
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            bundleID = try values.decode(String.self, forKey: .bundleID)
+            name = try values.decode(String.self, forKey: .name)
+            isOn = try values.decodeIfPresent(Bool.self, forKey: .isOn) ?? true
         }
     }
 
@@ -57,21 +67,35 @@ public actor WatchedApps {
     private let file: URL?
     public private(set) var apps: [MessageWatch.App]
 
+    /// The apps being watched right now: the ones switched on.
+    public var watching: [MessageWatch.App] { apps.filter(\.isOn) }
+
     public init(file: URL? = Paths.watchedApps) {
         self.file = file
         apps = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([MessageWatch.App].self, from: $0) } ?? []
     }
 
-    /// Adds the app, and says whether it wasn't watched already.
+    /// Adds the app, or switches it back on, and says whether it wasn't watched already.
     @discardableResult
     public func watch(_ app: MessageWatch.App) -> Bool {
-        guard !apps.contains(where: { $0.bundleID == app.bundleID }) else { return false }
-        apps.append(app)
+        if let index = apps.firstIndex(where: { $0.bundleID == app.bundleID }) {
+            guard !apps[index].isOn else { return false }
+            apps[index].isOn = true
+        } else {
+            apps.append(MessageWatch.App(bundleID: app.bundleID, name: app.name))
+        }
         save()
         return true
     }
 
-    /// Stops watching the app, and says whether it was watched.
+    /// Switches an app in the list on or off.
+    public func turn(_ bundleID: String, on isOn: Bool) {
+        guard let index = apps.firstIndex(where: { $0.bundleID == bundleID }), apps[index].isOn != isOn else { return }
+        apps[index].isOn = isOn
+        save()
+    }
+
+    /// Takes the app off the list, and says whether it was there.
     @discardableResult
     public func stop(_ bundleID: String) -> Bool {
         let before = apps.count
