@@ -12,6 +12,7 @@ public enum Toolbox {
     public static func tools(notes: NotesStore?, places: FilePlaces? = nil, reminders: ReminderBook?, meetings: MeetingStore? = nil,
                              confirm: @escaping Confirm) -> [Tool] {
         let tools = [AppTools.all, FileTools.all, BrowserTools.all, ControlTools.all, MessageTools.all].flatMap { $0(confirm) } + PageTools.all
+            + CaptureTools.all
         let memory = (notes.map { NoteTools.all(notes: $0, places: places) } ?? []) + ReminderTools.all(book: reminders, confirm: confirm)
             + (meetings.map(MeetingTools.all) ?? [])
         return (tools + memory).map(recorded)
@@ -59,6 +60,8 @@ public enum Toolbox {
         case "send_message": "Sending to \(input["to"]?.string ?? "them")"
         case "list_controls": input["app"]?.string.map { "Looking at \($0)" } ?? "Looking at your screen"
         case "look": input["app"]?.string.map { "Seeing \($0)" } ?? "Seeing your screen"
+        case "screenshot": input["app"]?.string.map { "Taking a screenshot of \($0)" } ?? "Taking a screenshot"
+        case "record_screen": "Recording " + (input["app"]?.string ?? "your screen")
         case "click": controlLabel(input).map { "Clicking \($0)" } ?? "Clicking"
         case "fill": fillLabel(input)
         case "press_keys":
