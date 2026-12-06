@@ -227,46 +227,6 @@ struct RenderExport {
         try data.write(to: folder.appending(path: name + ".png"))
     }
 
-    @Test func screenshots() async throws {
-        let picture = VStack(alignment: .leading, spacing: 10) {
-            Text("Build failed").font(.system(size: 22, weight: .semibold))
-            Text("error: cannot assign value of type '(AXUIElement, CGFloat)'").font(.system(size: 14, design: .monospaced))
-            RoundedRectangle(cornerRadius: 6).fill(.red.opacity(0.7)).frame(height: 40)
-        }
-        .padding(30)
-        .frame(width: 900, height: 560, alignment: .topLeading)
-        .background(.white)
-        let image = try #require(ImageRenderer(content: picture).cgImage)
-        let url = URL(filePath: NSTemporaryDirectory()).appending(path: "Screenshot render.png")
-        try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])).write(to: url)
-        let shot = Screenshot(url: url, thumbnail: await Screenshot.thumbnail(of: url))
-
-        func notch(_ setup: (NotchModel) -> Void) -> some View {
-            let model = NotchModel()
-            model.notchSize = CGSize(width: 180, height: 32)
-            setup(model)
-            return NotchView(model: model, confirmations: Confirmations()) { _ in }
-                .frame(width: 680, height: 260, alignment: .top)
-                .background(Color(white: 0.85))
-        }
-        try saveDrawn(notch { model in
-            model.screenshot = shot
-            model.mode = .typing
-        }, "screenshot 1 attached, ready to ask")
-        try saveDrawn(notch { model in
-            model.screenshot = shot
-            model.draft = "why did this fail?"
-            model.mode = .typing
-        }, "screenshot 2 typing a question")
-        try saveDrawn(notch { model in
-            var exchange = Exchange(question: "why did this fail?", screenshot: shot)
-            exchange.answer = "Swift won't turn a **CGFloat** into a **Double** inside a tuple. Wrap the size in `Double(...)` and it builds."
-            exchange.status = .done
-            model.exchanges = [exchange]
-            model.mode = .conversation
-        }, "screenshot 3 answered")
-    }
-
     @Test func window() throws {
         let file = URL(filePath: NSTemporaryDirectory()).appending(path: "Hampi itinerary.pdf")
         FileManager.default.createFile(atPath: file.path, contents: Data("%PDF-1.4".utf8))
@@ -706,6 +666,37 @@ struct RenderExport {
             _ = board.showNext(isFree: true)
             _ = board.undo()
         }
+    }
+
+    @Test func screenshotNotices() throws {
+        let page = VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) { ForEach(0 ..< 3) { _ in Circle().fill(Color(white: 0.8)).frame(width: 10) } }
+            Text("Build failed").font(.system(size: 24, weight: .semibold)).foregroundStyle(.black)
+            Text("cannot assign value of type 'CGFloat'").font(.system(size: 14, design: .monospaced)).foregroundStyle(.gray)
+            RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.9)).frame(height: 60)
+        }
+        .padding(24)
+        .frame(width: 640, height: 400, alignment: .topLeading)
+        .background(.white)
+        let picture = try #require(ImageRenderer(content: page).nsImage)
+
+        func render(_ name: String, height: CGFloat = 160, _ notice: Notice, _ setup: (NotchModel) -> Void = { _ in }) throws {
+            let model = NotchModel()
+            model.notchSize = CGSize(width: 180, height: 32)
+            model.mode = .notice(notice)
+            setup(model)
+            try save(NotchView(model: model, confirmations: Confirmations()) { _ in }
+                .frame(width: 680, height: height, alignment: .top).background(Color(white: 0.85)), name)
+        }
+        let copied = Notice(.copied, title: "copied to your clipboard", detail: "Paste it anywhere with ⌘V")
+        var shown = copied
+        shown.picture = picture
+        try render("1 words only", copied)
+        try render("2 with a small picture", shown)
+        try render("3 taken straight to the clipboard", Notice(.copied, title: "on your clipboard", detail: "Paste it anywhere with ⌘V",
+                                                                picture: picture))
+        try render("4 under a reminder", height: 260, shown) { $0.reminder = .sample }
+        try render("5 during a meeting", height: 240, shown) { $0.recording = .sample }
     }
 
     @Test func reminders() async throws {

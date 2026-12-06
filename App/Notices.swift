@@ -1,9 +1,10 @@
+import AppKit
 import Capture
 import CaseCore
 import Foundation
 import NotchUI
 
-final class FileNotices {
+final class Notices {
     private let model: NotchModel
     private let isFree: () -> Bool
     private let isPointedAt: () -> Bool
@@ -38,6 +39,16 @@ final class FileNotices {
         refresh()
     }
 
+    func screenshot(_ shot: NoticeBoard.Screenshot) {
+        ActivityLog.record("screenshot on clipboard", ["copied": .bool(shot.copiedByCase)])
+        board.screenshot(shot)
+        refresh()
+    }
+
+    func clipboardChanged(to count: Int) {
+        if board.clipboardChanged(to: count) { hide() }
+    }
+
     func escape() -> Bool {
         guard case .notice = model.mode else { return false }
         close()
@@ -57,15 +68,20 @@ final class FileNotices {
     private func refresh() {
         if board.isShowing {
             show()
-        } else if board.showNext(isFree: isFree()) {
+        } else if showNext() {
             show()
         } else {
             waitForFreeNotch()
         }
     }
 
+    private func showNext() -> Bool {
+        _ = board.clipboardChanged(to: NSPasteboard.general.changeCount)
+        return board.showNext(isFree: isFree())
+    }
+
     private func show() {
-        guard let notice = board.notice() else { return }
+        guard let notice = board.notice(), model.mode != .notice(notice) else { return }
         ActivityLog.record("notice shown", ["style": .string("\(notice.style)")])
         model.mode = .notice(notice)
         closing?.cancel()
@@ -81,8 +97,12 @@ final class FileNotices {
     }
 
     private func close() {
-        closing?.cancel()
         board.close()
+        hide()
+    }
+
+    private func hide() {
+        closing?.cancel()
         if case .notice = model.mode { model.mode = .resting }
         refresh()
     }
@@ -92,7 +112,7 @@ final class FileNotices {
         waiting = Task { [weak self] in
             while let self, !Task.isCancelled, !self.board.isShowing, !self.board.isEmpty {
                 try? await Task.sleep(for: .seconds(1))
-                if self.board.showNext(isFree: self.isFree()) { self.show() }
+                if self.showNext() { self.show() }
             }
             self?.waiting = nil
         }

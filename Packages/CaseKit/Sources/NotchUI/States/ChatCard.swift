@@ -50,9 +50,6 @@ struct ChatCard: View {
                     if !model.isOnboarding { closeButton }
                 }
             }
-            if let screenshot = latest.screenshot {
-                ScreenshotChip(screenshot: screenshot).padding(.leading, Theme.dot + 10)
-            }
         }
     }
 
@@ -63,12 +60,20 @@ struct ChatCard: View {
     @ViewBuilder private var inputLine: some View {
         switch model.mode {
         case .typing:
-            VStack(alignment: .leading, spacing: Theme.questionGap) {
-                if let screenshot = model.screenshot {
-                    ScreenshotChip(screenshot: screenshot) { model.screenshot = nil }
-                        .padding(.leading, Theme.dot + 10)
-                }
-                typingLine
+            Line(dot: Theme.ink) {
+                TextField(placeholder, text: $model.draft, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...5)
+                    .focused($focused)
+                    .onSubmit(submit)
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.contains(.shift) else { return .ignored }
+                        NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
+                        return .handled
+                    }
+                    .onAppear { focused = true }
+            } trailing: {
+                CardIcon(name: "return")
             }
         case .listening:
             Line(dot: Theme.danger, pulsing: true) {
@@ -112,28 +117,8 @@ struct ChatCard: View {
         }
     }
 
-    private var typingLine: some View {
-        Line(dot: Theme.ink) {
-            TextField(placeholder, text: $model.draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .lineLimit(1...5)
-                .focused($focused)
-                .onSubmit(submit)
-                .onKeyPress(.return, phases: .down) { press in
-                    guard press.modifiers.contains(.shift) else { return .ignored }
-                    NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
-                    return .handled
-                }
-                .onAppear { focused = true }
-        } trailing: {
-            CardIcon(name: "return")
-        }
-    }
-
     private var placeholder: String {
-        if model.isOnboarding { return "Type your answer" }
-        if model.screenshot != nil { return "Ask about this screenshot" }
-        return model.exchanges.isEmpty ? "Ask Case" : "Ask a follow-up"
+        model.isOnboarding ? "Type your answer" : model.exchanges.isEmpty ? "Ask Case" : "Ask a follow-up"
     }
 
     private var closeButton: some View {
@@ -145,7 +130,7 @@ struct ChatCard: View {
 
     private func submit() {
         let text = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || model.screenshot != nil else { return }
+        guard !text.isEmpty else { return }
         model.draft = ""
         model.onSubmit(text)
     }
@@ -295,38 +280,6 @@ struct HintView: View {
             Text(text).foregroundStyle(Theme.muted)
         } trailing: {
             EmptyView()
-        }
-    }
-}
-
-/// A screenshot going with the question: a small picture of it, and an × to leave it out when `onRemove` is given.
-struct ScreenshotChip: View {
-    var screenshot: Screenshot
-    var onRemove: (() -> Void)?
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Group {
-                if let thumbnail = screenshot.thumbnail {
-                    Image(nsImage: thumbnail).resizable().aspectRatio(contentMode: .fill)
-                } else {
-                    Theme.raised
-                }
-            }
-            .frame(width: 44, height: 28)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.line))
-            Text("Screenshot")
-                .font(Theme.detail)
-                .tracking(Theme.detailTracking)
-                .foregroundStyle(Theme.muted)
-            if let onRemove {
-                Button(action: onRemove) {
-                    CardIcon(name: "xmark")
-                }
-                .buttonStyle(.plain)
-                .help("Don't send the screenshot")
-            }
         }
     }
 }

@@ -56,6 +56,14 @@ enum Sample {
         return url
     }
 
+    @discardableResult
+    static func screenshot(_ name: String, _ text: String? = nil, in folder: URL) throws -> URL {
+        let url = try png(name, text, in: folder)
+        let flag = try PropertyListSerialization.data(fromPropertyList: true, format: .binary, options: 0)
+        _ = flag.withUnsafeBytes { setxattr(url.path, "com.apple.metadata:kMDItemIsScreenCapture", $0.baseAddress, flag.count, 0, 0) }
+        return url
+    }
+
     private static func picture(of text: String, size: CGSize) -> CGImage {
         let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 import CaseCore
 import Observation
 
@@ -31,8 +30,6 @@ public final class NotchModel {
     public var heardDraft = ""
     public var level = 0.0
     public var draft = ""
-    /// A screenshot the user just took, sent to Claude with their next question.
-    public var screenshot: Screenshot?
     public var exchanges: [Exchange] = []
     public var reminder: ReminderCard?
     public var recording: Recording?
@@ -72,15 +69,13 @@ public struct Exchange: Equatable, Identifiable {
 
     public let id = UUID()
     public var question: String
-    public var screenshot: Screenshot?
     public var steps: [String] = []
     public var step: String?
     public var answer = ""
     public var status = Status.working
 
-    public init(question: String, screenshot: Screenshot? = nil) {
+    public init(question: String) {
         self.question = question
-        self.screenshot = screenshot
     }
 }
 
@@ -94,30 +89,6 @@ extension Exchange {
         case .stopped, .unfinished: .stopped
         case .failed(let message): .failed(message)
         }
-    }
-}
-
-/// A screenshot going with a question, with a small picture of it loaded once so the chip never shows blank as it
-/// moves from the input up to the question.
-public struct Screenshot: Equatable {
-    public var url: URL
-    public var thumbnail: NSImage?
-
-    public init(url: URL, thumbnail: NSImage? = nil) {
-        self.url = url
-        self.thumbnail = thumbnail
-    }
-
-    @concurrent
-    public static func thumbnail(of url: URL) async -> NSImage? {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 120,
-        ]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 }
 
@@ -142,16 +113,19 @@ public struct Notice: Equatable {
         case saved
         case removed
         case problem
+        case copied
     }
 
     public var style: Style
     public var title: String
     public var detail: String
+    public var picture: NSImage?
 
-    public init(_ style: Style, title: String, detail: String = "") {
+    public init(_ style: Style, title: String, detail: String = "", picture: NSImage? = nil) {
         self.style = style
         self.title = title
         self.detail = detail
+        self.picture = picture
     }
 
     public static let sample = Notice(.saved, title: "IndiGo BLR → DEL, 12 Dec", detail: "Booking · ₹6,240 · noted")

@@ -74,6 +74,16 @@ struct CapturerTests {
         #expect(world.claude.inputs.contains { $0.contains("Third Wave") })
     }
 
+    @Test func aScreenshotSavedToDownloadsIsNotNoted() async throws {
+        let world = World()
+        try Sample.screenshot("Screenshot 2026-12-06 at 10.00.00.png", "Blue Tokai\nTotal 420", in: world.downloads)
+        try Sample.png("receipt photo.png", "Third Wave Coffee\nTotal 380", in: world.downloads)
+        await world.capturer().scan()
+        #expect(world.claude.calls == 1)
+        #expect(!world.claude.inputs.contains { $0.contains("Blue Tokai") })
+        #expect(world.saved.count == 1)
+    }
+
     @Test func aLockedPDFIsMentionedOnce() async throws {
         let world = World()
         try Sample.pdf("HDFC statement.pdf", pages: ["Statement"], password: "01011990", in: world.downloads)

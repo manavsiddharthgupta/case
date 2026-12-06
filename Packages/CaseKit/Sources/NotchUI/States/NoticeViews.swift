@@ -15,11 +15,29 @@ struct NoticeView: View {
             }
             Spacer(minLength: 8)
             if notice.style == .saved { Button("Undo", action: onUndo).buttonStyle(.ghost) }
+            if let picture = notice.picture { Thumbnail(picture: picture).alignmentGuide(.firstTextBaseline) { $0.height / 2 + 4 } }
         }
     }
 
     private var title: Text {
-        notice.style == .saved ? Text("\(Text("From Downloads:").foregroundStyle(Theme.accent)) \(notice.title)") : Text(notice.title)
+        switch notice.style {
+        case .saved: Text("\(Text("From Downloads:").foregroundStyle(Theme.accent)) \(notice.title)")
+        case .copied: Text("\(Text("Screenshot").foregroundStyle(Theme.accent)) \(notice.title)")
+        case .removed, .problem: Text(notice.title)
+        }
+    }
+}
+
+private struct Thumbnail: View {
+    var picture: NSImage
+
+    var body: some View {
+        Image(nsImage: picture)
+            .resizable()
+            .aspectRatio(contentMode: .fill)
+            .frame(width: 64, height: 40)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line))
     }
 }
 

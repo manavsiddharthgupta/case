@@ -86,12 +86,6 @@ struct QuietCardTests {
         #expect(!model.isQuiet(showing: id))
     }
 
-    @Test func aScreenshotWaitingToBeAskedAboutKeepsTheCardOpen() {
-        let (model, id) = model(.done, mode: .typing)
-        model.screenshot = Screenshot(url: URL(filePath: "/tmp/Screenshot.png"))
-        #expect(!model.isQuiet(showing: id))
-    }
-
     @Test func aNewerQuestionIsNeverHiddenByAnOlderClock() {
         let (model, oldID) = model(.done, mode: .conversation)
         model.exchanges.append(Exchange(question: "and open it"))
