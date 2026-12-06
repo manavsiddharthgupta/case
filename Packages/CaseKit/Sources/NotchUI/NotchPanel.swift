@@ -31,7 +31,7 @@ public final class NotchPanel: NSPanel {
         model.screenHeight = screen.frame.height
         model.hasNotch = geometry.hasNotch
         if moved {
-            // A jump to another screen: go straight there, without the grow-then-shrink meant for size changes
+            // fit() would stretch the panel across both screens while it shrinks.
             shrinking?.cancel()
             let size = CGSize(width: max(frame.width, notch.width), height: max(frame.height, notch.height))
             setFrame(CGRect(x: notch.midX - size.width / 2, y: notch.maxY - size.height, width: size.width, height: size.height),

@@ -64,6 +64,8 @@ final class Assistant {
     private lazy var screenshots = ScreenshotCopier(notices: notices) { [unowned self] in
         setup.isReady && !model.isOnboarding
     }
+    private var chosenScreen: CGDirectDisplayID?
+    private var shownOn: CGDirectDisplayID?
 
     func start() async {
         placePanel()
@@ -109,26 +111,28 @@ final class Assistant {
         await startCapture()
     }
 
-    /// The screen Case was last called to, so it stays there until called from another one.
-    private var chosenScreen: CGDirectDisplayID?
-
-    /// Places the notch on the screen it was last called to, or the one with a notch, or the main one.
     func placePanel() {
         let screens = NSScreen.screens
         let chosen = screens.first { $0.displayID == chosenScreen }
         if let screen = chosen ?? screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main {
-            panel.show(on: screen)
+            show(on: screen)
         }
     }
 
-    /// Brings the notch to the screen you're pointing at, so ⌥⌘ on a second monitor opens Case there.
-    private func comeToPointer() {
-        let screens = NSScreen.screens
-        guard screens.count > 1, let index = ScreenChoice.index(under: NSEvent.mouseLocation, in: screens.map(\.frame)) else { return }
-        let screen = screens[index]
-        guard screen.displayID != chosenScreen || chosenScreen == nil else { return }
-        chosenScreen = screen.displayID
+    private func show(on screen: NSScreen) {
+        shownOn = screen.displayID
         panel.show(on: screen)
+    }
+
+    @discardableResult
+    private func comeToPointer() -> Bool {
+        let screens = NSScreen.screens
+        guard screens.count > 1, let index = ScreenChoice.index(under: NSEvent.mouseLocation, in: screens.map(\.frame)) else { return false }
+        let screen = screens[index]
+        chosenScreen = screen.displayID
+        guard screen.displayID != shownOn else { return false }
+        show(on: screen)
+        return true
     }
 
     // MARK: Menu
@@ -143,7 +147,8 @@ final class Assistant {
     }
 
     func askFromMenu() {
-        if model.mode != .typing { startTyping() }
+        comeToPointer()
+        openTyping()
     }
 
     func watchDownloads(_ on: Bool) {
@@ -665,9 +670,9 @@ final class Assistant {
     // MARK: Hotkey
 
     private func hotkey(_ action: HotkeyGesture.Action, at time: Double) {
-        if action == .tap || action == .holdBegan { comeToPointer() }
+        let moved = (action == .tap || action == .holdBegan) && comeToPointer()
         switch action {
-        case .tap: model.mode == .typing ? endInput() : startTyping()
+        case .tap: model.mode == .typing && !moved ? endInput() : openTyping()
         case .holdBegan, .holdEnded, .holdCancelled:
             let previous = holds
             holds = Task {
@@ -692,6 +697,10 @@ final class Assistant {
     private func endInput() {
         model.mode = modeBeforeInput
         if modeBeforeInput == .resting, confirmations.current == nil { panel.releaseKeyboard() }
+    }
+
+    private func openTyping() {
+        model.mode == .typing ? panel.takeKeyboard() : startTyping()
     }
 
     private func startTyping() {
@@ -1145,7 +1154,6 @@ final class MenuState {
 }
 
 private extension NSScreen {
-    /// Stays the same for a display while it's connected, unlike its place in `NSScreen.screens`.
     var displayID: CGDirectDisplayID? {
         (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
