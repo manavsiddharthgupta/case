@@ -45,6 +45,12 @@ final class Notices {
         refresh()
     }
 
+    func recording(_ recording: NoticeBoard.Recording) {
+        ActivityLog.record("screen recording saved", ["seconds": .number(Double(recording.seconds))])
+        board.recording(recording)
+        refresh()
+    }
+
     func clipboardChanged(to count: Int) {
         if board.clipboardChanged(to: count) { hide() }
     }

@@ -137,7 +137,7 @@ extension Control {
         return shareableWindow(of: app, at: window, in: content)?.isOnScreen != true
     }
 
-    private static func checkScreenAllowed() throws {
+    static func checkScreenAllowed() throws {
         guard !CGPreflightScreenCaptureAccess() else { return }
         if askedForScreen.exchange(true, ordering: .relaxed) == false { CGRequestScreenCaptureAccess() }
         throw LookError.notAllowed

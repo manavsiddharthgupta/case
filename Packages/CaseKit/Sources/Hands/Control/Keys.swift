@@ -144,7 +144,16 @@ extension Control {
         hideCursor()
     }
 
-    public static func resume() { stopped.store(false, ordering: .relaxed) }
+    private static let turn = Atomic<Int>(0)
+
+    static var currentTurn: Int { turn.load(ordering: .relaxed) }
+
+    public static func resume() {
+        turn.add(1, ordering: .relaxed)
+        stopped.store(false, ordering: .relaxed)
+    }
+
+    static func isOver(_ turn: Int) -> Bool { stopped.load(ordering: .relaxed) || turn != currentTurn }
 
     static func checkNotStopped() throws {
         if stopped.load(ordering: .relaxed) { throw Stopped.byUser }

@@ -84,7 +84,7 @@ extension Control {
         return await waitUntil { await isFront(app) }
     }
 
-    private static func unminimize(_ app: NSRunningApplication) {
+    static func unminimize(_ app: NSRunningApplication) {
         let windows: [AXUIElement] = Accessibility.value(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute) ?? []
         guard let first = windows.first, windows.allSatisfy({ Accessibility.value($0, kAXMinimizedAttribute) == true }) else { return }
         AXUIElementSetAttributeValue(first, kAXMinimizedAttribute as CFString, kCFBooleanFalse)

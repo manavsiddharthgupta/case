@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import CaseCore
 import Foundation
 import ImageIO
@@ -6,6 +7,7 @@ import UniformTypeIdentifiers
 
 public enum Screenshots {
     static let mark = "com.apple.metadata:kMDItemIsScreenCapture"
+    static let recordingMark = "com.apple.metadata:kMDItemIsScreenRecording"
     static let freshFor: TimeInterval = 120
 
     public struct Image: Sendable, Equatable {
@@ -22,10 +24,23 @@ public enum Screenshots {
 
     // Only this Mac's Screenshot app writes the mark, so a screenshot someone sent doesn't count.
     public static func isScreenshot(_ url: URL) -> Bool {
-        guard !Downloads.isUnfinished(url.lastPathComponent),
-              let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType, type.conforms(to: .image)
-        else { return false }
-        return getxattr(url.path, mark, nil, 0, 0, 0) >= 0
+        isFinished(url, .image) && has(mark, url)
+    }
+
+    public static func isRecording(_ url: URL) -> Bool {
+        isFinished(url, .movie) && (has(recordingMark, url) || has(mark, url))
+    }
+
+    private static func isFinished(_ url: URL, _ kind: UTType) -> Bool {
+        guard !Downloads.isUnfinished(url.lastPathComponent) else { return false }
+        return (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: kind) ?? false
+    }
+
+    private static func has(_ mark: String, _ url: URL) -> Bool { getxattr(url.path, mark, nil, 0, 0, 0) >= 0 }
+
+    static func add(_ mark: String, to url: URL) {
+        guard let yes = try? PropertyListSerialization.data(fromPropertyList: true, format: .binary, options: 0) else { return }
+        _ = yes.withUnsafeBytes { setxattr(url.path, mark, $0.baseAddress, $0.count, 0, 0) }
     }
 
     public static func isScreenshot(png: Data) -> Bool {
@@ -42,19 +57,25 @@ public enum Screenshots {
             .max { $0.created < $1.created }?.url
     }
 
+    public static func newestRecording(in folder: URL, besides known: Set<UInt64>, now: Date = .now) -> URL? {
+        files(in: folder)
+            .filter { !known.contains($0.id) && now.timeIntervalSince($0.changed) < freshFor && isRecording($0.url) }
+            .max { $0.changed < $1.changed }?.url
+    }
+
     // Keyed by file number, so renaming a screenshot doesn't make it new, but the half-written one macOS renames into place does.
     public static func finished(in folder: URL) -> Set<UInt64> {
         Set(files(in: folder).filter { !Downloads.isUnfinished($0.url.lastPathComponent) }.map(\.id))
     }
 
-    private static func files(in folder: URL) -> [(url: URL, id: UInt64, created: Date)] {
-        let keys: Set<URLResourceKey> = [.creationDateKey, .isRegularFileKey]
+    private static func files(in folder: URL) -> [(url: URL, id: UInt64, created: Date, changed: Date)] {
+        let keys: Set<URLResourceKey> = [.creationDateKey, .contentModificationDateKey, .isRegularFileKey]
         let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []
         return urls.compactMap { url in
             guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true, let created = values.creationDate,
                   let id = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? UInt64
             else { return nil }
-            return (url, id, created)
+            return (url, id, created, values.contentModificationDate ?? created)
         }
     }
 
@@ -72,6 +93,16 @@ public enum Screenshots {
         guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+
+    @concurrent
+    public static func recording(at url: URL) async -> (seconds: Int, picture: CGImage?)? {
+        let video = AVURLAsset(url: url)
+        guard let length = try? await video.load(.duration).seconds, length.isFinite, length > 0 else { return nil }
+        let frames = AVAssetImageGenerator(asset: video)
+        frames.appliesPreferredTrackTransform = true
+        frames.maximumSize = CGSize(width: 160, height: 160)
+        return (max(1, Int(length.rounded())), try? await frames.image(at: .zero).image)
     }
 
     @concurrent

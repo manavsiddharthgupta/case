@@ -84,6 +84,34 @@ struct ScreenshotsTests {
         try Data([0, 0, 0, 20]).write(to: recording)
         Shot.mark(recording)
         #expect(!Screenshots.isScreenshot(recording))
+        #expect(Screenshots.isRecording(recording))
+    }
+
+    @Test func knowsARecordingByItsMark() throws {
+        let recording = try video("Bildschirmaufnahme.mov", marked: true)
+        #expect(Screenshots.isRecording(recording))
+        #expect(!Screenshots.isRecording(try video("Screen Recording 2026-12-06 at 10.00.00.mov", marked: false)))
+        #expect(!Screenshots.isRecording(try video(".Screen Recording.mov", marked: true)))
+        #expect(!Screenshots.isRecording(try Shot.make("Screenshot.png", in: folder)))
+    }
+
+    @Test func aLongRecordingIsNewWhenItEnds() throws {
+        let recording = try video("long.mov", marked: true)
+        try Shot.age(recording, by: 3600)
+        #expect(Screenshots.newestRecording(in: folder, besides: [])?.lastPathComponent == "long.mov")
+        #expect(Screenshots.newestRecording(in: folder, besides: Screenshots.finished(in: folder)) == nil)
+        #expect(Screenshots.newestRecording(in: folder, besides: [], now: .now + 600) == nil)
+    }
+
+    @Test func aBrokenRecordingGivesNothing() async throws {
+        #expect(await Screenshots.recording(at: try video("broken.mov", marked: true)) == nil)
+    }
+
+    private func video(_ name: String, marked: Bool) throws -> URL {
+        let url = folder.appending(path: name)
+        try Data([0, 0, 0, 20]).write(to: url)
+        if marked { Screenshots.add(Screenshots.recordingMark, to: url) }
+        return url
     }
 
     @Test func otherScreenshotFormatsCount() throws {
