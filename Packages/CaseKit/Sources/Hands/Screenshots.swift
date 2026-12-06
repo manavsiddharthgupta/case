@@ -24,16 +24,35 @@ public enum Screenshots {
         guard !Downloads.isUnfinished(url.lastPathComponent),
               let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType, type.conforms(to: .image)
         else { return false }
-        return getxattr(url.path, mark, nil, 0, 0, 0) >= 0 || saysScreenshot(url)
+        return getxattr(url.path, mark, nil, 0, 0, 0) >= 0 || CGImageSourceCreateWithURL(url as CFURL, nil).map(saysScreenshot) == true
     }
 
-    /// macOS 26 writes "Screenshot" into the picture's Exif comment; older versions marked the file instead.
-    private static func saysScreenshot(_ url: URL) -> Bool {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+    /// Whether a picture copied to the clipboard is a screenshot (⌃⇧⌘3 or ⌃⇧⌘4) rather than an image copied from an app.
+    public static func isScreenshot(_ png: Data) -> Bool {
+        CGImageSourceCreateWithData(png as CFData, nil).map(saysScreenshot) == true
+    }
+
+    /// macOS 26 writes "Screenshot" into the picture's Exif comment, in a file or on the clipboard; older versions
+    /// marked the file instead.
+    private static func saysScreenshot(_ source: CGImageSource) -> Bool {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
         else { return false }
         return exif[kCGImagePropertyExifUserComment] as? String == "Screenshot"
+    }
+
+    /// Saves a clipboard screenshot so it can be sent like one saved to a file, and clears out ones older than a week.
+    public static func keep(_ png: Data, in folder: URL = Paths.screenshots, now: Date = .now) throws -> URL {
+        let files = FileManager.default
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        for url in old where now.timeIntervalSince((try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? now) > 7 * 86_400 {
+            try? files.removeItem(at: url)
+        }
+        let stamp = now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))
+        let url = folder.appending(path: "Screenshot \(stamp)-\(UUID().uuidString.prefix(4)).png")
+        try png.write(to: url)
+        return url
     }
 
     /// The newest screenshot in `folder` that isn't in `known` and was made in the last two minutes, so an old one

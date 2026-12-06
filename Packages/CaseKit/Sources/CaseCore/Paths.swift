@@ -17,6 +17,8 @@ public enum Paths {
     public static let aboutYou = support.appending(path: "about-you.md")
     public static let vocabulary = support.appending(path: "vocabulary.json")
     public static let models = support.appending(path: "models", directoryHint: .isDirectory)
+    /// Screenshots taken to the clipboard, saved so they can go to Claude with a question.
+    public static let screenshots = support.appending(path: "screenshots", directoryHint: .isDirectory)
     public static let speakerModels = models.appending(path: "speakers", directoryHint: .isDirectory)
 
     private static func override(_ name: String) -> URL? {

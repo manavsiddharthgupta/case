@@ -56,6 +56,21 @@ struct ScreenshotsTests {
         #expect(Screenshots.newest(in: folder, besides: [], now: .now + 600) == nil)
     }
 
+    @Test func knowsAClipboardScreenshotFromACopiedImage() throws {
+        #expect(Screenshots.isScreenshot(try Data(contentsOf: png("shot.png"))))
+        #expect(!Screenshots.isScreenshot(try Data(contentsOf: png("copied from a page.png", marked: .none))))
+    }
+
+    @Test func keepsAClipboardScreenshotAndClearsOutOldOnes() throws {
+        let png = try Data(contentsOf: png("shot.png"))
+        let kept = folder.appending(path: "kept", directoryHint: .isDirectory)
+        let lastWeek = try Screenshots.keep(png, in: kept, now: .now - 8 * 86_400)
+        try FileManager.default.setAttributes([.creationDate: Date.now - 8 * 86_400], ofItemAtPath: lastWeek.path)
+        let today = try Screenshots.keep(png, in: kept)
+        #expect(Screenshots.isScreenshot(today))
+        #expect(!FileManager.default.fileExists(atPath: lastWeek.path))
+    }
+
     @Test func aBigScreenshotIsShrunkForClaude() async throws {
         let url = try png("retina.png", width: 3024, height: 1964)
         let picture = try #require(await Screenshots.picture(of: url))

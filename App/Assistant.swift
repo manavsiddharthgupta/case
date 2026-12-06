@@ -58,6 +58,7 @@ final class Assistant {
     private var downloadsWatch: FolderWatch?
     private var screenshotsWatch: FolderWatch?
     private var knownScreenshots: Set<String> = []
+    private var clipboardSeen = NSPasteboard.general.changeCount
     private lazy var fileNotices = FileNotices(model: model) { [unowned self] in
         model.mode == .resting && model.reminder == nil && model.meetingNotes == nil && confirmations.current == nil
     } isPointedAt: { [unowned self] in
@@ -968,12 +969,19 @@ final class Assistant {
 
     // MARK: Screenshots
 
-    /// Watches where macOS saves screenshots and puts each new one in the notch, ready to ask about.
+    /// Puts each new screenshot in the notch, ready to ask about, and on the clipboard: ones macOS saves to its screenshot
+    /// folder, and ones taken straight to the clipboard with ⌃⇧⌘3 or ⌃⇧⌘4.
     private func startScreenshots() {
         let folder = Screenshots.folder
         knownScreenshots = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
         screenshotsWatch = FolderWatch(folder, after: 0.3) { [weak self] in
             Task { @MainActor in self?.lookForScreenshot(in: folder) }
+        }
+        Task { [weak self] in
+            while !Task.isCancelled {
+                self?.lookForScreenshotOnClipboard()
+                try? await Task.sleep(for: .milliseconds(500))
+            }
         }
     }
 
@@ -981,7 +989,34 @@ final class Assistant {
         let newest = Screenshots.newest(in: folder, besides: knownScreenshots)
         knownScreenshots = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
         guard let newest else { return }
+        copyToClipboard(newest)
         screenshotTaken(newest)
+    }
+
+    /// Only the clipboard's change count is read until it changes, and the picture only when it leads with a PNG, which is how
+    /// macOS puts a screenshot there.
+    private func lookForScreenshotOnClipboard() {
+        let clipboard = NSPasteboard.general
+        guard clipboard.changeCount != clipboardSeen else { return }
+        clipboardSeen = clipboard.changeCount
+        guard clipboard.types?.first == .png, let png = clipboard.data(forType: .png), Screenshots.isScreenshot(png) else { return }
+        do {
+            screenshotTaken(try Screenshots.keep(png))
+        } catch {
+            Self.log.error("Couldn't keep the clipboard screenshot: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func copyToClipboard(_ screenshot: URL) {
+        let clipboard = NSPasteboard.general
+        if screenshot.pathExtension.lowercased() == "png", let png = try? Data(contentsOf: screenshot) {
+            clipboard.clearContents()
+            clipboard.setData(png, forType: .png)
+        } else if let image = NSImage(contentsOf: screenshot) {
+            clipboard.clearContents()
+            clipboard.writeObjects([image])
+        }
+        clipboardSeen = clipboard.changeCount
     }
 
     private func screenshotTaken(_ url: URL) {
