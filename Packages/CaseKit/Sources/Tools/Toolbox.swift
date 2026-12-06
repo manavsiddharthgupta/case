@@ -60,8 +60,8 @@ public enum Toolbox {
         case "send_message": "Sending to \(input["to"]?.string ?? "them")"
         case "list_controls": input["app"]?.string.map { "Looking at \($0)" } ?? "Looking at your screen"
         case "look": input["app"]?.string.map { "Seeing \($0)" } ?? "Seeing your screen"
-        case "screenshot": input["app"]?.string.map { "Taking a screenshot of \($0)" } ?? "Taking a screenshot"
-        case "record_screen": "Recording " + (input["app"]?.string ?? "your screen")
+        case "screenshot": "Taking a screenshot of " + CaptureTools.label(input)
+        case "record_screen": "Recording " + CaptureTools.label(input)
         case "click": controlLabel(input).map { "Clicking \($0)" } ?? "Clicking"
         case "fill": fillLabel(input)
         case "press_keys":

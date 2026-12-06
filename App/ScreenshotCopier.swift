@@ -24,6 +24,8 @@ final class ScreenshotCopier {
     func start() {
         guard polling == nil else { return }
         let watch = ScreenshotWatch { [weak self] url in
+            Task { @MainActor in await self?.announce(url) }
+        } onScreenshot: { [weak self] url in
             Task { @MainActor in await self?.copy(url) }
         }
         self.watch = watch
@@ -60,9 +62,19 @@ final class ScreenshotCopier {
         show(picture, copiedByCase: true, clipboard: count)
     }
 
+    private func announce(_ url: URL) async {
+        guard isReady() else { return }
+        guard let recording = await Screenshots.recording(at: url) else { return Self.log.error("Couldn't read a new screen recording") }
+        notices.recording(NoticeBoard.Recording(picture: recording.picture.map(Self.image), seconds: recording.seconds,
+                                                folder: url.deletingLastPathComponent()))
+    }
+
+    private static func image(_ picture: CGImage) -> NSImage {
+        NSImage(cgImage: picture, size: NSSize(width: picture.width, height: picture.height))
+    }
+
     private func show(_ picture: CGImage?, copiedByCase: Bool, clipboard count: Int) {
         guard clipboard.count == count else { return }
-        let image = picture.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
-        notices.screenshot(NoticeBoard.Screenshot(picture: image, copiedByCase: copiedByCase, clipboard: count))
+        notices.screenshot(NoticeBoard.Screenshot(picture: picture.map(Self.image), copiedByCase: copiedByCase, clipboard: count))
     }
 }

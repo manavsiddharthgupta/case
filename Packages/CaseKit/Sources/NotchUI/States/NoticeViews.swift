@@ -15,7 +15,9 @@ struct NoticeView: View {
             }
             Spacer(minLength: 8)
             if notice.style == .saved { Button("Undo", action: onUndo).buttonStyle(.ghost) }
-            if let picture = notice.picture { Thumbnail(picture: picture).alignmentGuide(.firstTextBaseline) { $0.height / 2 + 4 } }
+            if let picture = notice.picture {
+                Thumbnail(picture: picture, isVideo: notice.style == .recorded).alignmentGuide(.firstTextBaseline) { $0.height / 2 + 4 }
+            }
         }
     }
 
@@ -23,6 +25,7 @@ struct NoticeView: View {
         switch notice.style {
         case .saved: Text("\(Text("From Downloads:").foregroundStyle(Theme.accent)) \(notice.title)")
         case .copied: Text("\(Text("Screenshot").foregroundStyle(Theme.accent)) \(notice.title)")
+        case .recorded: Text("\(Text("Recording").foregroundStyle(Theme.accent)) \(notice.title)")
         case .removed, .problem: Text(notice.title)
         }
     }
@@ -30,6 +33,7 @@ struct NoticeView: View {
 
 private struct Thumbnail: View {
     var picture: NSImage
+    var isVideo: Bool
 
     var body: some View {
         Image(nsImage: picture)
@@ -38,6 +42,16 @@ private struct Thumbnail: View {
             .frame(width: 64, height: 40)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line))
+            .overlay { if isVideo { playMark } }
+    }
+
+    private var playMark: some View {
+        Image(systemName: "play.fill")
+            .font(.system(size: 9))
+            .foregroundStyle(.white)
+            .offset(x: 0.5)
+            .frame(width: 22, height: 22)
+            .background(.black.opacity(0.7), in: .circle)
     }
 }
 

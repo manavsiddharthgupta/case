@@ -114,6 +114,7 @@ public struct Notice: Equatable {
         case removed
         case problem
         case copied
+        case recorded
     }
 
     public var style: Style

@@ -36,6 +36,7 @@ so it never mixes with the old Case's permissions or data.
 
 `cd Packages/CaseKit && swift test` runs the tests without launching the app.
 `CASE_LIVE=1 swift test` also runs them against your real Claude Code (uses your plan) and this Mac's files.
+`CASE_CAPTURE=1 swift test --filter LiveCaptureTests` takes real screenshots and recordings in a temporary folder.
 `CASE_RENDER=<folder> swift test --filter RenderExport` draws the logo and notch views to PNGs, and
 `--filter SetupPictures` every screen of permission setup and onboarding.
 `TEST_RUNNER_CASE_LIVE=1 xcodebuild test -scheme CaseKit -destination platform=macOS -only-testing:EmbeddingsTests`
@@ -124,6 +125,13 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     focus; Return with a modifier, ⌘Q, ⌘W and ⌘⌫ ask; Shut Down, Restart, Sleep, Lock Screen, Force
     Quit and logging out of the Mac are never pressed; Passwords, Keychain Access and the Settings panes that hand
     out permissions are off limits. Password fields are never read or typed into. Esc stops Case between steps.
+- **`screenshot`** and **`record_screen`** (`ScreenCapture.swift`) save a file when the user asks for one, named like
+  macOS's own and in the same folder. They take the whole screen the pointer is on, without Case in it, or one app's
+  front window. A hidden or minimized window, one on another Space, and a covered Chrome window are brought forward
+  first. Claude gets the file's path, never the picture. A screenshot carries macOS's screenshot mark, so it's copied
+  to the clipboard with the usual notice and never noted from Downloads. A recording has no sound and lasts up to two
+  minutes; Esc or a new question ends it and keeps what was recorded. Any new recording, ⌘⇧5 ones included, gets a
+  "Recording saved" notice with its length and folder. It's never copied, sent to Claude or noted.
 - **`browser_tabs`** uses Chrome's own scripting through `osascript`; incognito windows are left out.
 - **`read_messages`** reads `~/Library/Messages/chat.db` read-only, which needs Full Disk Access. **`send_message`**
   goes through the Messages app and always shows the message to approve first. Names come from Contacts.

@@ -5,13 +5,14 @@ import Testing
 struct ScreenshotWatchTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "shots-\(UUID().uuidString)", directoryHint: .isDirectory)
     private let found = Found()
+    private let recordings = Found()
 
     init() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
     private func watch() -> ScreenshotWatch {
-        ScreenshotWatch(after: 0.05) { [found] in found.add($0) }
+        ScreenshotWatch(after: 0.05, onRecording: { [recordings] in recordings.add($0) }, onScreenshot: { [found] in found.add($0) })
     }
 
     @Test func screenshotsAlreadyThereAreLeftAlone() async throws {
@@ -28,6 +29,22 @@ struct ScreenshotWatchTests {
         try Sample.screenshot("Screenshot new.png", in: folder)
         await watch.look(in: folder)
         await watch.look(in: folder)
+        #expect(found.names == ["Screenshot new.png"])
+    }
+
+    @Test func aNewRecordingIsFoundOnceAlongsideAScreenshot() async throws {
+        let watch = watch()
+        await watch.follow(folder)
+        let writing = folder.appending(path: ".Screen Recording.mov")
+        try Data([0, 0, 0, 20]).write(to: writing)
+        _ = Data([1]).withUnsafeBytes { setxattr(writing.path, "com.apple.metadata:kMDItemIsScreenRecording", $0.baseAddress, 1, 0, 0) }
+        await watch.look(in: folder)
+        #expect(recordings.names.isEmpty)
+        try FileManager.default.moveItem(at: writing, to: folder.appending(path: "Screen Recording.mov"))
+        try Sample.screenshot("Screenshot new.png", in: folder)
+        await watch.look(in: folder)
+        await watch.look(in: folder)
+        #expect(recordings.names == ["Screen Recording.mov"])
         #expect(found.names == ["Screenshot new.png"])
     }
 

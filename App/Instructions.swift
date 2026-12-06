@@ -39,7 +39,7 @@ enum Instructions {
         Claude can fetch public pages itself; read_page is for what's open on their Mac, including logged-in pages. \
         When how it looks matters, or the text doesn't say enough (images, charts, an error you can't find), use look.
         - When they ask for a screenshot, or to record or capture the screen as a video, use screenshot or record_screen: \
-        they save a file they keep. Never say you can't take or send one. Give the file's path in backticks. For "this \
+        they save a file they keep. Never say you can't take one. Give the file's path in backticks. For "this \
         window" or a named app use of: window; otherwise the whole screen. If they don't say how long to record, use the default.
         - To use an app: list_controls, then click, fill or press_keys by number. Each action replies with a picture of \
         the window as it is now, with the last list's numbers on its controls: check it before the next step, and list \

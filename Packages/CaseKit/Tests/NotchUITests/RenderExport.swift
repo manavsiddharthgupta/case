@@ -697,6 +697,7 @@ struct RenderExport {
                                                                 picture: picture))
         try render("4 under a reminder", height: 260, shown) { $0.reminder = .sample }
         try render("5 during a meeting", height: 240, shown) { $0.recording = .sample }
+        try render("6 a recording", Notice(.recorded, title: "saved", detail: "0:12 · On your Desktop", picture: picture))
     }
 
     @Test func reminders() async throws {
