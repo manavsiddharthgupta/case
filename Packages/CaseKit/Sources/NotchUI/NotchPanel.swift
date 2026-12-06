@@ -25,11 +25,20 @@ public final class NotchPanel: NSPanel {
 
     public func show(on screen: NSScreen) {
         let geometry = NotchGeometry(screen: screen)
+        let moved = geometry.notch != notch
         notch = geometry.notch
         model.notchSize = notch.size
         model.screenHeight = screen.frame.height
         model.hasNotch = geometry.hasNotch
-        fit(frame.size)
+        if moved {
+            // A jump to another screen: go straight there, without the grow-then-shrink meant for size changes
+            shrinking?.cancel()
+            let size = CGSize(width: max(frame.width, notch.width), height: max(frame.height, notch.height))
+            setFrame(CGRect(x: notch.midX - size.width / 2, y: notch.maxY - size.height, width: size.width, height: size.height),
+                     display: true)
+        } else {
+            fit(frame.size)
+        }
         orderFrontRegardless()
     }
 

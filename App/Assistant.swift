@@ -109,10 +109,26 @@ final class Assistant {
         await startCapture()
     }
 
+    /// The screen Case was last called to, so it stays there until called from another one.
+    private var chosenScreen: CGDirectDisplayID?
+
+    /// Places the notch on the screen it was last called to, or the one with a notch, or the main one.
     func placePanel() {
-        if let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main {
+        let screens = NSScreen.screens
+        let chosen = screens.first { $0.displayID == chosenScreen }
+        if let screen = chosen ?? screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main {
             panel.show(on: screen)
         }
+    }
+
+    /// Brings the notch to the screen you're pointing at, so ⌥⌘ on a second monitor opens Case there.
+    private func comeToPointer() {
+        let screens = NSScreen.screens
+        guard screens.count > 1, let index = ScreenChoice.index(under: NSEvent.mouseLocation, in: screens.map(\.frame)) else { return }
+        let screen = screens[index]
+        guard screen.displayID != chosenScreen || chosenScreen == nil else { return }
+        chosenScreen = screen.displayID
+        panel.show(on: screen)
     }
 
     // MARK: Menu
@@ -649,6 +665,7 @@ final class Assistant {
     // MARK: Hotkey
 
     private func hotkey(_ action: HotkeyGesture.Action, at time: Double) {
+        if action == .tap || action == .holdBegan { comeToPointer() }
         switch action {
         case .tap: model.mode == .typing ? endInput() : startTyping()
         case .holdBegan, .holdEnded, .holdCancelled:
@@ -1125,4 +1142,11 @@ final class MenuState {
     var phase = Phase.starting
     var watchesDownloads: Bool?
     var isTakingMeetingNotes = false
+}
+
+private extension NSScreen {
+    /// Stays the same for a display while it's connected, unlike its place in `NSScreen.screens`.
+    var displayID: CGDirectDisplayID? {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
 }
