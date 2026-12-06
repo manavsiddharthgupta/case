@@ -668,6 +668,37 @@ struct RenderExport {
         }
     }
 
+    @Test func screenshotNotices() throws {
+        let page = VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) { ForEach(0 ..< 3) { _ in Circle().fill(Color(white: 0.8)).frame(width: 10) } }
+            Text("Build failed").font(.system(size: 24, weight: .semibold)).foregroundStyle(.black)
+            Text("cannot assign value of type 'CGFloat'").font(.system(size: 14, design: .monospaced)).foregroundStyle(.gray)
+            RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.9)).frame(height: 60)
+        }
+        .padding(24)
+        .frame(width: 640, height: 400, alignment: .topLeading)
+        .background(.white)
+        let picture = try #require(ImageRenderer(content: page).nsImage)
+
+        func render(_ name: String, height: CGFloat = 160, _ notice: Notice, _ setup: (NotchModel) -> Void = { _ in }) throws {
+            let model = NotchModel()
+            model.notchSize = CGSize(width: 180, height: 32)
+            model.mode = .notice(notice)
+            setup(model)
+            try save(NotchView(model: model, confirmations: Confirmations()) { _ in }
+                .frame(width: 680, height: height, alignment: .top).background(Color(white: 0.85)), name)
+        }
+        let copied = Notice(.copied, title: "copied to your clipboard", detail: "Paste it anywhere with ⌘V")
+        var shown = copied
+        shown.picture = picture
+        try render("1 words only", copied)
+        try render("2 with a small picture", shown)
+        try render("3 taken straight to the clipboard", Notice(.copied, title: "on your clipboard", detail: "Paste it anywhere with ⌘V",
+                                                                picture: picture))
+        try render("4 under a reminder", height: 260, shown) { $0.reminder = .sample }
+        try render("5 during a meeting", height: 240, shown) { $0.recording = .sample }
+    }
+
     @Test func reminders() async throws {
         func notch(_ confirmations: Confirmations = Confirmations(), _ setup: (NotchModel, Confirmations) -> Void) -> some View {
             let model = NotchModel()

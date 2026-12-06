@@ -56,10 +56,13 @@ final class Assistant {
                                              keep: { [setup] in setup.keep($0) }, connect: Self.onboardingClaude)
     private var capturer: Capturer?
     private var downloadsWatch: FolderWatch?
-    private lazy var fileNotices = FileNotices(model: model) { [unowned self] in
+    private lazy var notices = Notices(model: model) { [unowned self] in
         model.mode == .resting && model.reminder == nil && model.meetingNotes == nil && confirmations.current == nil
     } isPointedAt: { [unowned self] in
         panel.frame.contains(NSEvent.mouseLocation)
+    }
+    private lazy var screenshots = ScreenshotCopier(notices: notices) { [unowned self] in
+        setup.isReady && !model.isOnboarding
     }
 
     func start() async {
@@ -102,6 +105,7 @@ final class Assistant {
         if let held = setup.takeHeldQuestion() { ask(held) }
         startEndOfDay()
         startMeaningSearch()
+        screenshots.start()
         await startCapture()
     }
 
@@ -662,7 +666,7 @@ final class Assistant {
 
     private func beginInput(_ mode: NotchModel.Mode) {
         forgetIfQuiet()
-        fileNotices.stepAside()
+        notices.stepAside()
         modeBeforeInput = NotchModel.Mode.toComeBackTo(from: model.mode, before: modeBeforeInput)
         model.mode = mode
         if !model.isOnboarding, let last = model.exchanges.last, last.status != .working { hideLater(last.id) }
@@ -739,7 +743,7 @@ final class Assistant {
             return true
         }
         if model.isOnboarding { return escapeInOnboarding() }
-        if fileNotices.escape() { return true }
+        if notices.escape() { return true }
         switch model.mode {
         case .listening: cancelListening()
         case .typing: model.exchanges.isEmpty ? endInput() : forget(because: "esc")
@@ -939,7 +943,7 @@ final class Assistant {
         }
         self.capturer = capturer
         menu.watchesDownloads = await !capturer.isPaused
-        await fileNotices.start(capturer)
+        await notices.start(capturer)
         downloadsWatch = FolderWatch(Paths.downloads) { Task { await capturer.scan() } }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { _ in
             Task { await capturer.scan() }

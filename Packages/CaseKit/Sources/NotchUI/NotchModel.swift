@@ -113,16 +113,19 @@ public struct Notice: Equatable {
         case saved
         case removed
         case problem
+        case copied
     }
 
     public var style: Style
     public var title: String
     public var detail: String
+    public var picture: NSImage?
 
-    public init(_ style: Style, title: String, detail: String = "") {
+    public init(_ style: Style, title: String, detail: String = "", picture: NSImage? = nil) {
         self.style = style
         self.title = title
         self.detail = detail
+        self.picture = picture
     }
 
     public static let sample = Notice(.saved, title: "IndiGo BLR → DEL, 12 Dec", detail: "Booking · ₹6,240 · noted")

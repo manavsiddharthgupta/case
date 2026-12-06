@@ -118,7 +118,7 @@ public actor Capturer {
         let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)) ?? []
         var ready: [(URL, Date)] = []
         var settling = false
-        for url in urls where !Downloads.isUnfinished(url.lastPathComponent) {
+        for url in urls where !Downloads.isUnfinished(url.lastPathComponent) && !Screenshots.isScreenshot(url) {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
                   let size = values.fileSize, (1 ... Self.largest).contains(size),
                   let arrived = values.addedToDirectoryDate ?? values.creationDate, arrived >= ledger.since, !ledger.wasPaused(at: arrived),
