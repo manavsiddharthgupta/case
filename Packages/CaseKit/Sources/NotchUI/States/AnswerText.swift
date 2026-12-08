@@ -71,34 +71,45 @@ enum AnswerBlock: Equatable {
 struct AnswerText: View {
     var text: String
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.paragraphGap) {
-            ForEach(Array(AnswerBlock.blocks(text).enumerated()), id: \.offset) { _, block in
-                switch block {
-                case .paragraph(let words):
-                    Self.words(words)
-                case .list(let items):
-                    VStack(alignment: .leading, spacing: Theme.itemGap) {
-                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                Text(item.marker)
-                                    .font(Theme.reading)
-                                    .monospacedDigit()
-                                    .foregroundStyle(Theme.muted)
-                                    .frame(minWidth: 10, alignment: .leading)
-                                Self.words(item.text)
-                            }
-                            .padding(.leading, CGFloat(item.level) * 16)
-                        }
-                    }
-                case .quote(let draft):
-                    QuoteCard(text: draft)
-                case .code(let code):
-                    QuoteCard(text: code, isCode: true)
+    enum Piece: Equatable {
+        /// Paragraphs and lists next to each other, selectable in one drag.
+        case text([AnswerBlock])
+        case card(AnswerBlock)
+    }
+
+    static func pieces(_ blocks: [AnswerBlock]) -> [Piece] {
+        var pieces: [Piece] = []
+        for block in blocks {
+            switch block {
+            case .quote, .code:
+                pieces.append(.card(block))
+            case .paragraph, .list:
+                if case .text(let run) = pieces.last {
+                    pieces[pieces.count - 1] = .text(run + [block])
+                } else {
+                    pieces.append(.text([block]))
                 }
             }
         }
-        .textSelection(.enabled)
+        return pieces
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.paragraphGap) {
+            ForEach(Array(Self.pieces(AnswerBlock.blocks(text)).enumerated()), id: \.offset) { _, piece in
+                switch piece {
+                case .text(let blocks):
+                    SelectableText(text: Self.selectable(blocks))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                case .card(.quote(let draft)):
+                    QuoteCard(text: draft)
+                case .card(.code(let code)):
+                    QuoteCard(text: code, isCode: true)
+                case .card:
+                    EmptyView()
+                }
+            }
+        }
     }
 
     static func words(_ text: String) -> some View {
@@ -122,12 +133,27 @@ struct AnswerText: View {
     static func plain(_ text: String) -> String {
         String(AnswerView.markdown(text).characters)
     }
+
+    /// The whole answer as plain text, the way it reads on screen: emphasis marks dropped,
+    /// list markers and code kept, blocks separated by a blank line.
+    static func copyable(_ text: String) -> String {
+        AnswerBlock.blocks(AnswerView.spaced(text)).map { block in
+            switch block {
+            case .paragraph(let words), .quote(let words): plain(words)
+            case .code(let code): code
+            case .list(let items):
+                items.map { String(repeating: "  ", count: $0.level) + "\($0.marker) " + plain($0.text) }
+                    .joined(separator: "\n")
+            }
+        }
+        .joined(separator: "\n\n")
+    }
+
 }
 
 private struct QuoteCard: View {
     var text: String
     var isCode = false
-    @State private var copied = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -139,26 +165,38 @@ private struct QuoteCard: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(isCode ? text : AnswerText.plain(text), forType: .string)
-                copied = true
-                Task {
-                    try? await Task.sleep(for: .seconds(1.5))
-                    copied = false
-                }
-            } label: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(copied ? Theme.accent : Theme.faint)
-                    .frame(width: 16, height: 16)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Copy")
+            CopyButton(text: isCode ? text : AnswerText.plain(text))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+struct CopyButton: View {
+    var text: String
+    var help = "Copy"
+    var size: CGFloat = 11
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = true
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                copied = false
+            }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .font(.system(size: size, weight: .medium))
+                .foregroundStyle(copied ? Theme.accent : Theme.faint)
+                .frame(width: 16, height: 16)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(copied ? "Copied" : help)
+        .accessibilityLabel(help)
     }
 }

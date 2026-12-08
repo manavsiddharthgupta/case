@@ -5,6 +5,7 @@ struct ChatCard: View {
     @FocusState private var focused: Bool
     @State private var questionHeight = Theme.lineHeight
     @State private var inputHeight = Theme.lineHeight
+    @State private var pointingAtQuestion = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.inputGap) {
@@ -46,9 +47,17 @@ struct ChatCard: View {
                         .tracking(Theme.readingTracking)
                         .foregroundStyle(Theme.questionInk)
                         .lineLimit(3)
+                        .textSelection(.enabled)
                 } trailing: {
-                    if !model.isOnboarding { closeButton }
+                    if !model.isOnboarding {
+                        HStack(spacing: 6) {
+                            CopyButton(text: latest.question, help: "Copy question", size: 10)
+                                .opacity(pointingAtQuestion ? 1 : 0)
+                            closeButton
+                        }
+                    }
                 }
+                .onHover { pointingAtQuestion = $0 }
             }
         }
     }
@@ -112,7 +121,7 @@ struct ChatCard: View {
                 }
                 .font(Theme.detail)
                 .foregroundStyle(Theme.faint)
-                    .padding(.leading, Theme.dot + 10)
+                .padding(.leading, Theme.dot + 10)
             }
         }
     }
@@ -202,6 +211,12 @@ private struct AnswerScroll: View {
             AnswerView(exchange: exchange, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile)
                 .padding(.leading, Theme.dot + 10)
                 .padding(.trailing, 18)
+                .overlay(alignment: .bottomTrailing) {
+                    if exchange.status == .done, !exchange.answer.isEmpty {
+                        CopyButton(text: AnswerText.copyable(exchange.answer), help: "Copy answer", size: 10)
+                            .offset(x: 2)
+                    }
+                }
                 .padding(.vertical, hidden.scrolls ? EdgeFade.inset : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
