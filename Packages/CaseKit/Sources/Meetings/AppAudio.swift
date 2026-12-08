@@ -52,31 +52,22 @@ public nonisolated final class AppAudio: @unchecked Sendable {
         var stream = AudioStreamBasicDescription()
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         status = AudioObjectGetPropertyData(tap, &address, 0, nil, &size, &stream)
-        guard status == noErr, let format = AVAudioFormat(streamDescription: &stream) else {
+        guard status == noErr, var format = AVAudioFormat(streamDescription: &stream) else {
             AudioHardwareDestroyProcessTap(tap)
             throw Failure.couldntTap(status)
         }
-        self.format = format
 
-        var settings: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Case meeting",
-            kAudioAggregateDeviceUIDKey: UUID().uuidString,
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: description.uuid.uuidString]],
-        ]
-        if let output = AudioProcesses.defaultOutputUID() {
-            settings[kAudioAggregateDeviceMainSubDeviceKey] = output
-            settings[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: output]]
-        }
         var device = AudioObjectID(kAudioObjectUnknown)
-        status = AudioHardwareCreateAggregateDevice(settings as CFDictionary, &device)
+        status = AudioHardwareCreateAggregateDevice(Self.deviceSettings(tap: description.uuid) as CFDictionary, &device)
         guard status == noErr else {
             AudioHardwareDestroyProcessTap(tap)
             throw Failure.couldntTap(status)
         }
         deviceID = device
+        if let rate = Self.nominalRate(of: device), let labelled = Self.format(stream, runningAt: rate) {
+            format = labelled
+        }
+        self.format = format
 
         var proc: AudioDeviceIOProcID?
         status = AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { [format] _, input, time, _, _ in
@@ -90,6 +81,36 @@ public nonisolated final class AppAudio: @unchecked Sendable {
             throw Failure.couldntTap(status)
         }
         procID = proc
+    }
+
+    /// The tap's own device, with no hardware in it. Adding the output device (the headphones) as the clock made the
+    /// sound arrive at that device's rate while being labelled with the tap's: Bluetooth headphones drop to 16 kHz once
+    /// a call opens their mic, so the other side reached the transcriber three times too fast and nothing was read.
+    static func deviceSettings(tap: UUID) -> [String: Any] {
+        [
+            kAudioAggregateDeviceNameKey: "Case meeting",
+            kAudioAggregateDeviceUIDKey: UUID().uuidString,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceTapAutoStartKey: true,
+            kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: tap.uuidString]],
+        ]
+    }
+
+    /// The tap's format at the rate its device actually runs, which is what the samples are in.
+    static func format(_ tap: AudioStreamBasicDescription, runningAt rate: Double) -> AVAudioFormat? {
+        guard rate > 0 else { return nil }
+        var stream = tap
+        stream.mSampleRate = rate
+        return AVAudioFormat(streamDescription: &stream)
+    }
+
+    private static func nominalRate(of device: AudioObjectID) -> Double? {
+        var address = AudioProcesses.address(kAudioDevicePropertyNominalSampleRate)
+        var rate = Float64(0)
+        var size = UInt32(MemoryLayout<Float64>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &rate) == noErr, rate > 0 else { return nil }
+        return rate
     }
 
     public func start() throws {
