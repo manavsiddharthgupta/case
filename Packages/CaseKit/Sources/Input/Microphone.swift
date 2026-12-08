@@ -95,7 +95,11 @@ public nonisolated final class AudioConverter: @unchecked Sendable {
 
     public func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
         if buffer.format == format { return buffer }
-        if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: format) }
+        if converter?.inputFormat != buffer.format {
+            converter = AVAudioConverter(from: buffer.format, to: format)
+            // A call's two channels are both the other side: mix them, rather than keeping only the left one.
+            converter?.downmix = true
+        }
         guard let converter else { return nil }
 
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate) + 1

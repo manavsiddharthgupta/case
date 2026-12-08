@@ -237,8 +237,10 @@ final class MeetingTaker {
         onChange()
         changing = after(changing) { [weak self, recorder, store] in
             guard let record = await recorder.stop() else { return }
+            let lines = store.lines(record.id)
             ActivityLog.record("meeting ended", ["minutes": .number(Double(record.minutes())),
-                                                 "lines": .number(Double(store.lines(record.id).count))])
+                                                 "lines": .number(Double(lines.count)),
+                                                 "their lines": .number(Double(lines.count { $0.side == .them }))])
             self?.writeNotes(record, inNotch: true)
         }
     }
