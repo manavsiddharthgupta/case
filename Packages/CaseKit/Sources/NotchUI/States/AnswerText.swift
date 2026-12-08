@@ -71,34 +71,45 @@ enum AnswerBlock: Equatable {
 struct AnswerText: View {
     var text: String
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.paragraphGap) {
-            ForEach(Array(AnswerBlock.blocks(text).enumerated()), id: \.offset) { _, block in
-                switch block {
-                case .paragraph(let words):
-                    Self.words(words)
-                case .list(let items):
-                    VStack(alignment: .leading, spacing: Theme.itemGap) {
-                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                Text(item.marker)
-                                    .font(Theme.reading)
-                                    .monospacedDigit()
-                                    .foregroundStyle(Theme.muted)
-                                    .frame(minWidth: 10, alignment: .leading)
-                                Self.words(item.text)
-                            }
-                            .padding(.leading, CGFloat(item.level) * 16)
-                        }
-                    }
-                case .quote(let draft):
-                    QuoteCard(text: draft)
-                case .code(let code):
-                    QuoteCard(text: code, isCode: true)
+    enum Piece: Equatable {
+        /// Paragraphs and lists next to each other, selectable in one drag.
+        case text([AnswerBlock])
+        case card(AnswerBlock)
+    }
+
+    static func pieces(_ blocks: [AnswerBlock]) -> [Piece] {
+        var pieces: [Piece] = []
+        for block in blocks {
+            switch block {
+            case .quote, .code:
+                pieces.append(.card(block))
+            case .paragraph, .list:
+                if case .text(let run) = pieces.last {
+                    pieces[pieces.count - 1] = .text(run + [block])
+                } else {
+                    pieces.append(.text([block]))
                 }
             }
         }
-        .textSelection(.enabled)
+        return pieces
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.paragraphGap) {
+            ForEach(Array(Self.pieces(AnswerBlock.blocks(text)).enumerated()), id: \.offset) { _, piece in
+                switch piece {
+                case .text(let blocks):
+                    SelectableText(text: Self.selectable(blocks))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                case .card(.quote(let draft)):
+                    QuoteCard(text: draft)
+                case .card(.code(let code)):
+                    QuoteCard(text: code, isCode: true)
+                case .card:
+                    EmptyView()
+                }
+            }
+        }
     }
 
     static func words(_ text: String) -> some View {
