@@ -9,9 +9,9 @@ import Safety
 public enum Toolbox {
     public static func tools(notes: NotesStore?, meetings: MeetingStore? = nil,
                              confirm: @escaping Confirm) -> [Tool] {
-        let tools = [AppTools.all, FileTools.all, BrowserTools.all, ControlTools.all, MessageTools.all].flatMap { $0(confirm) } + PageTools.all
-            + CaptureTools.all
-        let memory = (notes.map { NoteTools.all(notes: $0) } ?? []) + ReminderTools.all(confirm: confirm)
+        let tools = AppTools.all + FileTools.all + BrowserTools.all + ControlTools.all(confirm: confirm) + MessageTools.all(confirm: confirm)
+            + PageTools.all + CaptureTools.all
+        let memory = (notes.map { NoteTools.all(notes: $0) } ?? []) + ReminderTools.all
             + (meetings.map(MeetingTools.all) ?? [])
         return (tools + memory).map(recorded)
     }

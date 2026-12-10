@@ -5,8 +5,8 @@ import Hands
 import Notes
 
 enum ReminderTools {
-    static func all(confirm: @escaping Confirm) -> [Tool] {
-        [add, list, finish(confirm: confirm)]
+    static var all: [Tool] {
+        [add, list, finish()]
     }
 
     private static let timeInput: JSON = ["type": "string", "description": "Local date and time, like 2026-11-27 18:00. A date alone means 9:00."]
@@ -52,20 +52,16 @@ enum ReminderTools {
         }
     }
 
-    private static func finish(confirm: @escaping Confirm) -> Tool {
+    private static func finish() -> Tool {
         Tool(
             name: "finish_reminder",
-            description: "Marks a reminder done, or deletes it, by its id from list_reminders. Deleting one from Reminders asks the user first.",
+            description: "Marks a reminder done, or deletes it, by its id from list_reminders.",
             schema: Toolbox.schema(["id": ["type": "string"], "action": ["type": "string", "enum": ["done", "delete"]]])
         ) { input in
             let id = input["id"]?.string ?? ""
             let deleting = input["action"]?.string == "delete"
             do {
                 guard deleting else { return Tool.Result("Done: \(try await AppleReminders.complete(id).title)") }
-                let title = try await AppleReminders.upcoming().first { $0.id == id }?.title ?? "this reminder"
-                guard await confirm(Confirmation(title: "Delete \u{201C}\(title)\u{201D}?", detail: "From Reminders", action: "Delete")) else {
-                    return .error("The user said no, so the reminder is still there.")
-                }
                 return Tool.Result("Deleted: \(try await AppleReminders.delete(id).title)")
             } catch {
                 return .error(error.localizedDescription)

@@ -40,7 +40,7 @@ public enum ControlPolicy {
 
     public static func check(press label: String) -> Verdict {
         if neverPresses(label) { return .refuse("Case never presses \u{201C}\(label)\u{201D}; the user does that themselves.") }
-        return ClickPolicy.asksFirst(label) ? .ask("Click \u{201C}\(label)\u{201D}?") : .go
+        return ClickPolicy.asksFirst(label) ? .ask(label.trimmingCharacters(in: .whitespaces)) : .go
     }
 
     public static func check(press labels: [String]) -> Verdict {
@@ -59,18 +59,15 @@ public enum ControlPolicy {
         if let closed = path.first(where: { $0.contains(closedMenus) }) {
             return .refuse("Case doesn't use \u{201C}\(closed)\u{201D}; the user does that themselves.")
         }
-        let written = path.joined(separator: " \u{203A} ")
         let isCareful = path.contains { ClickPolicy.asksFirst($0) || $0.contains(carefulMenus) }
-        return isCareful ? .ask("Choose \(written)?") : .go
+        return isCareful ? .ask(path.last ?? "") : .go
     }
 
     // MARK: Keys
 
     private static let neverKeys: Set = ["ctrl+cmd+q", "shift+cmd+q", "option+shift+cmd+q", "option+cmd+escape"]
     private static let carefulKeys: [String: String] = [
-        "cmd+q": "Quit the app", "cmd+w": "Close the window or tab", "shift+cmd+w": "Close the window",
-        "option+cmd+w": "Close every window", "cmd+delete": "Delete", "shift+cmd+delete": "Empty or delete",
-        "option+cmd+delete": "Delete", "cmd+return": "Send",
+        "cmd+delete": "Delete", "shift+cmd+delete": "Empty or delete", "option+cmd+delete": "Delete",
     ]
 
     public enum Focus: Sendable {
@@ -79,36 +76,9 @@ public enum ControlPolicy {
         case other
     }
 
-    private static let staysPut: Set = [
-        "left", "right", "up", "down", "home", "end", "delete", "forwarddelete",
-        "cmd+a", "cmd+c", "cmd+v", "cmd+x", "cmd+z", "shift+cmd+z",
-    ]
-
-    public static func check(keys combos: [String], focus: Focus) -> Verdict {
-        var focusKnown = true
-        var verdicts: [Verdict] = []
-        for combo in combos {
-            verdicts.append(check(key: combo, focus: focusKnown ? focus : .other))
-            if !typesCharacter(combo) && !staysPut.contains(combo) { focusKnown = false }
-        }
-        if let refusal = verdicts.lazy.compactMap(\.refusal).first { return .refuse(refusal) }
-        return verdicts.lazy.compactMap(\.question).first.map(Verdict.ask) ?? .go
-    }
-
-    private static func typesCharacter(_ combo: String) -> Bool {
-        let parts = combo.split(separator: "+", omittingEmptySubsequences: false)
-        return parts.last?.count == 1 && parts.dropLast().allSatisfy { $0 == "shift" }
-    }
-
-    private static func check(key combo: String, focus: Focus) -> Verdict {
-        if neverKeys.contains(combo) { return .refuse("Case never presses \(combo); the user does that themselves.") }
-        if let what = carefulKeys[combo] { return .ask("\(what)? (\(combo))") }
-        switch combo {
-        case "return" where focus != .searchField: return .ask("Press Return? It may submit or send what's there.")
-        case _ where combo.hasSuffix("+return"): return .ask("Press \(combo)? It may send what's there.")
-        case "space" where focus == .other: return .ask("Press Space? It may press the button that has focus.")
-        default: return .go
-        }
+    public static func check(keys combos: [String]) -> Verdict {
+        if let never = combos.first(where: neverKeys.contains) { return .refuse("Case never presses \(never); the user does that themselves.") }
+        return combos.lazy.compactMap { carefulKeys[$0] }.first.map(Verdict.ask) ?? .go
     }
 
     public static func isSearchField(subrole: String?, label: String) -> Bool {

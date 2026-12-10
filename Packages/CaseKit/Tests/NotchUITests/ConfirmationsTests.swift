@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct ConfirmationsTests {
-    private let quit = Confirmation(title: "Quit Safari?", action: "Quit")
+    private let quit = Confirmation(title: "Pay ₹1,499", detail: "Chrome · Checkout – Swiggy")
 
     private func waitForQuestion(_ confirmations: Confirmations) async {
         while confirmations.current == nil { await Task.yield() }
@@ -23,11 +23,11 @@ struct ConfirmationsTests {
         let confirmations = Confirmations()
         async let first = confirmations.ask(quit)
         await waitForQuestion(confirmations)
-        async let second = confirmations.ask(Confirmation(title: "Quit Notes?", action: "Quit"))
+        async let second = confirmations.ask(Confirmation(title: "Delete 3 emails", detail: "Chrome · Gmail"))
         await Task.yield()
-        #expect(confirmations.current?.title == "Quit Safari?")
+        #expect(confirmations.current?.title == "Pay ₹1,499")
         confirmations.answer(false)
-        while confirmations.current?.title != "Quit Notes?" { await Task.yield() }
+        while confirmations.current?.title != "Delete 3 emails" { await Task.yield() }
         confirmations.answer(true)
         #expect(await first == false)
         #expect(await second == true)
@@ -71,11 +71,12 @@ struct ConfirmationsTests {
     }
 
     @Test func spokenAnswers() async {
-        #expect(SpokenAnswer.parse("Yes please", action: "Quit") == true)
-        #expect(SpokenAnswer.parse("quit it", action: "Quit") == true)
-        #expect(SpokenAnswer.parse("yeah, no wait", action: "Quit") == false)
-        #expect(SpokenAnswer.parse("don't", action: "Quit") == false)
-        #expect(SpokenAnswer.parse("what's the weather", action: "Quit") == nil)
+        #expect(SpokenAnswer.parse("Yes please") == true)
+        #expect(SpokenAnswer.parse("allow it") == true, "the button's word works out loud")
+        #expect(SpokenAnswer.parse("cancel") == false, "and so does the other one")
+        #expect(SpokenAnswer.parse("yeah, no wait") == false)
+        #expect(SpokenAnswer.parse("don't") == false)
+        #expect(SpokenAnswer.parse("what's the weather") == nil)
 
         let confirmations = Confirmations()
         async let answer = confirmations.ask(quit)

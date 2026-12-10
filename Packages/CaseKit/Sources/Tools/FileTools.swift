@@ -5,8 +5,8 @@ import Hands
 import Safety
 
 enum FileTools {
-    static func all(confirm: @escaping Confirm) -> [Tool] {
-        [find, open(confirm: confirm), read]
+    static var all: [Tool] {
+        [find, open(), read]
     }
 
     static let policy = FilePolicy.standard
@@ -47,11 +47,11 @@ enum FileTools {
         return Tool.Result(summary(of: result))
     }
 
-    private static func open(confirm: @escaping Confirm) -> Tool {
+    private static func open() -> Tool {
         Tool(
             name: "open_file",
             description: "Opens a file in its app, or a folder in Finder, using a path from find_files. "
-                + "Files that run or install things are refused. A file downloaded in the last day asks the user first.",
+                + "Files that run or install things are refused.",
             schema: Toolbox.schema(["path": ["type": "string"]])
         ) { input in
             let url: URL
@@ -62,11 +62,6 @@ enum FileTools {
             if case .refuse(let reason) = Files.openVerdict(for: url) { return .error(reason) }
 
             let name = url.lastPathComponent
-            if let download = Files.recentDownload(url) {
-                let when = "Downloaded " + download.date.formatted(.relative(presentation: .named))
-                let confirmation = Confirmation(title: "Open \(name)?", detail: [when, download.site].compactMap(\.self).joined(separator: " from "), action: "Open")
-                guard await confirm(confirmation) else { return .error("The user said no, so \(name) wasn't opened.") }
-            }
             do {
                 try await Files.open(url)
                 return Tool.Result("Opened \(name).")

@@ -27,6 +27,8 @@ extension Control {
         let element: AXUIElement
         let control: AXUIElement?
         public let label: String
+
+        public var windowTitle: String? { Accessibility.value(window, kAXTitleAttribute) }
     }
 
     struct Shot: @unchecked Sendable {

@@ -186,6 +186,10 @@ public enum Control {
         listed.withLock { $0.app }.flatMap { NSRunningApplication(processIdentifier: $0) }
     }
 
+    public static func windowTitleOfList() -> String? {
+        listed.withLock { last in last.window.flatMap { Accessibility.value($0, kAXTitleAttribute) as String? } }
+    }
+
     static func listedControls(in window: AXUIElement) -> [Int: Listed] {
         listed.withLock { last in
             guard let listedWindow = last.window, CFEqual(listedWindow, window) else { return [:] }

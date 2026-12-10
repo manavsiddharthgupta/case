@@ -116,6 +116,31 @@ struct RenderExport {
         }, "meeting 5 during a chat")
     }
 
+    @Test func approvalCards() async throws {
+        let cards: [(String, CaseCore.Confirmation)] = [
+            ("1 pay", CaseCore.Confirmation(title: "Pay ₹1,499", detail: "Chrome · Checkout – Swiggy")),
+            ("2 send", CaseCore.Confirmation(title: "Send", detail: "Chrome · Inbox – Gmail")),
+            ("3 delete", CaseCore.Confirmation(title: "Delete", detail: "Finder · ⌘Delete")),
+            ("4 menu", CaseCore.Confirmation(title: "Close Window", detail: "Preview · File › Close Window")),
+            ("5 order, long names", CaseCore.Confirmation(title: "Place your order and pay ₹12,499.00 with UPI",
+                                                          detail: "Google Chrome · Amazon.in Checkout – Secure – Review your order and payment")),
+            ("6 settings", CaseCore.Confirmation(title: "Open Full Disk Access settings", detail: "Case needs it to read Messages")),
+        ]
+        for (name, card) in cards {
+            let model = NotchModel(), confirmations = Confirmations(returnDelay: .zero)
+            model.notchSize = CGSize(width: 180, height: 32)
+            var exchange = Exchange(question: "order the phone case in my Amazon cart")
+            exchange.status = .working
+            exchange.step = "Using Chrome"
+            model.exchanges = [exchange]
+            model.mode = .conversation
+            let asking = Task { await confirmations.ask(card) }
+            for _ in 0..<5 { await Task.yield() }
+            try save(NotchView(model: model, confirmations: confirmations) { _ in }.frame(width: 680, height: 300).background(Color(white: 0.85)), name)
+            asking.cancel()
+        }
+    }
+
     @Test func answerSpacing() throws {
         func notch(_ question: String, _ answer: String, step: String? = nil) -> some View {
             let model = NotchModel()

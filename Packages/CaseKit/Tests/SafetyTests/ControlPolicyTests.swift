@@ -7,58 +7,41 @@ struct ControlPolicyTests {
         #expect(ControlPolicy.check(press: label).refusal != nil)
     }
 
-    @Test func aWebsitesLogOutAsksInstead() {
-        #expect(ControlPolicy.check(press: "Log out").question != nil)
-        #expect(ControlPolicy.check(press: "Log out of all devices").question != nil)
-        #expect(ControlPolicy.check(press: "Sign out").question != nil)
-        #expect(ControlPolicy.check(press: "Submit application").question != nil)
-        #expect(ControlPolicy.check(press: "Next") == .go)
+    @Test(arguments: ["Send", "Pay ₹1,499", "Purchase", "Place order", "Checkout", "Check out", "Book now", "Subscribe",
+                      "Unsubscribe", "Delete", "Remove from cart", "Move to Trash", "Discard draft"])
+    func buttonsThatSpendSendOrDeleteAsk(_ label: String) {
+        #expect(ControlPolicy.check(press: label).question == label, "the card's title is the button's own words")
     }
 
-    private func check(_ keys: String, _ focus: ControlPolicy.Focus) -> ControlPolicy.Verdict {
-        ControlPolicy.check(keys: keys.split(separator: " ").map(String.init), focus: focus)
+    @Test(arguments: ["Next", "Continue", "Accept cookies", "Submit", "Share", "Log out", "Install", "Confirm", "Post", "Ordering info"])
+    func everydayButtonsGo(_ label: String) {
+        #expect(ControlPolicy.check(press: label) == .go)
+    }
+
+    private func check(_ keys: String) -> ControlPolicy.Verdict {
+        ControlPolicy.check(keys: keys.split(separator: " ").map(String.init))
     }
 
     @Test(arguments: ["ctrl+cmd+q", "shift+cmd+q", "option+shift+cmd+q", "option+cmd+escape", "tab ctrl+cmd+q"])
     func lockingAndLoggingOutKeysAreNeverSent(_ keys: String) {
-        #expect(check(keys, .textField).refusal != nil)
+        #expect(check(keys).refusal != nil)
     }
 
-    @Test(arguments: ["cmd+q", "cmd+w", "shift+cmd+w", "cmd+delete", "shift+cmd+delete", "cmd+return"])
-    func quittingClosingDeletingAndSendingAsk(_ keys: String) {
-        #expect(check(keys, .searchField).question != nil)
+    @Test func deletingShortcutsAsk() {
+        #expect(check("cmd+delete").question == "Delete")
+        #expect(check("option+cmd+delete").question == "Delete")
+        #expect(check("shift+cmd+delete").question == "Empty or delete")
+        #expect(check("down cmd+delete").question == "Delete")
     }
 
     @Test func aRefusalWinsOverAQuestion() {
-        #expect(check("cmd+w ctrl+cmd+q", .other).refusal != nil)
+        #expect(check("cmd+delete ctrl+cmd+q").refusal != nil)
     }
 
-    @Test func returnGoesOnlyInTheSearchFieldItStartedIn() {
-        #expect(check("return", .searchField) == .go)
-        #expect(check("down down return", .searchField) == .go, "picking a suggestion")
-        #expect(check("return", .textField).question != nil)
-        #expect(check("return", .other).question != nil)
-        #expect(check("tab return", .searchField).question != nil, "Tab moved focus somewhere unknown")
-        #expect(check("cmd+l return", .searchField).question != nil)
-    }
-
-    @Test(arguments: ["shift+return", "option+return", "ctrl+return"])
-    func returnWithAModifierAsks(_ keys: String) {
-        #expect(check(keys, .searchField).question != nil, "some apps send with these")
-    }
-
-    @Test func spaceGoesOnlyWhileTyping() {
-        #expect(check("space", .textField) == .go)
-        #expect(check("a space b", .searchField) == .go)
-        #expect(check("space", .other).question != nil, "it presses a focused button")
-        #expect(check("tab space", .textField).question != nil)
-    }
-
-    @Test func everydayKeysGo() {
-        #expect(check("tab tab", .other) == .go)
-        #expect(check("cmd+s", .other) == .go)
-        #expect(check("shift+cmd+n", .other) == .go)
-        #expect(check("escape", .other) == .go)
+    @Test(arguments: ["return", "tab return", "cmd+return", "shift+return", "space", "cmd+q", "cmd+w", "shift+cmd+w",
+                      "tab tab", "cmd+s", "shift+cmd+n", "escape", "delete"])
+    func everydayKeysGo(_ keys: String) {
+        #expect(check(keys) == .go)
     }
 
     @Test func searchFieldsAreKnownByRoleOrName() {
@@ -87,7 +70,7 @@ struct MenuPolicyTests {
     @Test(arguments: [["Chrome", "Quit Google Chrome"], ["File", "Close Window"], ["File", "Revert To", "Last Saved"],
                       ["Edit", "Delete"], ["Finder", "Empty Trash…"], ["History", "Clear Browsing Data…"], ["Message", "Send"]])
     func itemsThatEndOrUndoWorkAsk(_ path: [String]) {
-        #expect(ControlPolicy.check(menu: path).question == "Choose \(path.joined(separator: " › "))?")
+        #expect(ControlPolicy.check(menu: path).question == path.last, "the card's title is the item's own name")
     }
 
     @Test(arguments: [["Notes", "Services", "New Terminal at Folder"], ["Edit", "AutoFill", "Passwords…"], ["Chrome", "Log Out Riya…"],

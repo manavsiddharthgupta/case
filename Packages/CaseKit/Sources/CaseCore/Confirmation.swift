@@ -1,12 +1,10 @@
 public struct Confirmation: Sendable, Equatable {
     public var title: String
     public var detail: String?
-    public var action: String
 
-    public init(title: String, detail: String? = nil, action: String) {
+    public init(title: String, detail: String? = nil) {
         self.title = title
         self.detail = detail
-        self.action = action
     }
 }
 

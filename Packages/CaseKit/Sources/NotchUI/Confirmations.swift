@@ -49,7 +49,7 @@ public final class Confirmations {
 
     @discardableResult
     public func answer(spoken: String) -> Bool {
-        guard let current, let yes = SpokenAnswer.parse(spoken, action: current.action) else { return false }
+        guard current != nil, let yes = SpokenAnswer.parse(spoken) else { return false }
         answer(yes)
         return true
     }
@@ -85,10 +85,10 @@ nonisolated enum SpokenAnswer {
     private static let no: Set = ["no", "nope", "nah", "don't", "dont", "stop", "cancel", "deny", "wait", "not"]
     private static let yes: Set = ["yes", "yeah", "yep", "yup", "sure", "ok", "okay", "allow", "confirm", "go", "do"]
 
-    static func parse(_ text: String, action: String) -> Bool? {
+    static func parse(_ text: String) -> Bool? {
         let words = Set(text.lowercased().split { !$0.isLetter && $0 != "'" }.map(String.init))
         if !words.isDisjoint(with: no) { return false }
-        if !words.isDisjoint(with: yes) || words.contains(action.lowercased()) { return true }
+        if !words.isDisjoint(with: yes) { return true }
         return nil
     }
 }

@@ -4,16 +4,16 @@ import Foundation
 import Hands
 
 enum BrowserTools {
-    static func all(confirm: @escaping Confirm) -> [Tool] {
-        [tabs(confirm: confirm)]
+    static var all: [Tool] {
+        [tabs()]
     }
 
-    private static func tabs(confirm: @escaping Confirm) -> Tool {
+    private static func tabs() -> Tool {
         Tool(
             name: "browser_tabs",
             description: "The user's Google Chrome tabs. \"list\" gives each tab's id, title and site, front window first. "
                 + "\"show\" brings one tab to the front; \"close\" closes tabs. List first to get ids. "
-                + "Closing more than one tab asks the user first. Use read_page to read the tab that's showing.",
+                + "Use read_page to read the tab that's showing.",
             schema: Toolbox.schema([
                 "action": ["type": "string", "enum": ["list", "show", "close"]],
                 "tabs": ["type": "array", "items": ["type": "string"], "description": "Tab ids from list, for show and close."],
@@ -34,11 +34,6 @@ enum BrowserTools {
                     return Tool.Result("Showing \(tab.title).")
                 case "close":
                     guard !chosen.isEmpty else { return .error("Say which tabs to close.") }
-                    if chosen.count > 1 {
-                        let titles = chosen.prefix(5).map { "· \($0.title.shortened(to: 80))" }.joined(separator: "\n")
-                        let asked = Confirmation(title: "Close \(chosen.count) Chrome tabs?", detail: titles, action: "Close")
-                        guard await confirm(asked) else { return .error("The user said no, so the tabs are still open.") }
-                    }
                     for tab in chosen { try await Chrome.close(tab) }
                     return Tool.Result(chosen.count == 1 ? "Closed \(chosen[0].title)." : "Closed \(chosen.count) tabs.")
                 default:

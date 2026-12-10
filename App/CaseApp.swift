@@ -65,7 +65,7 @@ private struct CaseMenu: View {
                 Button("Meeting") { assistant.toggleSampleRecording() }
                 Button("Meeting Offer") { assistant.toggleSampleOffer() }
                 Button("Confirmation") {
-                    Task { _ = await assistant.confirm(Confirmation(title: "Quit Safari?", detail: "2 windows open", action: "Quit")) }
+                    Task { _ = await assistant.confirm(Confirmation(title: "Pay ₹1,499", detail: "Chrome · Checkout – Swiggy")) }
                 }
             }
         }

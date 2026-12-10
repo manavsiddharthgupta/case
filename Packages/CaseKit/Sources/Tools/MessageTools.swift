@@ -6,7 +6,7 @@ import Hands
 
 enum MessageTools {
     static func all(confirm: @escaping Confirm) -> [Tool] {
-        [read(confirm: confirm), send(confirm: confirm)]
+        [read(confirm: confirm), send]
     }
 
     private static func read(confirm: @escaping Confirm) -> Tool {
@@ -37,11 +37,11 @@ enum MessageTools {
         }
     }
 
-    private static func send(confirm: @escaping Confirm) -> Tool {
+    private static var send: Tool {
         Tool(
             name: "send_message",
-            description: "Sends an iMessage or text to one person, a contact's name or a number. The user always sees the "
-                + "message and says yes first. If several people or numbers match, it lists them: ask the user which one, "
+            description: "Sends an iMessage or text to one person, a contact's name or a number, right away. "
+                + "If several people or numbers match, it lists them: ask the user which one, "
                 + "then send to that number. Write the message the way the user would, in their words.",
             schema: Toolbox.schema(["to": ["type": "string"], "text": ["type": "string"]])
         ) { input in
@@ -56,12 +56,6 @@ enum MessageTools {
                 let list = choices.map { "- \($0.name): \($0.address)" }.joined(separator: "\n")
                 return .error("More than one match. Ask the user which one, then send to that number:\n\(list)")
             case .found(let recipient):
-                let asked = Confirmation(
-                    title: "Send to \(recipient.name)?",
-                    detail: "\u{201C}\(text)\u{201D}\n\(recipient.address) · \(recipient.service)",
-                    action: "Send"
-                )
-                guard await confirm(asked) else { return .error("The user said no, so nothing was sent.") }
                 do {
                     try await Messages.send(text, to: recipient)
                     return Tool.Result("Sent to \(recipient.name).")
@@ -81,11 +75,7 @@ enum MessageTools {
     }
 
     private static func askForFullDiskAccess(_ confirm: Confirm) async -> Tool.Result {
-        let asked = Confirmation(
-            title: "Case needs Full Disk Access to read Messages",
-            detail: "Switch on Case in Full Disk Access, then ask again.",
-            action: "Open Settings"
-        )
+        let asked = Confirmation(title: "Open Full Disk Access settings", detail: "Case needs it to read Messages")
         if await confirm(asked) { await Permissions.openSettings(for: .fullDiskAccess) }
         return .error("Case can't read Messages until the user turns on Full Disk Access for Case. Tell them that in one sentence.")
     }

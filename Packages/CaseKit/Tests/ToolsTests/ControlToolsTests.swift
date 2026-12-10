@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 @testable import Hands
 @testable import Tools
@@ -92,5 +93,25 @@ struct ClickInputTests {
     @Test func halfASpotIsRefused() async {
         let result = await click.run(["x": 10, "name": "Riya"])
         #expect(result.isError && result.text.contains("either"))
+    }
+}
+
+struct ApprovalCardTextTests {
+    @Test func shortcutsAreWrittenWithMacSymbols() {
+        #expect(ControlTools.symbols("cmd+delete") == "⌘Delete")
+        #expect(ControlTools.symbols("shift+cmd+delete") == "⇧⌘Delete")
+        #expect(ControlTools.symbols("option+cmd+delete") == "⌥⌘Delete")
+    }
+
+    @Test func thePlaceIsTheAppAndItsWindow() {
+        let finder = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }
+        #expect(ControlTools.place(finder, window: "Downloads") == "Finder · Downloads")
+        #expect(ControlTools.place(finder, window: "Finder") == "Finder", "no name twice")
+        #expect(ControlTools.place(finder, window: "  ") == "Finder")
+        #expect(ControlTools.place(finder, window: nil) == "Finder")
+        #expect(ControlTools.place(nil, window: "Checkout – Swiggy") == "Checkout – Swiggy")
+        #expect(ControlTools.place(nil, window: nil) == nil)
+        let long = ControlTools.place(nil, window: String(repeating: "Amazon checkout ", count: 10)) ?? ""
+        #expect(long.count <= 61)
     }
 }

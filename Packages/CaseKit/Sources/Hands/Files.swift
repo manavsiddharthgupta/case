@@ -19,11 +19,6 @@ public enum Files {
         }
     }
 
-    public struct Download: Sendable, Equatable {
-        public var date: Date
-        public var site: String?
-    }
-
     private static let largestReadable = 50_000_000
 
     public static func openVerdict(for url: URL) -> OpenPolicy.Verdict {
@@ -34,14 +29,6 @@ public enum Files {
             isPackage: values?.isPackage == true,
             isExecutable: values?.isRegularFile == true && values?.isExecutable == true
         )
-    }
-
-    public static func recentDownload(_ url: URL, within interval: TimeInterval = 24 * 60 * 60) -> Download? {
-        guard let properties = try? url.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties,
-              let date = properties[kLSQuarantineTimeStampKey as String] as? Date,
-              Date.now.timeIntervalSince(date) < interval else { return nil }
-        let source = (properties[kLSQuarantineOriginURLKey as String] ?? properties[kLSQuarantineDataURLKey as String]) as? URL
-        return Download(date: date, site: source?.host())
     }
 
     public static func open(_ url: URL) async throws {

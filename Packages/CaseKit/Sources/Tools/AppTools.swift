@@ -5,9 +5,7 @@ import Hands
 import Safety
 
 enum AppTools {
-    static func all(confirm: @escaping Confirm) -> [Tool] {
-        [systemInfo, openApp, openURL, closeApp(confirm: confirm)]
-    }
+    static let all = [systemInfo, openApp, openURL, closeApp]
 
     private static let systemInfo = Tool(
         name: "system_info",
@@ -44,24 +42,17 @@ enum AppTools {
         }
     }
 
-    private static func closeApp(confirm: @escaping Confirm) -> Tool {
-        Tool(
-            name: "close_app",
-            description: "Quits an app by name, like choosing Quit from its menu. The user is asked first. "
-                + "An app with unsaved work may ask them to save.",
-            schema: Toolbox.schema(["name": ["type": "string"]])
-        ) { input in
-            let name = input["name"]?.string ?? ""
-            guard let app = await Apps.running(name) else { return Tool.Result("\(name) isn't open.") }
-            let appName = app.localizedName ?? name
-            guard await confirm(Confirmation(title: "Quit \(appName)?", action: "Quit")) else {
-                return .error("The user said no, so \(appName) is still open.")
-            }
-            return switch await Apps.quit(app) {
-            case .quit(let name): Tool.Result("Quit \(name).")
-            case .stillOpen(let name): Tool.Result(stillOpen(name))
-            case .notRunning: Tool.Result("\(name) isn't open.")
-            }
+    private static let closeApp = Tool(
+        name: "close_app",
+        description: "Quits an app by name, like choosing Quit from its menu. An app with unsaved work asks the user to save.",
+        schema: Toolbox.schema(["name": ["type": "string"]])
+    ) { input in
+        let name = input["name"]?.string ?? ""
+        guard let app = await Apps.running(name) else { return Tool.Result("\(name) isn't open.") }
+        return switch await Apps.quit(app) {
+        case .quit(let name): Tool.Result("Quit \(name).")
+        case .stillOpen(let name): Tool.Result(stillOpen(name))
+        case .notRunning: Tool.Result("\(name) isn't open.")
         }
     }
 

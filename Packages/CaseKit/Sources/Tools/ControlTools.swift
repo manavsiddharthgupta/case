@@ -53,7 +53,7 @@ enum ControlTools {
             description: "Clicks a control by its number from list_controls, without moving the user's pointer. For "
                 + "something with no number, like a chat in a list or a spot in a canvas, give x and y instead: its "
                 + "middle in pixels in the latest picture of the window, with name saying what's there (\"Riya's chat\"). "
-                + "Buttons that send, pay, buy, delete, submit or sign out ask the user first.",
+                + "Buttons that send, pay, order, book, subscribe or delete ask the user first.",
             schema: Toolbox.schema([
                 "number": ["type": "integer"], "x": ["type": "number"], "y": ["type": "number"], "name": ["type": "string"],
                 "app": TargetApp.input,
@@ -74,7 +74,8 @@ enum ControlTools {
 
     private static func clickNumber(_ number: Int, confirm: Confirm) async -> Tool.Result {
         guard let label = Control.label(of: number) else { return .error(ScreenError.staleControl.localizedDescription) }
-        if let stop = await stopped(by: ControlPolicy.check(press: label), clicking: label, confirm: confirm) { return stop }
+        let place = place(Control.appOfList(), window: Control.windowTitleOfList())
+        if let stop = await stopped(by: ControlPolicy.check(press: label), clicking: label, in: place, confirm: confirm) { return stop }
         do {
             try await Control.click(number)
             return await afterAction("Clicked \(label.isEmpty ? "it" : label).", in: Control.appOfList(), settling: true)
@@ -87,7 +88,8 @@ enum ControlTools {
         do {
             let app = try await spotApp(named: app)
             let spot = try await Control.spot(point, in: app)
-            if let stop = await stopped(by: ControlPolicy.check(press: [name, spot.label]), clicking: name, confirm: confirm) {
+            let verdict = ControlPolicy.check(press: [name, spot.label])
+            if let stop = await stopped(by: verdict, clicking: name, in: place(app, window: spot.windowTitle), confirm: confirm) {
                 return stop
             }
             try await Control.click(spot)
@@ -102,11 +104,25 @@ enum ControlTools {
         return try await TargetApp.named(name)
     }
 
-    private static func stopped(by verdict: ControlPolicy.Verdict, clicking label: String, confirm: Confirm) async -> Tool.Result? {
+    private static func stopped(by verdict: ControlPolicy.Verdict, clicking label: String, in place: String?,
+                                confirm: Confirm) async -> Tool.Result? {
         if let reason = verdict.refusal { return .error(reason) }
-        guard let question = verdict.question else { return nil }
-        let said = await confirm(Confirmation(title: question, action: "Click"))
+        guard let title = verdict.question else { return nil }
+        let said = await confirm(Confirmation(title: title, detail: place))
         return said ? nil : .error("The user said no, so Case didn't click \(label.isEmpty ? "it" : label).")
+    }
+
+    static func place(_ app: NSRunningApplication?, window: String?) -> String? {
+        let name = app?.localizedName
+        let window = window?.trimmingCharacters(in: .whitespaces).shortened(to: 60)
+        let parts = [name, window?.isEmpty == false && window != name ? window : nil].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    static func symbols(_ combo: String) -> String {
+        let marks = ["ctrl": "⌃", "option": "⌥", "shift": "⇧", "cmd": "⌘"]
+        let parts = combo.split(separator: "+").map(String.init)
+        return parts.dropLast().map { marks[$0] ?? $0 }.joined() + (parts.last?.capitalized ?? "")
     }
 
     private static let fill = Tool(
@@ -136,8 +152,7 @@ enum ControlTools {
             name: "press_keys",
             description: "Presses keys in an app, in order, without touching the user's keyboard: like \"tab\", \"down down return\", "
                 + "\"cmd+s\" or \"shift+cmd+n\". They go to whatever has focus in that app, like the field fill just used. "
-                + "Return asks the user first unless it's in a search field, and Space unless it's in a text field; "
-                + "so do shortcuts that quit, close, delete or send. For words, give text instead of keys: it's typed "
+                + "Shortcuts that delete, like cmd+delete, ask the user first. For words, give text instead of keys: it's typed "
                 + "exactly as written, capitals and all, into the field or box that has focus, like a document after "
                 + "File > New. A new line in text starts a new line in a box without sending.",
             schema: Toolbox.schema(["keys": ["type": "string"], "text": ["type": "string"], "app": TargetApp.input],
@@ -156,11 +171,12 @@ enum ControlTools {
             do {
                 let app = try await TargetApp.named(input["app"]?.string)
                 let written = combos.map(\.description).joined(separator: " ")
-                let verdict = ControlPolicy.check(keys: combos.map(\.description), focus: Control.focus(in: app))
+                let verdict = ControlPolicy.check(keys: combos.map(\.description))
                 if let reason = verdict.refusal { return .error(reason) }
-                if let question = verdict.question {
-                    let detail = "\(written) in \(app.localizedName ?? "the app")"
-                    guard await confirm(Confirmation(title: question, detail: detail, action: "Press")) else {
+                if let title = verdict.question {
+                    let keys = combos.map { symbols($0.description) }.joined(separator: " ")
+                    let detail = [app.localizedName, keys].compactMap(\.self).joined(separator: " · ")
+                    guard await confirm(Confirmation(title: title, detail: detail)) else {
                         return .error("The user said no, so Case didn't press them.")
                     }
                 }
@@ -202,8 +218,9 @@ enum ControlTools {
                     guard isEnabled else { return .error(MenuError.dimmed(found).localizedDescription) }
                     let verdict = ControlPolicy.check(menu: found)
                     if let reason = verdict.refusal { return .error(reason) }
-                    if let question = verdict.question {
-                        guard await confirm(Confirmation(title: question, detail: app.localizedName, action: "Choose")) else {
+                    if let title = verdict.question {
+                        let detail = [app.localizedName, Control.written(found)].compactMap(\.self).joined(separator: " · ")
+                        guard await confirm(Confirmation(title: title, detail: detail)) else {
                             return .error("The user said no, so Case didn't choose \(Control.written(found)).")
                         }
                     }

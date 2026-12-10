@@ -56,7 +56,7 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 - **Never:** secrets (SSH and GPG keys, `.env`, certificates, password-manager exports, wallets, cloud credentials),
   hidden files, the rest of `~/Library`, and system folders. Judged after following symlinks, in any letter case.
 - **Skipped as noise:** dependencies and build output (`node_modules`, `DerivedData`, lowercase `build`), logs, databases.
-- **Opening** refuses anything that runs, installs or redirects (`OpenPolicy`); fresh downloads ask first.
+- **Opening** refuses anything that runs, installs or redirects (`OpenPolicy`).
 - **Reading** refuses files containing private keys and hides bank account, card and social security numbers (`IDNumbers`).
 - **Passwords written out** in a file or on screen ("Password - …", PINs, seed phrases, private keys) are replaced
   with `[hidden by Case]` before Claude sees the text (`Redaction`).
@@ -119,10 +119,10 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     Space, and only appears where the app Case is using is the one showing; the user's own pointer stays theirs.
   - When a window has more than 150 controls, the ones showing are listed first, so a long page's header and
     sidebar don't crowd out the rows the user scrolled to.
-  - Safety (`ControlPolicy`): buttons and menu items that send, pay, buy, delete, submit or sign out ask first, and
-    so do menu items that quit, close, revert or clear; Services and password menu items are never chosen;
-    Return asks unless it's in a search field (and Space unless it's in a text field) before any key that moves
-    focus; Return with a modifier, ⌘Q, ⌘W and ⌘⌫ ask; Shut Down, Restart, Sleep, Lock Screen, Force
+  - Safety (`ControlPolicy`, `ClickPolicy`): buttons and menu items with send, pay, purchase, order, checkout,
+    book, subscribe, unsubscribe, delete, remove, trash or discard in their name ask first, and so do menu items
+    that quit, close, revert, clear or replace; Services and password menu items are never chosen; of keys, only
+    ⌘⌫, ⌥⌘⌫ and ⇧⌘⌫ ask (Return, Space, ⌘Q and ⌘W just go); Shut Down, Restart, Sleep, Lock Screen, Force
     Quit and logging out of the Mac are never pressed; Passwords, Keychain Access and the Settings panes that hand
     out permissions are off limits. Password fields are never read or typed into. Esc stops Case between steps.
 - **`screenshot`** and **`record_screen`** (`ScreenCapture.swift`) save a file when the user asks for one, named like
@@ -134,8 +134,19 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   "Recording saved" notice with its length and folder. It's never copied, sent to Claude or noted.
 - **`browser_tabs`** uses Chrome's own scripting through `osascript`; incognito windows are left out.
 - **`read_messages`** reads `~/Library/Messages/chat.db` read-only, which needs Full Disk Access. **`send_message`**
-  goes through the Messages app and always shows the message to approve first. Names come from Contacts.
+  goes through the Messages app and sends right away. Names come from Contacts.
 - Screen text, controls and message text never go into the activity log; only their length does.
+
+## The approval card
+
+- Before a careful step, Case shows a card under the question (`Confirmation`, `ConfirmView`): a title saying what
+  will happen in the app's own words ("Pay ₹1,499", "Close Window", "Delete"), and one grey line saying where (the
+  app and window, the menu path, or the shortcut). It always has the same two buttons, **Cancel** and **Allow**.
+  Return (after half a second) or saying "allow" or "yes" allows; Esc or saying "cancel" or "no" cancels; no answer
+  in 2 minutes, or a new question, cancels.
+- It shows only for the careful buttons, menu items and shortcuts above, and for opening Full Disk Access
+  settings. Sending an iMessage, quitting an app (its own "Save changes?" still shows), opening a file, closing
+  Chrome tabs and deleting a reminder don't ask.
 
 ## Keys in the notch
 
@@ -160,7 +171,7 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   `WindowPieces.swift`. Esc in a search field clears it; Esc on Memory closes the open person or app.
 - **Chat** is the same conversation as the notch: what's asked in either shows in both. A question asked in the
   window leaves the notch closed. Esc and Return typed in the window are the window's: Esc doesn't end the chat,
-  and Return never says yes to a confirmation in the notch (click it instead). A new chat starts with a greeting
+  and Return never says yes to an approval card in the notch (click it instead). A new chat starts with a greeting
   and the box in the middle, and three questions under it from the user's notes (`NoteQuestions`): Claude (haiku,
   no tools) reads the last 30 days of notes and anything coming up, with secrets hidden, and suggests five, best
   first, like "Is the CartRoute migration due?". The first three that are short enough for the row and name only
@@ -250,4 +261,4 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 
 - **At a time** (`add_reminder`): saved in Apple's Reminders, in your default list, with an alarm, so it goes off
   with the Mac asleep and shows on the iPhone and Watch. A day with no time means 9:00. It can repeat.
-- `list_reminders` shows what's open; `finish_reminder` marks one done or deletes it. Deleting from Reminders asks first.
+- `list_reminders` shows what's open; `finish_reminder` marks one done or deletes it.

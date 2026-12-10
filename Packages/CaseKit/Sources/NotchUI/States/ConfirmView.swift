@@ -13,24 +13,24 @@ struct ConfirmView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(confirmation.title).font(Theme.title).foregroundStyle(Theme.ink)
                     if let detail = confirmation.detail {
-                        Text(detail).font(Theme.detail).foregroundStyle(Theme.muted).lineLimit(3)
+                        Text(detail).font(Theme.detail).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                 }
             }
             HStack(spacing: 8) {
                 HStack(spacing: 5) {
                     Kbd("↩")
-                    Text(confirmation.action.lowercased())
+                    Text("allow")
                     Kbd("esc")
-                    Text("no · or hold")
+                    Text("cancel · or hold")
                     Kbd("⌥⌘")
                 }
                 .font(Theme.detail)
                 .foregroundStyle(Theme.muted)
                 .opacity(acceptsReturn ? 1 : 0.6)
                 Spacer()
-                Button("Deny") { onAnswer(false) }.buttonStyle(.ghost)
-                Button(confirmation.action) { onAnswer(true) }.buttonStyle(.primary)
+                Button("Cancel") { onAnswer(false) }.buttonStyle(.ghost)
+                Button("Allow") { onAnswer(true) }.buttonStyle(.primary)
             }
         }
     }
