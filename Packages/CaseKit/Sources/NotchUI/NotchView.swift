@@ -16,7 +16,7 @@ struct NotchView: View {
     @State private var leaving: Task<Void, Never>?
 
     private var isResting: Bool {
-        model.mode == .resting && confirmations.current == nil && model.reminder == nil && model.meetingNotes == nil
+        model.mode == .resting && confirmations.current == nil && model.meetingNotes == nil
     }
     private var showsWings: Bool { isResting && model.recording != nil && !pointing }
     private var showsOffer: Bool { isResting && model.offer != nil && model.recording == nil }
@@ -59,7 +59,6 @@ struct NotchView: View {
         .onGeometryChange(for: CGSize.self, of: \.size, action: onSize)
         .animation(Theme.motion, value: model.mode)
         .animation(Theme.motion, value: confirmations.current)
-        .animation(Theme.motion, value: model.reminder)
         .animation(Theme.motion, value: model.recording)
         .animation(Theme.motion, value: pointing)
         .animation(Theme.motion, value: model.offer)
@@ -94,17 +93,13 @@ struct NotchView: View {
             }
             if let card = model.meetingNotes {
                 MeetingNotesCardView(card: card, onOpen: model.onOpenMeetingNotes)
-                if model.reminder != nil || model.mode != .resting || confirmations.current != nil { Divider().overlay(Theme.line) }
-            }
-            if let card = model.reminder {
-                ReminderView(card: card, onSnooze: { model.onReminderSnooze(card.id) }, onDone: { model.onReminderDone(card.id) })
                 if model.mode != .resting || confirmations.current != nil { Divider().overlay(Theme.line) }
             }
             switch model.mode {
             case .resting: EmptyView()
             case .listening, .typing, .conversation: ChatCard(model: model)
             case .hint(let text): HintView(text: text)
-            case .notice(let notice): NoticeView(notice: notice, onUndo: model.onNoticeUndo)
+            case .notice(let notice): NoticeView(notice: notice)
             case .setup(let setup): SetupView(setup: setup, onButton: model.onSetup)
             }
             if let confirmation = confirmations.current {

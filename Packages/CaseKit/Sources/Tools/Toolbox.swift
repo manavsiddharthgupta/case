@@ -1,19 +1,17 @@
 import Brain
-import Capture
 import CaseCore
 import Foundation
 import Hands
 import Meetings
 import Notes
-import Reminders
 import Safety
 
 public enum Toolbox {
-    public static func tools(notes: NotesStore?, places: FilePlaces? = nil, reminders: ReminderBook?, meetings: MeetingStore? = nil,
+    public static func tools(notes: NotesStore?, meetings: MeetingStore? = nil,
                              confirm: @escaping Confirm) -> [Tool] {
         let tools = [AppTools.all, FileTools.all, BrowserTools.all, ControlTools.all, MessageTools.all].flatMap { $0(confirm) } + PageTools.all
             + CaptureTools.all
-        let memory = (notes.map { NoteTools.all(notes: $0, places: places) } ?? []) + ReminderTools.all(book: reminders, confirm: confirm)
+        let memory = (notes.map { NoteTools.all(notes: $0) } ?? []) + ReminderTools.all(confirm: confirm)
             + (meetings.map(MeetingTools.all) ?? [])
         return (tools + memory).map(recorded)
     }
@@ -72,8 +70,7 @@ public enum Toolbox {
         case "remove_note": "Removing a note"
         case "search_notes": "Searching your notes"
         case "day": "Reading your notes"
-        case "records": "Checking your records"
-        case "add_reminder", "add_smart_reminder": "Setting a reminder"
+        case "add_reminder": "Setting a reminder"
         case "list_reminders": "Checking your reminders"
         case "finish_reminder": "Updating a reminder"
         case "find_meetings": "Looking through your meetings"

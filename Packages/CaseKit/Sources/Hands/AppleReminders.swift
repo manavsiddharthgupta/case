@@ -6,6 +6,26 @@ public enum AppleReminders {
         public var title: String
         public var due: Date?
         public var isRepeating: Bool
+        public var isDone = false
+        public var body: String?
+        public var isAllDay = false
+
+        public init(id: String, title: String, due: Date? = nil, isRepeating: Bool = false, isDone: Bool = false, body: String? = nil,
+                    isAllDay: Bool = false) {
+            self.id = id
+            self.title = title
+            self.due = due
+            self.isRepeating = isRepeating
+            self.isDone = isDone
+            self.body = body
+            self.isAllDay = isAllDay
+        }
+
+        public func isLate(at now: Date = .now, calendar: Calendar = .current) -> Bool {
+            guard !isDone, let due else { return false }
+            guard isAllDay else { return due < now }
+            return calendar.startOfDay(for: due) < calendar.startOfDay(for: now)
+        }
     }
 
     public enum Repeat: String, Sendable, CaseIterable {
@@ -26,21 +46,26 @@ public enum AppleReminders {
         }
     }
 
+    public static var isAllowed: Bool { EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }
+
     public static let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders")!
 
     @concurrent
-    public static func add(_ title: String, at due: Date, repeating: Repeat? = nil, notes: String? = nil, url: URL? = nil,
+    public static func add(_ title: String, at due: Date?, repeating: Repeat? = nil, body: String? = nil, caseNote: String? = nil, url: URL? = nil,
                            calendar: Calendar = .current) async throws -> Item {
         let store = try await allowedStore()
         guard let list = store.defaultCalendarForNewReminders() else { throw Failure.noList }
         let reminder = EKReminder(eventStore: store)
         reminder.calendar = list
         reminder.title = title
-        reminder.notes = notes
+        let text = [body, caseNote.map(caseNoteTag)].compactMap(\.self).joined(separator: "\n\n")
+        reminder.notes = text.isEmpty ? nil : text
         reminder.url = url
-        reminder.dueDateComponents = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: due)
-        reminder.addAlarm(EKAlarm(absoluteDate: due))
-        if let repeating { reminder.addRecurrenceRule(rule(repeating)) }
+        if let due {
+            reminder.dueDateComponents = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: due)
+            reminder.addAlarm(EKAlarm(absoluteDate: due))
+            if let repeating { reminder.addRecurrenceRule(rule(repeating)) }
+        }
         try store.save(reminder, commit: true)
         return item(reminder)
     }
@@ -57,11 +82,46 @@ public enum AppleReminders {
         return items.sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
     }
 
+    // Reminders' ids can change after a full iCloud sync, so a reminder made for a note also carries the note's id.
     @concurrent
-    public static func complete(_ id: String) async throws -> Item {
+    public static func forNotes(_ ids: [String: String]) async throws -> [String: Item] {
+        let store = try await allowedStore()
+        var found: [String: Item] = [:]
+        var missing: [String: String] = [:]
+        for (note, id) in ids {
+            if let reminder = store.calendarItem(withIdentifier: id) as? EKReminder { found[note] = item(reminder) } else { missing[caseNoteTag(note)] = note }
+        }
+        guard !missing.isEmpty else { return found }
+        let all = await withCheckedContinuation { continuation in
+            store.fetchReminders(matching: store.predicateForReminders(in: nil)) { reminders in
+                continuation.resume(returning: (reminders ?? []).map(item))
+            }
+        }
+        for reminder in all {
+            guard let marked = reminder.body.flatMap({ text in missing.keys.first { text.contains($0) } }), let note = missing[marked] else { continue }
+            found[note] = reminder
+        }
+        return found
+    }
+
+    @concurrent
+    public static func doneToday(calendar: Calendar = .current) async throws -> [Item] {
+        let store = try await allowedStore()
+        let predicate = store.predicateForCompletedReminders(withCompletionDateStarting: calendar.startOfDay(for: .now), ending: nil, calendars: nil)
+        return await withCheckedContinuation { continuation in
+            store.fetchReminders(matching: predicate) { reminders in
+                let done = (reminders ?? []).sorted { ($0.completionDate ?? .distantPast) > ($1.completionDate ?? .distantPast) }
+                continuation.resume(returning: done.map(item))
+            }
+        }
+    }
+
+    @concurrent
+    public static func complete(_ id: String, done: Bool = true) async throws -> Item {
         let store = try await allowedStore()
         guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder else { throw Failure.notFound }
-        reminder.isCompleted = true
+        guard reminder.isCompleted != done else { return item(reminder) }
+        reminder.isCompleted = done
         try store.save(reminder, commit: true)
         return item(reminder)
     }
@@ -84,9 +144,13 @@ public enum AppleReminders {
     }
 
     private static func item(_ reminder: EKReminder) -> Item {
-        Item(id: reminder.calendarItemIdentifier, title: reminder.title ?? "", due: reminder.dueDateComponents.flatMap(Calendar.current.date),
-             isRepeating: reminder.hasRecurrenceRules)
+        let due = reminder.dueDateComponents
+        return Item(id: reminder.calendarItemIdentifier, title: reminder.title ?? "", due: due.flatMap(Calendar.current.date),
+                    isRepeating: reminder.hasRecurrenceRules, isDone: reminder.isCompleted, body: reminder.notes,
+                    isAllDay: due != nil && due?.hour == nil)
     }
+
+    private static func caseNoteTag(_ note: String) -> String { "From your Case notes (\(note))" }
 
     private static func rule(_ repeating: Repeat) -> EKRecurrenceRule {
         switch repeating {

@@ -3,18 +3,17 @@ import Foundation
 public enum Paths {
     public static let support = override("CASE_SUPPORT") ?? URL.applicationSupportDirectory.appending(path: "Case Next", directoryHint: .isDirectory)
 
-    public static let downloads = override("CASE_DOWNLOADS") ?? URL.downloadsDirectory
-
     public static let agent = support.appending(path: "agent", directoryHint: .isDirectory)
 
     public static let notes = support.appending(path: "notes", directoryHint: .isDirectory)
     public static let notesIndex = support.appending(path: "notes.sqlite")
-    public static let reminders = support.appending(path: "reminders.json")
-    public static let capture = support.appending(path: "capture.json")
-    public static let filePlaces = support.appending(path: "noted-files.json")
     public static let meetings = support.appending(path: "meetings", directoryHint: .isDirectory)
     public static let noteQuestions = support.appending(path: "note-questions.json")
-    public static let aboutYou = support.appending(path: "about-you.md")
+    public static let knows = support.appending(path: "knows", directoryHint: .isDirectory)
+    public static let aboutYou = knows.appending(path: "you.md")
+    public static let people = knows.appending(path: "people.json")
+    public static let appNotes = knows.appending(path: "apps", directoryHint: .isDirectory)
+    public static let forgottenPeople = knows.appending(path: "forgotten.json")
     public static let vocabulary = support.appending(path: "vocabulary.json")
     public static let models = support.appending(path: "models", directoryHint: .isDirectory)
     public static let speakerModels = models.appending(path: "speakers", directoryHint: .isDirectory)

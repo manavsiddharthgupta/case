@@ -1,7 +1,7 @@
 import Brain
 import Foundation
 
-public enum AboutYouChange {
+public enum LinesChange {
     public enum Failure: LocalizedError, Equatable {
         case nothingAsked
         case noList
@@ -11,18 +11,18 @@ public enum AboutYouChange {
             switch self {
             case .nothingAsked: "Say what to change."
             case .noList: "Case couldn't make sense of that. Try saying it another way."
-            case .tooMuchGone: "That would have removed most of what Case knows, so nothing was changed. Say which part to remove."
+            case .tooMuchGone: "That would have removed most of this memory, so nothing was changed. Say which part to remove."
             }
         }
     }
 
-    public static func apply(_ request: String, to lines: [String],
+    public static func apply(_ request: String, to lines: [String], about subject: String = "the user",
                              ask: (String, String) async throws -> String = { try await ClaudeCLI.complete($0, instructions: $1) })
         async throws -> [String] {
         let request = request.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !request.isEmpty else { throw Failure.nothingAsked }
         let list = lines.isEmpty ? "(nothing yet)" : lines.map { "- " + $0 }.joined(separator: "\n")
-        let reply = try await ask("The list now:\n\(list)\n\nWhat the user wants changed:\n\(request)", instructions)
+        let reply = try await ask("The list now:\n\(list)\n\nWhat the user wants changed:\n\(request)", instructions(about: subject))
         let changed = parse(reply)
         guard !changed.isEmpty || isAskingToClear(request) else { throw Failure.noList }
         if lines.count >= 4, changed.count < lines.count / 2, !isAskingToRemove(request) { throw Failure.tooMuchGone }
@@ -45,12 +45,13 @@ public enum AboutYouChange {
         isAskingToRemove(request) && request.lowercased().firstMatch(of: /\b(all|everything|sab|whole)\b/) != nil
     }
 
-    public static func newLines(_ after: [String], comparedWith before: [String]) -> Set<String> {
-        Set(after).subtracting(before)
+    public static func rebased(_ changed: [String], from before: [String], onto current: [String]) -> [String] {
+        changed + current.filter { !before.contains($0) && !changed.contains($0) }
     }
 
-    static let instructions = """
-        You keep a short list of facts about the user, which their assistant, Case, reads before every chat. \
+    static func instructions(about subject: String) -> String {
+        """
+        You keep a short list of facts about \(subject), which their assistant, Case, reads before every chat. \
         The user tells you what to change. Make that change and nothing else.
 
         - Reply with the whole list and nothing more: one fact per line, each starting with "- ".
@@ -60,6 +61,7 @@ public enum AboutYouChange {
         - Keep each line short, in the list's style, like "People: Devansh (friend), Saurabh (colleague)".
         - The user may write in Hindi, English or both; write the list in English.
         - Never add a password, PIN or card number to the list.
-        - If the request isn't about the user, or isn't clear, reply with the list unchanged.
+        - If the request isn't about \(subject), or isn't clear, reply with the list unchanged.
         """
+    }
 }

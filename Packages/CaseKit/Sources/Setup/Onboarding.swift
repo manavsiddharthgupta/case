@@ -1,44 +1,9 @@
 import Brain
 import CaseCore
 import Foundation
+import Knowledge
 import NotchUI
 import Safety
-
-public struct AboutYou {
-    static let longest = 2000
-    private let url: URL?
-
-    public init(url: URL? = Paths.aboutYou) {
-        self.url = url
-    }
-
-    public var text: String? {
-        guard let url, let data = try? Data(contentsOf: url) else { return nil }
-        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
-    }
-
-    public var lines: [String] { Self.lines(in: text) }
-
-    static func lines(in text: String?) -> [String] {
-        (text ?? "").split(whereSeparator: \.isNewline).map { line in
-            line.trimmingCharacters(in: .whitespaces).replacing(/^([-*•]|\d+[.)])\s+/, with: "").trimmingCharacters(in: .whitespaces)
-        }
-        .filter { !$0.isEmpty }
-    }
-
-    public func save(lines: [String]) {
-        let kept = lines.map { $0.replacing(/\s*\n\s*/, with: " ").trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        save(kept.map { "- " + $0 }.joined(separator: "\n"))
-    }
-
-    public func save(_ text: String) {
-        guard let url else { return }
-        let kept = String(Redaction.hidingSecrets(in: text).text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.longest))
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data(kept.utf8).write(to: url, options: .atomic)
-    }
-}
 
 public final class Onboarding {
     public struct Session {

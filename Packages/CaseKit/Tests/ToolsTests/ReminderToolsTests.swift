@@ -1,5 +1,4 @@
 import Foundation
-@testable import Reminders
 @testable import Tools
 import Testing
 
@@ -28,12 +27,5 @@ struct ReminderToolsTests {
     @Test(arguments: ["6 pm", "tomorrow", "2026-11-27 25:00", "2026-11-27 18", "2026-13-01", "2026-11-27 18:00 IST", ""])
     func refusesAnythingElse(text: String) {
         #expect(ReminderTools.time(text, calendar: calendar) == nil)
-    }
-
-    @Test func describesWhatEachIsWaitingFor() {
-        #expect(ReminderTools.waitsFor(.appOpens(bundleID: "com.tinyspeck.slackmacgap", name: "Slack")) == "when Slack opens")
-        #expect(ReminderTools.waitsFor(.fileArrives(phrases: ["airtel invoice", "receipt"]))
-            == "when a file named “airtel invoice” or “receipt” lands in Downloads")
-        #expect(ReminderTools.waitsFor(.noReply(name: "Priya", address: "+91", at: date(27, 21))).hasSuffix(" if Priya hasn't replied"))
     }
 }

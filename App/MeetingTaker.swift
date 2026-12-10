@@ -370,7 +370,7 @@ final class MeetingTaker {
         defer { reminding.remove(actionID) }
         let action = notes.actions[index]
         let item = try await AppleReminders.add(action.text, at: action.reminderDate(),
-                                                notes: "From \(notes.title), a meeting Case took notes in.")
+                                                body: "From \(notes.title), a meeting Case took notes in.")
         guard var latest = store.notes(id), let at = latest.actions.firstIndex(where: { $0.id == actionID }) else { return }
         latest.actions[at].reminderID = item.id
         try store.saveNotes(latest, of: id)

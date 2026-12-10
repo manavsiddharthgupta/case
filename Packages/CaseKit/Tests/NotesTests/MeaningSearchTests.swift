@@ -137,6 +137,19 @@ struct MeaningSearchTests {
         #expect(try await setup.store.search("eat").map(\.text) == ["Dinner at Toit"])
     }
 
+    @Test func aChangedNoteGetsANewFingerprint() async throws {
+        let setup = Setup()
+        let entry = try await setup.store.add("Gym membership renewed")
+        await setup.store.embedMissing()
+        try await setup.store.update(entry.id) { $0.text = "Dinner at Toit" }
+        var tries = 0
+        while await !setup.embedder.embedded.contains("Dinner at Toit"), tries < 100 {
+            tries += 1
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(await setup.embedder.embedded.contains("Dinner at Toit"))
+    }
+
     @Test func aNewModelFingerprintsEverythingAgain() async throws {
         let setup = Setup()
         try await setup.store.add("Gym membership renewed")
@@ -261,7 +274,7 @@ struct SummarySearchTests {
 
 struct MergingTests {
     private func note(_ id: String) -> Found {
-        .note(Entry(id: id, at: .now, text: id, record: nil, source: nil))
+        .note(Entry(id: id, at: .now, text: id))
     }
 
     @Test func foundBothWaysComesFirst() {

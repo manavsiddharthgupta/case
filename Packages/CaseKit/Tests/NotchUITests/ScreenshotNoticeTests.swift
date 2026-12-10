@@ -10,8 +10,17 @@ struct ScreenshotNoticeTests {
         NoticeBoard.Screenshot(picture: picture, copiedByCase: copiedByCase, clipboard: clipboard, taken: now - secondsAgo)
     }
 
-    private func file(_ name: String) -> NoticeBoard.SavedFile {
-        NoticeBoard.SavedFile(file: name, title: name, label: "Bill", amount: "₹649", arrived: now)
+    @Test func anEmptyBoardShowsNothing() {
+        var board = NoticeBoard()
+        #expect(board.isEmpty)
+        #expect(board.notice() == nil)
+        #expect(board.lifetime == nil)
+        let shown = board.showNext(isFree: true)
+        let closed = board.clipboardChanged(to: 1, now: now)
+        #expect(!shown)
+        #expect(!closed)
+        board.close()
+        #expect(board.isEmpty)
     }
 
     @Test func aCopiedScreenshotSaysSo() {
@@ -63,39 +72,6 @@ struct ScreenshotNoticeTests {
         #expect(board.isEmpty)
     }
 
-    @Test func aScreenshotGoesInFrontOfAFileNoticeThatThenComesBack() {
-        var board = NoticeBoard()
-        board.saved(file("Airtel bill"))
-        _ = board.showNext(isFree: true)
-        board.screenshot(shot(1))
-        #expect(board.notice(now: now)?.style == .copied)
-        let result5 = board.undo()
-        #expect(result5.isEmpty)
-        board.close()
-        let result6 = board.showNext(isFree: true)
-        #expect(result6)
-        #expect(board.notice(now: now)?.title == "Airtel bill")
-    }
-
-    @Test func aScreenshotGoesInFrontOfALockedFileToo() {
-        var board = NoticeBoard()
-        board.locked("statement.pdf")
-        board.locked("other.pdf")
-        _ = board.showNext(isFree: true)
-        board.screenshot(shot(1))
-        board.close()
-        _ = board.showNext(isFree: true)
-        #expect(board.notice(now: now)?.title == "statement.pdf")
-    }
-
-    @Test func aWaitingScreenshotGoesFirst() {
-        var board = NoticeBoard()
-        board.saved(file("Airtel bill"))
-        board.screenshot(shot(1))
-        _ = board.showNext(isFree: true)
-        #expect(board.notice(now: now)?.style == .copied)
-    }
-
     @Test func somethingElseCopiedClosesTheNotice() {
         var board = NoticeBoard()
         board.screenshot(shot(1))
@@ -127,14 +103,5 @@ struct ScreenshotNoticeTests {
         board.screenshot(shot(1, secondsAgo: 61))
         _ = board.clipboardChanged(to: 1, now: now)
         #expect(board.isEmpty)
-    }
-
-    @Test func aClipboardChangeLeavesFileNoticesAlone() {
-        var board = NoticeBoard()
-        board.saved(file("Airtel bill"))
-        _ = board.showNext(isFree: true)
-        let result11 = board.clipboardChanged(to: 9, now: now)
-        #expect(!result11)
-        #expect(board.notice(now: now)?.title == "Airtel bill")
     }
 }

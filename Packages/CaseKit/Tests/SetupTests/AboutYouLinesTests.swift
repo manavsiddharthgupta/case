@@ -1,4 +1,5 @@
 import Foundation
+import Knowledge
 @testable import Setup
 import Testing
 

@@ -17,17 +17,7 @@ public enum NoteQuestions {
         let recent = relevant(entries, today: today, calendar: calendar)
         guard !recent.isEmpty else { return nil }
         let lines = recent.map { entry in
-            var line = "- \(Day(entry.at, in: calendar)) \(entry.text)"
-            var facts: [String] = []
-            if let record = entry.record {
-                facts.append(record.kind)
-                if let merchant = record.merchant { facts.append(merchant) }
-                if let amount = entry.amountText { facts.append(amount) }
-                if let happens = record.happens { facts.append("on \(happens)") }
-            }
-            if let file = entry.file { facts.append("file \((file.path as NSString).lastPathComponent)") }
-            if !facts.isEmpty { line += " (\(facts.joined(separator: ", ")))" }
-            return line
+            "- \(Day(entry.at, in: calendar))" + (entry.project.map { " [\($0)]" } ?? "") + " \(entry.text)"
         }
         let day = today.start(in: calendar).formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.wide))
         let text = "Today is \(day), \(today).\n\nThe user's notes, newest first:\n" + lines.joined(separator: "\n")
@@ -72,29 +62,16 @@ public enum NoteQuestions {
         guard !recent.isEmpty else { return starters }
         var questions: [String] = []
         func add(_ question: String?) {
-            guard let question, question.count <= longest, !questions.contains(question), questions.count < shown else { return }
+            guard let question, question.count <= longest, !questions.contains(where: { $0.caseInsensitiveCompare(question) == .orderedSame }),
+                  questions.count < shown else { return }
             questions.append(question)
         }
 
-        let due = recent.compactMap { entry in entry.record.flatMap { record in record.happens.map { (entry, record, $0) } } }
-            .filter { $0.2 >= today && ["bill", "payment", "task"].contains($0.1.kind.lowercased()) }
-            .min { $0.2 < $1.2 }
-        if let record = due?.1 {
-            add(record.merchant.map { "When is the \($0) \(record.kind.lowercased()) due?" } ?? "What's due this week?")
+        var projects: [String] = []
+        for project in recent.compactMap(\.project) where !projects.contains(where: { $0.caseInsensitiveCompare(project) == .orderedSame }) {
+            projects.append(project)
         }
-
-        let spent = recent.filter { $0.record?.amount != nil && ["purchase", "payment", "bill"].contains($0.record!.kind.lowercased()) }
-        let shops = Dictionary(grouping: spent.compactMap(\.record?.merchant), by: { $0 }).mapValues(\.count)
-        if let top = shops.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }), top.value >= 2 {
-            add("How much did I spend at \(top.key)?")
-        } else if !spent.isEmpty {
-            add("How much did I spend this month?")
-        }
-
-        if let file = recent.first(where: { $0.file != nil })?.file {
-            let name = ((file.path as NSString).lastPathComponent as NSString).deletingPathExtension
-            add("What's in \(name)?")
-        }
+        for project in projects.prefix(2) { add("Where is \(project) at?") }
 
         let savedToday = recent.contains { Day($0.at, in: calendar) == today }
         add(savedToday ? "What did I save today?" : "What did I save this week?")
@@ -132,7 +109,7 @@ public enum NoteQuestions {
     private static func relevant(_ entries: [Entry], today: Day, calendar: Calendar) -> [Entry] {
         let since = today.adding(-window, in: calendar)
         return entries
-            .filter { Day($0.at, in: calendar) >= since || ($0.record?.happens).map { $0 >= today } == true }
+            .filter { Day($0.at, in: calendar) >= since }
             .sorted { $0.at > $1.at }
             .prefix(mostNotes)
             .map { $0 }
@@ -140,17 +117,17 @@ public enum NoteQuestions {
 
     static let instructions = """
         You suggest the questions shown under the chat box of Case, the user's assistant on their Mac. Case \
-        keeps notes on what the user saves: tasks, plans, bills, bookings, files and pages. The user taps a question \
+        keeps notes on what the user tells it: their work, plans, to-dos and pages they saved; [Name] is the note's \
+        project. The user taps a question \
         to ask it, and Case answers it from these notes.
 
         Write the five questions the user would most want to ask right now about the notes you're given, best first:
         - Each one is about one specific thing in the notes, called by the name the notes use. Never mention \
         anything that isn't in the notes.
-        - Prefer what needs doing soon: something due or happening in the next few days. Then money spent. Then what \
-        a saved file or plan says.
+        - Prefer what needs doing soon, then where a project stands, then what a saved page or plan says.
         - Different topics. Nothing already past and done.
         - Very short: three to six words and under 35 characters, like a search, ending with "?". Shapes, not content: \
-        "When is <thing> due?", "What's in <file>?", "Where is <project> at?".
+        "When is <thing> due?", "Where is <project> at?", "What did I save about <thing>?".
         - Never include a password, PIN, card or account number.
 
         Reply with exactly five lines, each starting with "- ", and nothing else.

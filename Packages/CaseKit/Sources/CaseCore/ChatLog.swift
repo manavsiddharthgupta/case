@@ -15,6 +15,29 @@ public enum ChatLog {
         public var title: String { ChatLog.title(turns.first?.question ?? "") }
     }
 
+    public struct Used: Equatable, Sendable {
+        public enum Kind: String, Sendable {
+            case person, note
+        }
+
+        public var kind: Kind
+        public var title: String
+        public var text: String
+
+        public init(kind: Kind, title: String, text: String) {
+            self.kind = kind
+            self.title = title
+            self.text = text
+        }
+
+        public var json: JSON { ["kind": .string(kind.rawValue), "title": .string(title), "text": .string(text)] }
+
+        init?(_ json: JSON) {
+            guard let kind = json["kind"]?.string.flatMap(Kind.init), let title = json["title"]?.string else { return nil }
+            self.init(kind: kind, title: title, text: json["text"]?.string ?? "")
+        }
+    }
+
     public struct Turn: Identifiable, Equatable, Sendable {
         public enum Status: Equatable, Sendable {
             case unfinished
@@ -30,6 +53,7 @@ public enum ChatLog {
         public var answer = ""
         public var steps: [String] = []
         public var tools: [ToolCall] = []
+        public var used: [Used] = []
         public var status = Status.unfinished
         public var ended: Date?
 
@@ -52,6 +76,13 @@ public enum ChatLog {
         public var input: JSON
         public var reply: String
         public var failed: Bool
+
+        public init(name: String, input: JSON, reply: String, failed: Bool) {
+            self.name = name
+            self.input = input
+            self.reply = reply
+            self.failed = failed
+        }
     }
 
     static let gap: TimeInterval = 20 * 60
@@ -68,7 +99,7 @@ public enum ChatLog {
         var legacyLast: Date?
 
         for entry in entries {
-            guard let event = entry["event"]?.string, ["asked", "answered", "stopped", "failed", "tool"].contains(event),
+            guard let event = entry["event"]?.string, ["asked", "answered", "stopped", "failed", "tool", "looked up"].contains(event),
                   let at = entry["at"]?.string.flatMap({ try? Date($0, strategy: .iso8601) }) else { continue }
             var chatID = entry["chat"]?.string
             var turnID = entry["turn"]?.string
@@ -101,6 +132,8 @@ public enum ChatLog {
             }
             guard let index = chats[chatID]?.turns.lastIndex(where: { $0.id == turnID }) else { continue }
             switch event {
+            case "looked up":
+                chats[chatID]?.turns[index].used = entry["used"]?.array?.compactMap(Used.init) ?? []
             case "tool":
                 chats[chatID]?.turns[index].tools.append(ToolCall(name: entry["name"]?.string ?? "", input: entry["input"] ?? .null,
                                                                   reply: entry["reply"]?.string ?? "", failed: entry["failed"]?.bool ?? false))
@@ -118,11 +151,30 @@ public enum ChatLog {
         return order.compactMap { chats[$0] }.filter { !$0.turns.isEmpty }.sorted { $0.updated > $1.updated }
     }
 
+    public static func learned(in entries: [[String: JSON]]) -> [String: Date] {
+        entries.reduce(into: [:]) { learned, entry in
+            guard entry["event"]?.string == "learned", let chat = entry["chat"]?.string,
+                  let upTo = entry["up to"]?.string.flatMap({ try? Date($0, strategy: .iso8601) }) else { return }
+            learned[chat] = max(learned[chat] ?? .distantPast, upTo)
+        }
+    }
+
+    public static func toLearn(_ chats: [Chat], learned: [String: Date], now: Date, besides current: String?,
+                               within: TimeInterval = 3 * 86400, quietFor: TimeInterval = 60) -> [Chat] {
+        chats.compactMap { chat in
+            guard chat.id != current, chat.updated > now - within, chat.updated < now - quietFor else { return nil }
+            var chat = chat
+            if let upTo = learned[chat.id] { chat.turns = chat.turns.filter { $0.asked > upTo } }
+            return chat.turns.isEmpty ? nil : chat
+        }
+        .sorted { $0.updated < $1.updated }
+    }
+
     public static func delete(_ chat: Chat, files: [URL] = ActivityLog.files()) throws {
         let turns = Set(chat.turns.map(\.id))
         let legacyTimes = chat.turns.first.map { first in first.asked ... (chat.updated) }
         try ActivityLog.remove(in: files) { entry in
-            guard let event = entry["event"]?.string, ["asked", "answered", "stopped", "failed", "tool", "chat ended"].contains(event) else {
+            guard let event = entry["event"]?.string, ["asked", "answered", "stopped", "failed", "tool", "looked up", "chat ended", "learned"].contains(event) else {
                 return false
             }
             if let id = entry["chat"]?.string { return id == chat.id || entry["turn"]?.string.map(turns.contains) == true }

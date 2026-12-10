@@ -14,18 +14,14 @@ final class NotesIndex: Sendable {
         }
         var migrator = DatabaseMigrator()
         migrator.eraseDatabaseOnSchemaChange = true
-        migrator.registerMigration("v1") { db in
+        migrator.registerMigration("notes") { db in
             try db.execute(sql: """
                 CREATE TABLE files (name TEXT PRIMARY KEY, modified REAL NOT NULL);
                 CREATE TABLE entries (
                     id TEXT PRIMARY KEY, file TEXT NOT NULL, at REAL NOT NULL, day TEXT NOT NULL,
-                    text TEXT NOT NULL, source TEXT, hash TEXT NOT NULL,
-                    file_path TEXT, file_from TEXT, file_to TEXT, link TEXT);
+                    text TEXT NOT NULL, source TEXT NOT NULL, hash TEXT NOT NULL,
+                    link TEXT, project TEXT, reminder TEXT);
                 CREATE INDEX entries_day ON entries(day);
-                CREATE TABLE records (
-                    id TEXT PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
-                    kind TEXT NOT NULL, noted TEXT NOT NULL, happens TEXT,
-                    amount TEXT, currency TEXT, merchant TEXT, category TEXT);
                 CREATE VIRTUAL TABLE chunks USING fts5(text, entry UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
                 CREATE TABLE summaries (day TEXT PRIMARY KEY, text TEXT NOT NULL, hash TEXT NOT NULL);
                 -- Keyed by the text, not the note, so a vector outlives reindexing and is shared by equal texts.
@@ -61,19 +57,15 @@ final class NotesIndex: Sendable {
     }
 
     private func insert(_ entry: Entry, file name: String, calendar: Calendar, in db: Database) throws {
-        let day = Day(entry.at, in: calendar).description
-        try db.execute(sql: "INSERT OR REPLACE INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", arguments: [
-            entry.id, name, entry.at.timeIntervalSinceReferenceDate, day, entry.text, entry.source, Self.hash(entry.text),
-            entry.file?.path, entry.file?.covers?.lowerBound.description, entry.file?.covers?.upperBound.description,
-            entry.link?.absoluteString,
+        try db.execute(sql: """
+            INSERT OR REPLACE INTO entries (id, file, at, day, text, source, hash, link, project, reminder)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, arguments: [
+            entry.id, name, entry.at.timeIntervalSinceReferenceDate, Day(entry.at, in: calendar).description, entry.text,
+            entry.source.stored, Self.hash(entry.text), entry.link?.absoluteString, entry.project, entry.reminder,
         ])
+        try db.execute(sql: "DELETE FROM chunks WHERE entry = ?", arguments: [entry.id])
         try db.execute(sql: "INSERT INTO chunks VALUES (?, ?)", arguments: [entry.text, entry.id])
-        if let record = entry.record {
-            try db.execute(sql: "INSERT OR REPLACE INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?)", arguments: [
-                entry.id, record.kind, day, record.happens?.description, record.storedAmount,
-                record.currency, record.merchant, record.category,
-            ])
-        }
     }
 
     func remove(_ name: String) throws {
@@ -106,14 +98,6 @@ final class NotesIndex: Sendable {
         try fetch("WHERE e.id = ?", [id]).first
     }
 
-    func filed(from: Day?, to: Day?) throws -> [Entry] {
-        try fetch("""
-            WHERE e.file_path IS NOT NULL
-              AND (e.file_from <= ? AND e.file_to >= ? OR e.file_from IS NULL AND e.day BETWEEN ? AND ?)
-            ORDER BY COALESCE(e.file_from, e.day), e.at
-            """, [Self.end(to), Self.start(from), Self.start(from), Self.end(to)])
-    }
-
     func entries(from: Day, to: Day) throws -> [Entry] {
         try fetch("WHERE e.day BETWEEN ? AND ? ORDER BY e.at", [from.description, to.description])
     }
@@ -132,21 +116,16 @@ final class NotesIndex: Sendable {
         return ([], false)
     }
 
-    func records(_ filter: RecordFilter, limit: Int) throws -> [Entry] {
-        let date = filter.byHappening ? "COALESCE(r.happens, r.noted)" : "r.noted"
-        var conditions = ["\(date) BETWEEN ? AND ?"]
-        var values: [(any DatabaseValueConvertible)?] = [Self.start(filter.from), Self.end(filter.to)]
-        for (column, value) in [("r.kind", filter.kind), ("r.category", filter.category)] {
-            guard let value else { continue }
-            conditions.append("\(column) = ? COLLATE NOCASE")
-            values.append(value)
+    func projects(except id: String?) throws -> [String] {
+        try database.read { db in
+            try String.fetchAll(db, sql: """
+                SELECT project FROM entries WHERE project IS NOT NULL AND id IS NOT ? GROUP BY project ORDER BY MIN(at)
+                """, arguments: [id])
         }
-        if let merchant = filter.merchant {
-            conditions.append("r.merchant LIKE ?")
-            values.append("%\(merchant)%")
-        }
-        values.append(limit)
-        return try fetch("WHERE \(conditions.joined(separator: " AND ")) ORDER BY \(date), e.at LIMIT ?", StatementArguments(values))
+    }
+
+    func withReminders() throws -> [Entry] {
+        try fetch("WHERE e.reminder IS NOT NULL ORDER BY e.at", [])
     }
 
     // MARK: Meaning
@@ -193,8 +172,8 @@ final class NotesIndex: Sendable {
         try database.read { db in
             let range: StatementArguments = [model, Self.start(from), Self.end(to)]
             let notes = try Row.fetchAll(db, sql: """
-                SELECT e.*, r.kind, r.happens, r.amount, r.currency, r.merchant, r.category, v.vector
-                FROM entries e JOIN vectors v ON v.hash = e.hash AND v.model = ? LEFT JOIN records r ON r.id = e.id
+                SELECT e.*, v.vector
+                FROM entries e JOIN vectors v ON v.hash = e.hash AND v.model = ?
                 WHERE e.day BETWEEN ? AND ?
                 """, arguments: range).map { (Found.note(Self.entry($0)), Self.vector($0["vector"])) }
             let summaries = try Row.fetchAll(db, sql: """
@@ -221,23 +200,22 @@ final class NotesIndex: Sendable {
     private func fetch(_ rest: String, _ arguments: StatementArguments) throws -> [Entry] {
         try database.read { db in
             try Row.fetchAll(db, sql: """
-                SELECT e.*, r.kind, r.happens, r.amount, r.currency, r.merchant, r.category
-                FROM entries e LEFT JOIN records r ON r.id = e.id
+                SELECT e.* FROM entries e
                 \(rest)
                 """, arguments: arguments).map(Self.entry)
         }
     }
 
     private static func entry(_ row: Row) -> Entry {
-        Entry(
+        let link = (row["link"] as String?).flatMap(URL.init(string:))
+        return Entry(
             id: row["id"],
             at: Date(timeIntervalSinceReferenceDate: row["at"]),
             text: row["text"],
-            record: Record(storedKind: row["kind"], happens: row["happens"], amount: row["amount"],
-                           currency: row["currency"], merchant: row["merchant"], category: row["category"]),
-            source: row["source"],
-            file: (row["file_path"] as String?).map { NoteFile(path: $0, covers: NoteFile.covering(from: row["file_from"], to: row["file_to"])) },
-            link: (row["link"] as String?).flatMap(URL.init(string:))
+            source: NoteSource.reading(row["source"], link: link, path: nil),
+            link: link,
+            project: row["project"],
+            reminder: row["reminder"]
         )
     }
 

@@ -9,8 +9,14 @@ public struct DayNotes: Sendable, Equatable {
     public var summary: String?
 }
 
+public enum NoteError: LocalizedError {
+    case empty
+
+    public var errorDescription: String? { "A note needs some words in it." }
+}
+
 public actor NotesStore {
-    public static let endOfDayHour = 23
+    private static let endOfDayHour = 23
     private static let meaningLimit = 8
     private static let fewestToCentre = 20
 
@@ -40,13 +46,18 @@ public actor NotesStore {
     // MARK: Writing
 
     @discardableResult
-    public func add(_ text: String, record: Record? = nil, source: String? = nil, file: NoteFile? = nil, link: URL? = nil) throws -> Entry {
+    public func add(_ text: String, source: NoteSource = .chat, link: URL? = nil, project: String? = nil, reminder: String? = nil,
+                    at: Date? = nil) throws -> Entry {
         let id = String(UUID().uuidString.lowercased().prefix(8))
-        let entry = Entry(id: id, at: now(), text: Self.clean(text), record: record, source: source.map(Self.clean), file: file,
-                          link: link.flatMap(LinkPolicy.forNotes))
-        let name = "\(today).md"
-        var file = read(name) ?? "# \(today.heading(in: calendar))\n\n"
-        if !file.hasSuffix("\n") { file += "\n" }
+        let at = min(at ?? now(), now())
+        let day = Day(at, in: calendar)
+        let link = link.flatMap(LinkPolicy.forNotes)
+        if project != nil { try refresh() }
+        let entry = Entry(id: id, at: at, text: try Self.text(text), source: source == .website && link == nil ? .chat : source, link: link,
+                          project: try existing(project), reminder: reminder)
+        let name = "\(day).md"
+        var file = read(name) ?? "# \(day.heading(in: calendar))\n\n"
+        if file.last?.isNewline != true { file += "\n" }
         try append(entry, as: file + NoteLine.text(of: entry, in: calendar) + "\n", to: name)
         Task { await embedMissing() }
         return entry
@@ -54,30 +65,41 @@ public actor NotesStore {
 
     public func remove(_ id: String) throws -> Entry? {
         try refresh()
-        guard let name = try index.file(of: id), let entry = try index.entry(id), let file = read(name) else { return nil }
-        var lines = file.components(separatedBy: "\n")
-        guard let line = Self.line(of: id, in: lines, file: name) else { return nil }
-        lines.remove(at: line)
-        try write(lines.joined(separator: "\n"), to: name)
+        guard let (name, entry, lines, line) = try find(id) else { return nil }
+        var changed = lines
+        changed.remove(at: line)
+        try write(changed.joined(separator: "\n"), to: name)
         return entry
     }
 
     @discardableResult
-    public func moveFile(of id: String, to path: String) throws -> Entry? {
+    public func update(_ id: String, _ change: (inout Entry) -> Void) throws -> Entry? {
         try refresh()
-        guard let name = try index.file(of: id), var entry = try index.entry(id), entry.file != nil, let file = read(name) else { return nil }
-        var lines = file.components(separatedBy: "\n")
-        guard let line = Self.line(of: id, in: lines, file: name) else { return nil }
-        entry.file?.path = path
-        lines[line] = NoteLine.text(of: entry, in: calendar)
-        try write(lines.joined(separator: "\n"), to: name)
+        guard let (name, before, lines, line) = try find(id) else { return nil }
+        var entry = before
+        change(&entry)
+        entry.id = before.id
+        entry.at = before.at
+        entry.text = try Self.text(entry.text)
+        entry.link = entry.link.flatMap(LinkPolicy.forNotes)
+        entry.project = try existing(entry.project, except: id)
+        var changed = lines
+        changed[line] = NoteLine.text(of: entry, in: calendar)
+        try write(changed.joined(separator: "\n"), to: name)
+        if entry.text != before.text { Task { await embedMissing() } }
         return entry
     }
 
-    private static func line(of id: String, in lines: [String], file name: String) -> Int? {
-        if let line = lines.firstIndex(where: { $0.contains("\"id\":\"\(id)\"") }) { return line }
-        guard id.hasPrefix(name + "-"), let number = Int(id.dropFirst(name.count + 1)), lines.indices.contains(number - 1) else { return nil }
-        return number - 1
+    public func withReminders() throws -> [Entry] {
+        try refresh()
+        return try index.withReminders()
+    }
+
+    private func find(_ id: String) throws -> (name: String, entry: Entry, lines: [String], line: Int)? {
+        guard let name = try index.file(of: id), let day = Self.day(name), let entry = try index.entry(id), let file = read(name) else { return nil }
+        let lines = NoteLine.lines(of: file)
+        let line = NoteLine.numbered(lines, day: day, name: name, calendar: calendar).first { $0.entry.id == id && $0.entry.text == entry.text }
+        return line.map { (name, entry, lines, $0.line) }
     }
 
     // MARK: Reading
@@ -90,6 +112,27 @@ public actor NotesStore {
         let byWords = try words.allWords ? words.entries : numbers(in: query, from: from, to: to, limit: limit)
         return Self.merged([(byWords.map(Found.note), 1), (byMeaning, 1)], limit: limit)
     }
+
+    public func related(_ question: String, limit: Int) async throws -> [Entry] {
+        try refresh()
+        let words = question.lowercased().split { !$0.isLetter && !$0.isNumber }.filter { $0.count > 1 && !Self.stopWords.contains(String($0)) }
+        let byWords = words.isEmpty ? nil : try index.search(words.joined(separator: " "), from: nil, to: nil, limit: limit)
+        let exact = byWords.map { $0.allWords ? $0.entries : [] } ?? []
+        guard let embedder, let vector = await embedder.query(question) else { return Array(exact.prefix(limit)) }
+        let byMeaning = try meaning(vector, with: embedder, from: nil, to: nil, limit: limit)
+        return Self.merged([(exact.map(Found.note), 1), (byMeaning, 1)], limit: limit * 2).compactMap(\.entry).prefix(limit).map(\.self)
+    }
+
+    static let stopWords: Set = [
+        "the", "and", "for", "you", "your", "are", "was", "were", "is", "am", "be", "been", "to", "of", "in", "on", "at", "by", "it", "its",
+        "me", "my", "mine", "we", "our", "us", "he", "she", "they", "them", "his", "her", "their", "this", "that", "these", "those", "an",
+        "what", "whats", "when", "where", "which", "who", "whom", "why", "how", "do", "does", "did", "done", "can", "could", "will", "would",
+        "should", "shall", "may", "might", "have", "has", "had", "get", "got", "tell", "show", "give", "find", "about", "with", "from",
+        "please", "pls", "any", "some", "all", "there", "here", "if", "or", "so", "up", "out", "not", "no", "yes", "ok", "okay", "just",
+        "kya", "kab", "kaha", "kahan", "kaise", "kitna", "kitne", "hai", "hain", "tha", "thi", "ka", "ki", "ke", "ko", "se", "mein",
+        "mera", "meri", "mere", "aur", "bhi", "toh", "na", "nahi", "haan",
+        "remind", "remember", "note", "notes", "save", "check", "look", "search", "know", "batao", "bata",
+    ]
 
     private func meaning(_ question: [Float], with embedder: any Embedder, from: Day?, to: Day?, limit: Int) throws -> [Found] {
         let mean = try centre(of: embedder.model)
@@ -170,16 +213,6 @@ public actor NotesStore {
             let (left, right) = (scores[a.element.id]!, scores[b.element.id]!)
             return left != right ? left > right : a.offset < b.offset
         }.map(\.element).prefix(limit))
-    }
-
-    public func records(_ filter: RecordFilter, limit: Int = 200) throws -> [Entry] {
-        try refresh()
-        return try index.records(filter, limit: limit)
-    }
-
-    public func files(from: Day? = nil, to: Day? = nil) throws -> [Entry] {
-        try refresh()
-        return try index.filed(from: from, to: to)
     }
 
     public func note(_ id: String) throws -> Entry? {
@@ -340,10 +373,20 @@ public actor NotesStore {
         return try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
+    private func existing(_ project: String?, except id: String? = nil) throws -> String? {
+        guard let name = project.map(Self.clean).flatMap({ $0.isEmpty ? nil : String($0.prefix(40)) }) else { return nil }
+        return try index.projects(except: id).first { $0.caseInsensitiveCompare(name) == .orderedSame } ?? name
+    }
+
+    private static func text(_ text: String) throws -> String {
+        let text = clean(text)
+        guard !text.isEmpty else { throw NoteError.empty }
+        return text
+    }
+
     private static func clean(_ text: String) -> String {
-        Redaction.hidingSecrets(in: text).text
-            .split(whereSeparator: \.isNewline).joined(separator: " ")
-            .replacing("<!--", with: "<!-")
-            .trimmingCharacters(in: .whitespaces)
+        var text = Redaction.hidingSecrets(in: text).text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        while text.contains("<!--") { text = text.replacing("<!--", with: "<!-") }
+        return text.trimmingCharacters(in: .whitespaces)
     }
 }

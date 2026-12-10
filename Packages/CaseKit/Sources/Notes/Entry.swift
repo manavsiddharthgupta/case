@@ -4,78 +4,53 @@ public struct Entry: Sendable, Equatable, Identifiable {
     public var id: String
     public var at: Date
     public var text: String
-    public var record: Record?
-    public var source: String?
-    public var file: NoteFile?
+    public var source: NoteSource
     public var link: URL?
+    public var project: String?
+    public var reminder: String?
 
-    public init(id: String, at: Date, text: String, record: Record? = nil, source: String? = nil, file: NoteFile? = nil,
-                link: URL? = nil) {
+    public init(id: String, at: Date, text: String, source: NoteSource = .chat, link: URL? = nil, project: String? = nil,
+                reminder: String? = nil) {
         self.id = id
         self.at = at
         self.text = text
-        self.record = record
         self.source = source
-        self.file = file
         self.link = link
+        self.project = project
+        self.reminder = reminder
     }
 }
 
-public struct NoteFile: Sendable, Equatable {
-    public var path: String
-    public var covers: ClosedRange<Day>?
+public enum NoteSource: Sendable, Equatable {
+    case chat
+    case website
+    case file(String)
 
-    public init(path: String, covers: ClosedRange<Day>? = nil) {
-        self.path = path
-        self.covers = covers
+    var stored: String {
+        switch self {
+        case .chat: "chat"
+        case .website: "website"
+        case .file(let name): "file: " + name
+        }
     }
 
-    public static func covering(from: String?, to: String?) -> ClosedRange<Day>? {
-        guard let from = from.flatMap(Day.init), let to = to.flatMap(Day.init), from <= to else { return nil }
-        return from ... to
+    // Notes written before sources were simplified stored whichever app was in front, or "Downloads — name".
+    static func reading(_ stored: String?, link: URL?, path: String?) -> NoteSource {
+        let stored = stored?.trimmingCharacters(in: .whitespaces) ?? ""
+        if stored == "chat" { return .chat }
+        if stored == "website" { return .website }
+        if stored.hasPrefix("file:") { return .file(stored.dropFirst(5).trimmingCharacters(in: .whitespaces)) }
+        if stored.hasPrefix("Downloads") || path != nil {
+            let name = path.map { ($0 as NSString).lastPathComponent }
+                ?? stored.split(separator: "—", maxSplits: 1).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+            return .file(name)
+        }
+        return link == nil ? .chat : .website
     }
 }
 
-public struct Record: Sendable, Equatable {
-    public var kind: String
-    public var happens: Day?
-    public var amount: Decimal?
-    public var currency: String?
-    public var merchant: String?
-    public var category: String?
-
-    public init(kind: String, happens: Day? = nil, amount: Decimal? = nil, currency: String? = nil, merchant: String? = nil, category: String? = nil) {
-        self.kind = kind
-        self.happens = happens
-        self.amount = amount
-        self.currency = currency
-        self.merchant = merchant
-        self.category = category
-    }
-
-    init?(storedKind kind: String?, happens: String?, amount: String?, currency: String?, merchant: String?, category: String?) {
-        guard let kind else { return nil }
-        self.init(kind: kind, happens: happens.flatMap(Day.init), amount: amount.flatMap { Decimal(string: $0) },
-                  currency: currency, merchant: merchant, category: category)
-    }
-
-    var storedAmount: String? { amount.map { "\($0)" } }
-}
-
-public struct RecordFilter: Sendable {
-    public var kind: String?
-    public var from: Day?
-    public var to: Day?
-    public var byHappening: Bool
-    public var merchant: String?
-    public var category: String?
-
-    public init(kind: String? = nil, from: Day? = nil, to: Day? = nil, byHappening: Bool = false, merchant: String? = nil, category: String? = nil) {
-        self.kind = kind
-        self.from = from
-        self.to = to
-        self.byHappening = byHappening
-        self.merchant = merchant
-        self.category = category
+extension Sequence<Entry> {
+    public var reminderIDs: [String: String] {
+        Dictionary(compactMap { entry in entry.reminder.map { (entry.id, $0) } }, uniquingKeysWith: { first, _ in first })
     }
 }

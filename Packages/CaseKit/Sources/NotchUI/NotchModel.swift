@@ -31,7 +31,6 @@ public final class NotchModel {
     public var level = 0.0
     public var draft = ""
     public var exchanges: [Exchange] = []
-    public var reminder: ReminderCard?
     public var recording: Recording?
     public var meetingLevel = 0.0
     public var offer: MeetingOffer?
@@ -52,9 +51,6 @@ public final class NotchModel {
     public var onRetry: () -> Void = {}
     public var onClose: () -> Void = {}
     public var onSetup: (SetupButton) -> Void = { _ in }
-    public var onReminderDone: (String) -> Void = { _ in }
-    public var onReminderSnooze: (String) -> Void = { _ in }
-    public var onNoticeUndo: () -> Void = {}
     public var lookUpFile: (String) -> FileLookup = { _ in .notAFile }
     public var onOpenFile: (URL) -> Void = { _ in }
 
@@ -73,6 +69,7 @@ public struct Exchange: Equatable, Identifiable {
     public var step: String?
     public var answer = ""
     public var status = Status.working
+    public var used: [ChatLog.Used] = []
 
     public init(question: String) {
         self.question = question
@@ -84,6 +81,7 @@ extension Exchange {
         self.init(question: turn.question)
         answer = turn.answer
         steps = turn.steps
+        used = turn.used
         status = switch turn.status {
         case .done: .done
         case .stopped, .unfinished: .stopped
@@ -110,9 +108,6 @@ public struct FileRef: Equatable, Hashable {
 
 public struct Notice: Equatable {
     public enum Style: Equatable {
-        case saved
-        case removed
-        case problem
         case copied
         case recorded
     }
@@ -128,22 +123,6 @@ public struct Notice: Equatable {
         self.detail = detail
         self.picture = picture
     }
-
-    public static let sample = Notice(.saved, title: "IndiGo BLR → DEL, 12 Dec", detail: "Booking · ₹6,240 · noted")
-}
-
-public struct ReminderCard: Equatable {
-    public var id: String
-    public var title: String
-    public var detail: String
-
-    public init(id: String, title: String, detail: String) {
-        self.id = id
-        self.title = title
-        self.detail = detail
-    }
-
-    public static let sample = ReminderCard(id: "sample", title: "Reply to Priya", detail: "You opened Slack")
 }
 
 public struct Recording: Equatable {

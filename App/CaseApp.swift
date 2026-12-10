@@ -59,17 +59,11 @@ private struct CaseMenu: View {
         }
         Button(menu.isTakingMeetingNotes ? "Stop Meeting Notes" : "Take Meeting Notes") { assistant.meetingNotes() }
         Divider()
-        if let watching = menu.watchesDownloads {
-            Button(watching ? "Pause Watching Downloads" : "Resume Watching Downloads") { assistant.watchDownloads(!watching) }
-            Divider()
-        }
         #if DEBUG
         Menu("Debug") {
             Menu("Show sample") {
-                Button("Saved notice") { assistant.showSample(.notice(.sample)) }
                 Button("Meeting") { assistant.toggleSampleRecording() }
                 Button("Meeting Offer") { assistant.toggleSampleOffer() }
-                Button("Reminder") { assistant.showSampleReminder() }
                 Button("Confirmation") {
                     Task { _ = await assistant.confirm(Confirmation(title: "Quit Safari?", detail: "2 windows open", action: "Quit")) }
                 }

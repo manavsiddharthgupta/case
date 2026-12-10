@@ -6,7 +6,7 @@ import Tools
 
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["CASE_LIVE"] != nil))
 struct LiveFileToolsTests {
-    private let tools = Dictionary(uniqueKeysWithValues: Toolbox.tools(notes: nil, reminders: nil) { _ in false }.map { ($0.name, $0) })
+    private let tools = Dictionary(uniqueKeysWithValues: Toolbox.tools(notes: nil) { _ in false }.map { ($0.name, $0) })
 
     private func call(_ name: String, _ input: JSON) async throws -> Tool.Result {
         try await #require(tools[name]).run(input)

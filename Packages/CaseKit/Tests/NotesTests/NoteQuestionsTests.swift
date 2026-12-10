@@ -11,37 +11,34 @@ struct NoteQuestionsTests {
 
     private let today = Day("2026-12-04")!
 
-    private func note(_ text: String, daysAgo: Int = 0, kind: String? = nil, merchant: String? = nil, amount: Decimal? = nil,
-                      due: Int? = nil, file: String? = nil) -> Entry {
-        let at = today.adding(-daysAgo, in: calendar).at(hour: 10, in: calendar)
-        let record = kind.map { Record(kind: $0, happens: due.map { today.adding($0, in: calendar) }, amount: amount, currency: "INR", merchant: merchant) }
-        return Entry(id: UUID().uuidString, at: at, text: text, record: record, file: file.map { NoteFile(path: "~/Downloads/\($0)") })
+    private func note(_ text: String, daysAgo: Int = 0, project: String? = nil) -> Entry {
+        Entry(id: UUID().uuidString, at: today.adding(-daysAgo, in: calendar).at(hour: 10, in: calendar), text: text, project: project)
     }
 
     private var notes: [Entry] {
         [
-            note("Airtel postpaid bill", daysAgo: 1, kind: "bill", merchant: "Airtel", amount: 649, due: 3),
-            note("Swiggy order", daysAgo: 2, kind: "purchase", merchant: "Swiggy", amount: 312),
-            note("Swiggy order", daysAgo: 5, kind: "purchase", merchant: "Swiggy", amount: 455),
-            note("Uber ride", daysAgo: 6, kind: "purchase", merchant: "Uber", amount: 220),
-            note("Rent agreement for the flat", daysAgo: 9, file: "Rent agreement.pdf"),
+            note("Airtel postpaid bill paid, ₹649", daysAgo: 1),
+            note("The $5 plan is on Prod", daysAgo: 2, project: "CartBook"),
+            note("Push notifications added", daysAgo: 3, project: "CartRoute"),
+            note("The two-email flow is done", daysAgo: 5, project: "CartBook"),
         ]
     }
 
-    @Test func builtFromTheRecords() {
+    @Test func builtFromTheProjects() {
         #expect(NoteQuestions.fallback(notes, today: today, calendar: calendar) == [
-            "When is the Airtel bill due?", "How much did I spend at Swiggy?", "What's in Rent agreement?",
+            "Where is CartBook at?", "Where is CartRoute at?", "What did I save this week?",
         ])
     }
 
-    @Test func nothingDueOrSpentStillAsksAboutTheNotes() {
-        let plain = [note("Idea for the trip to Goa"), note("Call the bank about the card", daysAgo: 2)]
-        #expect(NoteQuestions.fallback(plain, today: today, calendar: calendar) == ["What did I save today?", "What did I save this week?"])
+    @Test func aProjectWrittenInTwoCasesIsAskedAboutOnce() {
+        let notes = [note("The $5 plan is on Prod", project: "CartBook"), note("Two-email flow done", daysAgo: 1, project: "cartbook")]
+        #expect(NoteQuestions.fallback(notes, today: today, calendar: calendar) == ["Where is CartBook at?", "What did I save today?",
+                                                                                     "What did I save this week?"])
     }
 
-    @Test func aBillAlreadyPastIsntAskedAbout() {
-        let past = [note("Electricity bill", daysAgo: 20, kind: "bill", merchant: "Tata Power", amount: 1200, due: -10)]
-        #expect(!NoteQuestions.fallback(past, today: today, calendar: calendar).contains { $0.contains("due") })
+    @Test func noProjectsStillAsksAboutTheNotes() {
+        let plain = [note("Idea for the trip to Goa"), note("Call the bank about the card", daysAgo: 2)]
+        #expect(NoteQuestions.fallback(plain, today: today, calendar: calendar) == ["What did I save today?", "What did I save this week?"])
     }
 
     @Test func noNotesTeachesWhatCaseDoes() {
@@ -51,18 +48,11 @@ struct NoteQuestionsTests {
         #expect(NoteQuestions.input(old, today: today, calendar: calendar) == nil, "only the last month is read")
     }
 
-    @Test func claudeIsShownTheFactsAndTheDay() throws {
+    @Test func claudeIsShownTheNotesAndTheDay() throws {
         let input = try #require(NoteQuestions.input(notes, today: today, calendar: calendar))
         #expect(input.hasPrefix("Today is Friday, 2026-12-04."))
-        #expect(input.contains("Airtel postpaid bill (bill, Airtel, ₹649, on 2026-12-07)"))
-        #expect(input.contains("file Rent agreement.pdf"))
-        #expect(input.firstRange(of: "Airtel")! .lowerBound < input.firstRange(of: "Rent")!.lowerBound, "newest first")
-    }
-
-    @Test func aBillDueLaterIsShownEvenFromLongAgo() throws {
-        let early = [note("Insurance renewal", daysAgo: 50, kind: "bill", merchant: "HDFC Ergo", amount: 9000, due: 10)]
-        let input = try #require(NoteQuestions.input(early, today: today, calendar: calendar))
-        #expect(input.contains("Insurance renewal"))
+        #expect(input.contains("- 2026-12-02 [CartBook] The $5 plan is on Prod"))
+        #expect(input.firstRange(of: "Airtel")!.lowerBound < input.firstRange(of: "two-email")!.lowerBound, "newest first")
     }
 
     @Test func secretsArentSentToClaude() throws {
@@ -124,13 +114,8 @@ extension NoteQuestionsTests {
         #expect(await NoteQuestions.ask(input, using: { _, _ in answer }) == ["Where is CartRoute at?"])
     }
 
-    @Test func missingOnesAreFilledFromTheRecords() {
+    @Test func missingOnesAreFilledFromTheBuiltOnes() {
         #expect(NoteQuestions.toppedUp(["Where is CartRoute at?"], with: ["What's due this week?", "where is cartroute at?", "What did I save today?"])
             == ["Where is CartRoute at?", "What's due this week?", "What did I save today?"])
-    }
-
-    @Test func aTaskDueSoonAsksWhatsDue() {
-        let tasks = [note("Finish the CartRoute schema", daysAgo: 1, kind: "task", due: 0)]
-        #expect(NoteQuestions.fallback(tasks, today: today, calendar: calendar).first == "What's due this week?")
     }
 }

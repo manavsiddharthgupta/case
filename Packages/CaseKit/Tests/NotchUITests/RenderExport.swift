@@ -67,7 +67,6 @@ struct RenderExport {
             model.exchanges = [exchange]
             model.mode = .conversation
         }, "done")
-        try save(notch { model, _ in model.mode = .notice(.sample) }, "notice")
         try save(notch { model, _ in model.recording = .sample }, "meeting 1 recording")
         try save(notch(pointing: true) { model, _ in model.recording = .sample }, "meeting 2 pointed at")
         try save(notch(pointing: true) { model, _ in
@@ -245,40 +244,40 @@ struct RenderExport {
                             chat("e", "How do I set up a Python venv?", minutesAgo: 1600), chat("f", "Where's the MSME spend plan v1.1?", minutesAgo: 4000)]
             window.chats += (1...14).map { chat("old\($0)", "Older question number \($0) about something", minutesAgo: 5000 + Double($0) * 300) }
             window.claude = ClaudeStatus(state: .ready, version: "2.1.4")
-            window.smartReminders = [
-                SmartRow(id: "s1", text: "Pay the Airtel bill", kind: .file, when: "When “airtel invoice” lands in Downloads"),
-                SmartRow(id: "s2", text: "Check the PMS login API", kind: .app, when: "When Google Chrome opens", state: "Snoozed until 4:30 PM"),
-                SmartRow(id: "s3", text: "Follow up with Saurabh", kind: .reply, when: "At 6:00 PM if Saurabh hasn't replied"),
-            ]
             window.reminders = [
                 ReminderRow(id: "r0", title: "Send the MSME spend plan", due: "Yesterday, 5:00 PM", isLate: true),
                 ReminderRow(id: "r1", title: "Read Shiva's Notion notes from the askluma onboarding", due: "Today, 9:00 AM", isLate: true),
                 ReminderRow(id: "r2", title: "Call Rahul about Hampi", due: "Today, 6:00 PM"),
                 ReminderRow(id: "r3", title: "Water the plants", due: "Tomorrow, 8:00 AM", isRepeating: true),
                 ReminderRow(id: "r4", title: "Renew the passport"),
+                ReminderRow(id: "r5", title: "Cancel the Vikramshila and Farakka train tickets", due: "Today, 9:00 AM", isDone: true),
             ]
             func day(_ daysAgo: Int) -> Date { Calendar.current.date(byAdding: .day, value: -daysAgo, to: Calendar.current.startOfDay(for: now))! }
             window.notes = [
-                NoteDay(id: "2026-12-03", title: "Today", date: "Thursday, 3 December", summary: nil, notes: [
-                    NoteRow(id: "1", time: "2:05 PM", text: "Airtel broadband bill, due 10 Dec.", tag: "Bill", amount: "₹649", from: "Downloads"),
-                    NoteRow(id: "2", time: "12:20 PM", text: "Hampi itinerary from Rahul: 3 days, Virupaksha first, the stone chariot on day 2.",
-                            tag: "Ticket", from: "Downloads"),
-                    NoteRow(id: "3", time: "11:02 AM", text: "Saurabh wants the PMS login API demo by Friday.", tag: "Task", from: "WhatsApp"),
-                    NoteRow(id: "4", time: "9:41 AM", text: "Moved the PMS meeting notes to Notion; nothing kept in Case."),
-                    NoteRow(id: "5", time: "12:10 AM", text: "Swiggy order, two dosas and a filter coffee.", tag: "Bill", amount: "₹318", from: "Chrome"),
-                ], start: day(0)),
-                NoteDay(id: "2026-12-02", title: "Yesterday", date: "Wednesday, 2 December",
-                        summary: "Mostly the PMS assistant: the login API is still waiting on the PMS team. You paid the electricity bill.",
-                        notes: [NoteRow(id: "6", time: "18:12", text: "BESCOM electricity bill paid.", tag: "Payment", amount: "₹1,840", from: "Downloads"),
-                                NoteRow(id: "7", time: "15:30", text: "The PMS team will share the login API keys on Monday.", tag: "Task")], start: day(1)),
-                NoteDay(id: "2026-11-29", title: "Sunday", date: "Sunday, 29 November", summary: nil, notes: [
-                    NoteRow(id: "8", time: "20:44", text: "Goa 2027 trip: the group picked the second week of January.", from: "WhatsApp"),
-                ], start: day(4)),
-                NoteDay(id: "2026-11-21", title: "21 November", date: "Saturday, 21 November",
-                        summary: "A quiet Saturday. The MSME spend plan v1.1 came in, and the flat's rent was paid.",
-                        notes: [NoteRow(id: "9", time: "17:05", text: "MSME spend plan v1.1 from the finance team.", tag: "Document", from: "Downloads"),
-                                NoteRow(id: "10", time: "10:00", text: "Rent for December paid to the landlord.", tag: "Payment", amount: "₹32,000", from: "Downloads")],
-                        start: day(12)),
+                NoteDay(id: "2026-12-10", title: "Today", date: "Thu 10 Dec", notes: [
+                    NoteRow(id: "1", time: "1:14 PM", text: "Central sign-in for all our apps: Keycloak is the main option. Still open: how the apps share user data.",
+                            project: "Auth suite"),
+                    NoteRow(id: "2", time: "12:40 PM", text: "Keycloak vs Auth0: pricing and self-hosting compared", project: "Auth suite",
+                            link: URL(string: "https://auth0.com/blog/keycloak-vs-auth0")),
+                ]),
+                NoteDay(id: "2026-12-09", title: "Yesterday", date: "Wed 9 Dec", notes: [
+                    NoteRow(id: "3", time: "4:40 PM", text: "Plan the PMS auth layer from the docs and the codebase, then discuss it with Pans",
+                            project: "PMS assistant", reminder: "R-1"),
+                    NoteRow(id: "4", time: "4:36 PM", text: "$5 one-time plan is done, the sidebar shows the user's cards, and the two-email flow is on Prod.",
+                            project: "CartBook"),
+                    NoteRow(id: "5", time: "4:30 PM", text: "Added OneSignal push notifications. The migration is done on Stage and Prod.", project: "CartRoute"),
+                    NoteRow(id: "6", time: "2:10 PM", text: "Candidate onboarding link now lasts 365 days instead of 1 hour.", project: "MFA"),
+                ]),
+                NoteDay(id: "2026-12-07", title: "Monday", date: "7 Dec", notes: [
+                    NoteRow(id: "7", time: "7:05 PM", text: "Push the $5 plan UI and the two-email flow to Prod", project: "CartBook", reminder: "R-2"),
+                    NoteRow(id: "8", time: "11:20 AM", text: "Technology spend plan v3.0 from the finance team", project: "MSMELabh",
+                            file: "MSMELabh Technology Spend Plan v3.0.pdf"),
+                    NoteRow(id: "9", time: "9:00 AM", text: "Reviewed what Shiva did on the 3S model", project: "3S LLM"),
+                ]),
+                NoteDay(id: "2026-12-03", title: "Thursday", date: "3 Dec", notes: [
+                    NoteRow(id: "10", time: "11:59 PM", text: "Trip on 18–19 Dec: take the MLDT and Ganga Sutlej trains, and cancel the Vikramshila and Farakka tickets by 13 Dec.",
+                            reminder: "R-3"),
+                ]),
             ]
             window.aboutYou = ["The user is Manav Gupta; call them Manav.", "They speak Hindi and English, often mixed.",
                                "Works at 3S on Case and the PMS assistant.", "Devansh is a close friend; Saurabh is a colleague at 3S.",
@@ -297,7 +296,7 @@ struct RenderExport {
             return (model, window)
         }
         let pages: [(String, WindowModel.Page, Bool)] = [("1 chat", .chat, true), ("2 new chat", .chat, false), ("3 notes", .notes, false), ("5 reminders", .reminders, false),
-                                                        ("4 about you", .aboutYou, false)]
+                                                        ("4 about you", .memory, false)]
         for (name, page, conversation) in pages {
             let (model, window) = make(page, conversation: conversation)
             try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
@@ -312,10 +311,64 @@ struct RenderExport {
             try saveDrawn(CaseWindowView(model: model, window: window).frame(width: width, height: 760)
                 .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window " + name)
         }
-        let (model, window) = make(.notes, conversation: false)
-        window.openNoteDay = "2026-12-03"
-        try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
-            .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window 3b notes, a day open")
+        func memory(_ name: String, _ setup: (WindowModel) -> Void) throws {
+            let (model, window) = make(.memory, conversation: false)
+            window.people = [
+                PersonRow(id: "devansh", name: "Devansh", about: "Close friend from college", close: true),
+                PersonRow(id: "priya sharma", name: "Priya Sharma", about: "Sister, lives in Bengaluru", numbers: "+91 98450 12345",
+                          texting: "Hinglish, short", close: true, before: [.init("Sister, lives in Pune", until: "Today")]),
+                PersonRow(id: "saurabh", name: "Saurabh", about: "Colleague at 3S, leads the PMS assistant"),
+                PersonRow(id: "dr mehta", name: "Dr. Mehta", about: "Dentist in Koramangala"),
+            ]
+            window.apps = [
+                AppRow(id: "messages", name: "Messages", hint: "",
+                       lines: ["Texts in Hinglish: short, no full stops.", "Sends Priya voice notes, not long texts.",
+                               "Signs off with “ok bye” to family.", "Never send anything after 11 PM without asking first."]),
+                AppRow(id: "contacts", name: "Contacts", hint: "",
+                       lines: ["Papa is saved as “Papa Ji”.", "Use Saurabh's work number, not his personal one."]),
+                AppRow(id: "reminders", name: "Reminders", hint: "",
+                       lines: ["“Evening” means 7 PM and “morning” means 9 AM.", "Work reminders go in the 3S list."]),
+                AppRow(id: "chrome", name: "Chrome", hint: "", lines: []),
+            ]
+            setup(window)
+            try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window " + name)
+        }
+        try memory("4b memory, you") { _ in }
+        try memory("4c memory, people") { $0.memoryTab = .people }
+        try memory("4d memory, a person open") { window in
+            window.memoryTab = .people
+            window.openPerson = "priya sharma"
+        }
+        try memory("4d2 memory, a person forgotten") { window in
+            window.memoryTab = .people
+            window.forget("dr mehta")
+        }
+        try memory("4e memory, apps") { $0.memoryTab = .apps }
+        try memory("4f memory, an app open") { window in
+            window.memoryTab = .apps
+            window.openApp = "messages"
+        }
+        do {
+            let (model, window) = make(.notes, conversation: false)
+            window.notesProject = "CartBook"
+            try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window 3b notes, one project")
+            window.notesProject = "3S LLM"
+            try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window 3c notes, a project under More")
+            window.page = .reminders
+            window.focusedReminder = "r2"
+            try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window 5b reminders, one opened from a note")
+        }
+        do {
+            let (model, window) = make(.chat, conversation: true)
+            model.exchanges[0].used = [.init(kind: .person, title: "Rahul", text: "Friend; planned the Hampi trip"),
+                                       .init(kind: .note, title: "3 Dec", text: "Hampi itinerary from Rahul: 3 days, Virupaksha first")]
+            try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window 1b chat, what was used")
+        }
     }
 
     @Test func vocabularyDesigns() throws {
@@ -336,20 +389,20 @@ struct RenderExport {
             VocabularyEntry(term: "Hampi"),
         ]
         try saveDrawn(window { window in
-            window.page = .aboutYou
+            window.page = .memory
             window.vocabulary = words
         }, "vocabulary 1 about you with its button")
         try saveDrawn(window { window in
-            window.page = .aboutYou
+            window.page = .memory
             window.showsVocabulary = true
             window.vocabulary = words
         }, "vocabulary 2 page")
         try saveDrawn(window { window in
-            window.page = .aboutYou
+            window.page = .memory
             window.showsVocabulary = true
         }, "vocabulary 3 empty")
         try saveDrawn(window { window in
-            window.page = .aboutYou
+            window.page = .memory
             window.showsVocabulary = true
             window.vocabulary = words + (1...130).map { VocabularyEntry(term: "Word\($0)") }
         }, "vocabulary 4 long list")
@@ -572,7 +625,7 @@ struct RenderExport {
         }
         try draw("2 empty notes") { _, window in window.page = .notes }
         try draw("3 empty reminders") { _, window in window.page = .reminders }
-        try draw("4 empty about you") { _, window in window.page = .aboutYou }
+        try draw("4 empty about you") { _, window in window.page = .memory }
         try draw("5 answering, long text, failed and stopped") { model, window in
             window.claude = ClaudeStatus(state: .ready, version: "2.1.4")
             window.chats = [ChatLog.Chat(id: "a", turns: [.init(id: "a", question: long, asked: now, status: .done)])]
@@ -588,13 +641,11 @@ struct RenderExport {
         }
         try draw("6 long reminders") { _, window in
             window.page = .reminders
-            window.smartReminders = [SmartRow(id: "s", text: String(repeating: "Check the PMS login API once the team replies ", count: 4), kind: .reply,
-                                              when: "Tomorrow, 9:00 AM if Saurabh Kumar Srivastava hasn't replied", state: "Snoozed until 4:30 PM")]
             window.reminders = [ReminderRow(id: "r", title: String(repeating: "Read Shiva's Notion notes from the askluma onboarding ", count: 3),
                                             due: "Wed 31 Dec 2027, 11:59 PM", isLate: false, isRepeating: true)]
         }
         try draw("8 about you, as onboarding saved it") { _, window in
-            window.page = .aboutYou
+            window.page = .memory
             window.aboutYou = ["Name: Manav Gupta, goes by Manav", "Work: software engineer, lead engineer (prefers not to share company name)",
                                "Projects: askluma, cartbook, and several others",
                                "People: papa (their dad), Nayansi (their sister), Devansh (friend), Saurabh (friend)",
@@ -607,64 +658,26 @@ struct RenderExport {
                      "Chats on WhatsApp; has a group with friends planning a Goa 2027 trip (group name changes)",
                      "Email: Gmail", "Calendar: Google Calendar", "Languages: English and Hindi, often mixed", "Lives in Bengaluru"]
         try draw("9 about you, updating") { _, window in
-            window.page = .aboutYou
+            window.page = .memory
             window.aboutYou = saved
-            window.aboutYouDraft = "Saurabh is a colleague, not a friend. And I live in Bengaluru"
-            window.aboutYouState = .working
+            window.memoryDraft = "Saurabh is a colleague, not a friend. And I live in Bengaluru"
+            window.memoryState = .working
         }
         try draw("10 about you, just updated") { _, window in
-            window.page = .aboutYou
+            window.page = .memory
             window.aboutYou = saved
-            window.aboutYouUpdated = [saved[3], saved[8]]
-            window.aboutYouState = .updated
+            window.memoryUpdated = [saved[3], saved[8]]
+            window.memoryState = .updated
         }
         try draw("11 about you, failed") { _, window in
-            window.page = .aboutYou
+            window.page = .memory
             window.aboutYou = saved
-            window.aboutYouDraft = "I moved to Pune"
-            window.aboutYouState = .failed("Claude Code isn't signed in, so nothing was changed.")
+            window.memoryDraft = "I moved to Pune"
+            window.memoryState = .failed("Claude Code isn't signed in, so nothing was changed.")
         }
         try draw("7 onboarding") { model, window in
             window.claude = ClaudeStatus(state: .settingUp)
             model.isOnboarding = true
-        }
-    }
-
-    @Test func notices() throws {
-        let now = Date.now
-        func file(_ title: String, _ label: String, _ amount: String? = nil, minutesAgo: Double = 0) -> NoticeBoard.SavedFile {
-            NoticeBoard.SavedFile(file: title, title: title, label: label, amount: amount, arrived: now.addingTimeInterval(-minutesAgo * 60))
-        }
-        func render(_ name: String, height: CGFloat = 200, _ fill: (inout NoticeBoard) -> Void) throws {
-            var board = NoticeBoard()
-            fill(&board)
-            _ = board.showNext(isFree: true)
-            let model = NotchModel()
-            model.notchSize = CGSize(width: 180, height: 32)
-            if let notice = board.notice(now: now) { model.mode = .notice(notice) }
-            try save(NotchView(model: model, confirmations: Confirmations()) { _ in }
-                .frame(width: 540, height: height).background(Color(white: 0.85)), "notice-" + name)
-        }
-        try render("1-record") { $0.saved(file("IndiGo BLR → DEL, 12 Dec", "Booking", "₹6,240")) }
-        try render("2-contract") { $0.saved(file("Rent agreement, ends 31 Mar 2027", "Contract", "₹25,000")) }
-        try render("3-note") { $0.saved(file("Paper \"Attention Is All You Need\"", "Paper")) }
-        try render("4-id") { $0.saved(file("Passport, expires 14 Mar 2031", "ID")) }
-        try render("5-three-files", height: 240) { board in
-            board.saved(file("Airtel bill, due 3 Dec", "Bill", "₹649"))
-            board.saved(file("Swiggy order", "Receipt", "₹412"))
-            board.saved(file("Paper \"Attention Is All You Need\"", "Paper"))
-        }
-        try render("6-many-files", height: 240) { board in
-            for number in 1 ... 7 { board.saved(file("Receipt \(number)", "Receipt", "₹\(number * 100)")) }
-        }
-        try render("7-late") { $0.saved(file("Airtel bill, due 3 Dec", "Bill", "₹649", minutesAgo: 125)) }
-        try render("8-long-title") { $0.saved(file("Paper \"A Survey of Retrieval-Augmented Generation for Large Language Models\"", "Paper")) }
-        try render("9-locked") { $0.locked("HDFC statement Nov 2026.pdf") }
-        try render("10-salary") { $0.saved(file("Salary, Nov 2026", "Salary", "₹85,000")) }
-        try render("11-removed") { board in
-            board.saved(file("Airtel bill, due 3 Dec", "Bill", "₹649"))
-            _ = board.showNext(isFree: true)
-            _ = board.undo()
         }
     }
 
@@ -695,60 +708,7 @@ struct RenderExport {
         try render("2 with a small picture", shown)
         try render("3 taken straight to the clipboard", Notice(.copied, title: "on your clipboard", detail: "Paste it anywhere with ⌘V",
                                                                 picture: picture))
-        try render("4 under a reminder", height: 260, shown) { $0.reminder = .sample }
         try render("5 during a meeting", height: 240, shown) { $0.recording = .sample }
         try render("6 a recording", Notice(.recorded, title: "saved", detail: "0:12 · On your Desktop", picture: picture))
-    }
-
-    @Test func reminders() async throws {
-        func notch(_ confirmations: Confirmations = Confirmations(), _ setup: (NotchModel, Confirmations) -> Void) -> some View {
-            let model = NotchModel()
-            model.notchSize = CGSize(width: 180, height: 32)
-            model.reminder = .sample
-            setup(model, confirmations)
-            return NotchView(model: model, confirmations: confirmations) { _ in }
-                .frame(width: 540, height: 420)
-                .background(Color(white: 0.85))
-        }
-        func exchange(_ status: Exchange.Status, step: String? = nil) -> [Exchange] {
-            var exchange = Exchange(question: "What's the weather in Delhi?")
-            exchange.status = status
-            exchange.step = step
-            return [exchange]
-        }
-        try save(notch { _, _ in }, "reminder-1-alone")
-        try save(notch { model, _ in
-            model.exchanges = exchange(.working, step: "Searching the web")
-            model.mode = .conversation
-        }, "reminder-2-while-answering")
-        try save(notch { model, _ in
-            model.exchanges = exchange(.done)
-            model.mode = .conversation
-        }, "reminder-3-over-answer")
-        try save(notch { model, _ in model.mode = .typing }, "reminder-4-while-typing")
-        try save(notch { model, _ in
-            model.heard = "remind me at six to call mom"
-            model.level = 0.6
-            model.mode = .listening
-        }, "reminder-5-while-talking")
-        let asking = Confirmations()
-        Task { _ = await asking.ask(Confirmation(title: "Send to Priya?", detail: "“On my way”", action: "Send")) }
-        try await Task.sleep(for: .milliseconds(50))
-        try save(notch(asking) { model, _ in
-            model.exchanges = exchange(.working, step: "Sending to Priya")
-            model.mode = .conversation
-        }, "reminder-6-with-confirmation")
-        try save(notch { model, _ in
-            model.reminder = ReminderCard(id: "n", title: "Follow up with Priya about the flat", detail: "Missed at Fri, 9:00 PM · Priya hasn't replied")
-        }, "reminder-8-missed")
-        try save(notch { model, _ in
-            model.reminder = ReminderCard(id: "f", title: "Pay the Airtel bill before the due date on the invoice", detail: "Airtel_Invoice-November-2026-account-1234567890.pdf arrived in Downloads")
-        }, "reminder-9-long")
-        try save(notch { model, _ in
-            model.mode = .setup(.checklist([
-                SetupRow(id: "claude", title: "Sign in to Claude Code", why: "Run claude auth login in Terminal", state: .current(action: "Open Terminal")),
-                SetupRow(id: "accessibility", title: "Accessibility", why: "So ⌥⌘ works, and Case can use your apps", state: .later),
-            ]))
-        }, "reminder-10-during-setup")
     }
 }

@@ -17,23 +17,3 @@ extension DayNotes {
         Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.wide)
     }
 }
-
-extension Entry {
-    public var tag: String? {
-        guard let kind = record?.kind.trimmingCharacters(in: .whitespaces), !kind.isEmpty else { return nil }
-        return kind.prefix(1).uppercased() + kind.dropFirst()
-    }
-
-    public var amountText: String? {
-        guard let record, let amount = record.amount else { return nil }
-        let code = record.currency?.trimmingCharacters(in: .whitespaces).uppercased()
-        return amount.formatted(.currency(code: code?.count == 3 ? code! : "INR").precision(.fractionLength(0...2)))
-    }
-
-    public var origin: String? {
-        guard let source else { return nil }
-        let app = source.split(separator: "—", maxSplits: 1, omittingEmptySubsequences: false).first?
-            .trimmingCharacters(in: .whitespaces) ?? ""
-        return app.isEmpty ? nil : app
-    }
-}

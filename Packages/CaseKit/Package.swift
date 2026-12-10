@@ -9,7 +9,7 @@ let package = Package(
     products: [
         .library(name: "CaseKit", targets: [
             "CaseCore", "Safety", "Brain", "Notes", "Embeddings", "Capture",
-            "Meetings", "Hands", "Reminders", "Tools", "Input", "NotchUI", "Setup", "Cleanup",
+            "Meetings", "Hands", "Tools", "Input", "NotchUI", "Setup", "Cleanup", "Knowledge",
         ]),
     ],
     dependencies: [
@@ -30,17 +30,17 @@ let package = Package(
             .product(name: "Tokenizers", package: "swift-transformers"),
         ]),
         .target(name: "Notes", dependencies: ["CaseCore", "Safety", .product(name: "GRDB", package: "GRDB.swift")]),
-        .target(name: "Capture", dependencies: ["CaseCore", "Safety", "Notes", "Hands"]),
+        .target(name: "Capture", dependencies: ["Hands"]),
         .target(name: "Meetings", dependencies: ["CaseCore", "Input", "Safety", .product(name: "FluidAudio", package: "FluidAudio")]),
-        .target(name: "Reminders", dependencies: ["CaseCore"]),
+        .target(name: "Knowledge", dependencies: ["CaseCore", "Safety", "Brain"]),
         .target(name: "Cleanup", dependencies: ["CaseCore"]),
         .target(name: "Hands", dependencies: ["CaseCore", "Safety"]),
         .target(name: "Tools", dependencies: [
-            "CaseCore", "Brain", "Notes", "Capture", "Meetings", "Hands", "Reminders", "Safety",
+            "CaseCore", "Brain", "Notes", "Meetings", "Hands", "Safety", "Knowledge",
         ]),
         .target(name: "Input", dependencies: ["CaseCore", "Cleanup", .product(name: "TranscribeCpp", package: "TranscribeCpp")], swiftSettings: mainActor),
         .target(name: "NotchUI", dependencies: ["CaseCore"], swiftSettings: mainActor),
-        .target(name: "Setup", dependencies: ["CaseCore", "Safety", "Brain", "Hands", "NotchUI"], swiftSettings: mainActor),
+        .target(name: "Setup", dependencies: ["CaseCore", "Safety", "Brain", "Hands", "NotchUI", "Knowledge"], swiftSettings: mainActor),
 
         .testTarget(name: "CaseCoreTests", dependencies: ["CaseCore"]),
         .testTarget(name: "MeetingsTests", dependencies: ["Meetings", "Input", "CaseCore"]),
@@ -51,10 +51,10 @@ let package = Package(
         .testTarget(name: "CleanupTests", dependencies: ["Cleanup"], resources: [.copy("Fixtures")]),
         .testTarget(name: "NotesTests", dependencies: ["Notes", "CaseCore"]),
         .testTarget(name: "EmbeddingsTests", dependencies: ["Embeddings", "CaseCore", "Notes"]),
-        .testTarget(name: "RemindersTests", dependencies: ["Reminders"]),
-        .testTarget(name: "CaptureTests", dependencies: ["Capture", "Notes", "CaseCore", "Safety", "Brain"]),
-        .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands", "Notes", "Reminders", "Meetings"]),
+        .testTarget(name: "CaptureTests", dependencies: ["Capture", "Hands"]),
+        .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands", "Notes", "Meetings", "Knowledge"]),
+        .testTarget(name: "KnowledgeTests", dependencies: ["Knowledge", "CaseCore"]),
         .testTarget(name: "NotchUITests", dependencies: ["NotchUI"], swiftSettings: mainActor),
-        .testTarget(name: "SetupTests", dependencies: ["Setup", "Brain", "CaseCore", "Hands", "NotchUI"], swiftSettings: mainActor),
+        .testTarget(name: "SetupTests", dependencies: ["Setup", "Brain", "CaseCore", "Hands", "NotchUI", "Knowledge"], swiftSettings: mainActor),
     ]
 )

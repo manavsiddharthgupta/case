@@ -18,7 +18,7 @@ struct VocabularyPage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: "Vocabulary", detail: "Names and words Case should spell right. Phrases match only when said in full.",
-                       back: ("About you", { window.showsVocabulary = false })) {
+                       back: ("Memory", { window.showsVocabulary = false })) {
                 if window.vocabulary.count >= Self.searchFrom { searchField }
             }
             ScrollView {
@@ -87,8 +87,8 @@ struct VocabularyPage: View {
         let read = Set(window.vocabulary.prefix(Vocabulary.maxBiasedTerms).map(\.id))
         return VStack(spacing: 0) {
             HStack(spacing: 14) {
-                columnLabel("WORD").frame(width: 200, alignment: .leading)
-                columnLabel("MISHEARD AS")
+                columnLabel("Word").frame(width: 200, alignment: .leading)
+                columnLabel("Misheard as")
                 Spacer()
             }
             .padding(.horizontal, 18)
@@ -153,7 +153,7 @@ struct VocabularyPage: View {
     }
 
     private func columnLabel(_ text: String) -> some View {
-        Text(text).font(Theme.detail).tracking(Theme.detailTracking * 2).foregroundStyle(Theme.faint)
+        Text(text).font(.system(size: 12)).foregroundStyle(Theme.faint)
     }
 
     private func add() {
@@ -323,73 +323,5 @@ public struct SpeechModelDownload: Equatable, Sendable {
         self.received = received
         self.total = total
         self.failed = failed
-    }
-}
-
-struct SpeechModelLine: View {
-    var download: SpeechModelDownload
-    var onRetry: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            StatusDot(color: download.failed ? Theme.danger : Theme.accent, pulsing: !download.failed)
-                .padding(.top, 7.5)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Speech model").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Spacer(minLength: 4)
-                    if download.failed {
-                        Button(action: onRetry) {
-                            Label("Try again", systemImage: "arrow.clockwise")
-                                .labelStyle(.titleAndIcon)
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .fixedSize()
-                                .foregroundStyle(Theme.onAccent)
-                                .padding(.horizontal, 9)
-                                .frame(height: 22)
-                                .background(Theme.accent, in: Capsule())
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Download the speech model again")
-                    }
-                }
-                .frame(height: 22)
-                Text(detail)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(download.failed ? Theme.danger.opacity(0.85) : Theme.faint)
-                    .lineLimit(1)
-                if download.failed {
-                    Text("Apple's speech for now")
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(Theme.faint)
-                        .lineLimit(1)
-                        .frame(height: 13, alignment: .center)
-                } else {
-                    GeometryReader { geometry in
-                        Capsule().fill(Theme.line)
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(Theme.accent).frame(width: geometry.size.width * fraction)
-                            }
-                    }
-                    .frame(height: 3)
-                    .frame(height: 13)
-                }
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.line.opacity(0.6)).frame(height: 1) }
-        .help(download.failed ? "The speech model didn't download. Case uses Apple's speech recognition until it does."
-                              : "The speech model downloads once. Until it's here, Case uses Apple's speech recognition.")
-    }
-
-    private var fraction: CGFloat {
-        download.total > 0 ? min(1, CGFloat(download.received) / CGFloat(download.total)) : 0
-    }
-
-    private var detail: String {
-        if download.failed { return "Couldn't download" }
-        return "Downloading \(download.received / 1_000_000) of \(download.total / 1_000_000) MB"
     }
 }

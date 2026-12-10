@@ -36,15 +36,25 @@ struct NoteLineTests {
 
     @Test func readsBackWhatItWrites() {
         let entry = Entry(
-            id: "a1b2c3d4", at: Day("2026-11-27")!.at(hour: 14, minute: 5, in: calendar), text: "Bought IndiGo BLR → DEL · ₹6,240",
-            record: Record(kind: "purchase", happens: Day("2026-12-12"), amount: Decimal(string: "6240.50"), currency: "INR", merchant: "IndiGo"),
-            source: "Chrome — IndiGo",
-            file: NoteFile(path: "~/Downloads/IndiGo ticket.pdf", covers: Day("2026-12-12")! ... Day("2026-12-12")!),
-            link: URL(string: "https://www.goindigo.in/booking?pnr=X7K2LM")
+            id: "a1b2c3d4", at: Day("2026-11-27")!.at(hour: 14, minute: 5, in: calendar), text: "Keycloak vs Auth0 compared",
+            source: .website, link: URL(string: "https://auth0.com/compare"), project: "MFA", reminder: "R-1"
         )
         let line = NoteLine.text(of: entry, in: calendar)
-        #expect(line.hasPrefix("- 14:05 · Bought"))
+        #expect(line.hasPrefix("- 14:05 · Keycloak"))
         #expect(NoteLine.entries(in: line, day: Day("2026-11-27")!, name: "x.md", calendar: calendar) == [entry])
+    }
+
+    @Test func oldLinesGetARealSource() {
+        let file = """
+            - 09:00 · Saw this <!-- case {"id":"a","source":"Google Chrome — River"} -->
+            - 09:01 · Paid rent <!-- case {"amount":"32000","id":"b","kind":"payment","source":"Ghostty"} -->
+            - 09:02 · Airtel bill <!-- case {"id":"c","kind":"bill","path":"~/Downloads/airtel.pdf","source":"Downloads — airtel.pdf"} -->
+            - 09:03 · A page <!-- case {"id":"d","link":"https://river.com","source":"Google Chrome"} -->
+            - 09:04 · Learned <!-- case {"id":"e","source":"after chat"} -->
+            """
+        let entries = NoteLine.entries(in: file, day: Day("2026-11-27")!, name: "x.md", calendar: calendar)
+        #expect(entries.map(\.source) == [.chat, .chat, .file("airtel.pdf"), .website, .chat])
+        #expect(entries[1].text == "Paid rent")
     }
 
     @Test func handTypedLinesAreNotesToo() {
@@ -52,6 +62,33 @@ struct NoteLineTests {
         let entries = NoteLine.entries(in: file, day: Day("2026-11-27")!, name: "2026-11-27.md", calendar: calendar)
         #expect(entries.map(\.text) == ["called the bank", "Pick up keys", "Standup moved to 10"])
         #expect(entries.map(\.id) == ["2026-11-27.md-3", "2026-11-27.md-4", "2026-11-27.md-5"])
+    }
+
+    @Test func sourcesReadBackAsWritten() {
+        let link = URL(string: "https://river.com")
+        let sources: [(NoteSource, URL?)] = [(.chat, link), (.chat, nil), (.website, link), (.file(""), nil), (.file("airtel.pdf"), nil)]
+        for (number, (source, link)) in sources.enumerated() {
+            let entry = Entry(id: "n\(number)", at: Day("2026-11-27")!.at(hour: 9, in: calendar), text: "Note", source: source, link: link)
+            let line = NoteLine.text(of: entry, in: calendar)
+            #expect(NoteLine.entries(in: line, day: Day("2026-11-27")!, name: "x.md", calendar: calendar) == [entry], "\(source)")
+        }
+    }
+
+    @Test func aRepeatedIDGetsItsLineNumber() {
+        let file = """
+            - 09:00 · Paid rent <!-- case {"id":"a"} -->
+            - 09:00 · Paid rent <!-- case {"id":"a"} -->
+            - 09:05 · Edited by Case <!-- case {"id":"x.md-1"} -->
+            """
+        let entries = NoteLine.entries(in: file, day: Day("2026-11-27")!, name: "x.md", calendar: calendar)
+        #expect(entries.map(\.id) == ["a", "x.md-2", "x.md-3"])
+    }
+
+    @Test func windowsLineEndingsSplitTheSameWay() {
+        let file = "# Friday\r\n\r\n- 09:00 · Paid rent <!-- case {\"id\":\"a\"} -->\r\n- typed by hand\r\n"
+        let entries = NoteLine.entries(in: file, day: Day("2026-11-27")!, name: "x.md", calendar: calendar)
+        #expect(entries.map(\.text) == ["Paid rent", "typed by hand"])
+        #expect(entries.map(\.id) == ["a", "x.md-4"])
     }
 }
 
@@ -115,28 +152,13 @@ struct NotesStoreTests {
         #expect(setup.file("2026-11-27.md")?.contains("mangoes") == false)
     }
 
-    @Test func recordsByNotedOrHappeningDate() async throws {
+    @Test func relatedNotesNeedEveryWordThatMatters() async throws {
         let setup = Setup()
-        try await setup.store.add("Booked flight to Delhi", record: Record(kind: "booking", happens: Day("2026-12-12"), amount: 6240, currency: "INR", merchant: "IndiGo"))
-        try await setup.store.add("Groceries", record: Record(kind: "purchase", amount: Decimal(string: "899.50"), currency: "INR", merchant: "BigBasket"))
-        let november = RecordFilter(from: Day("2026-11-01"), to: Day("2026-11-30"))
-        #expect(try await setup.store.records(november).count == 2)
-        var happening = november
-        happening.byHappening = true
-        #expect(try await setup.store.records(happening).map(\.text) == ["Groceries"])
-        #expect(try await setup.store.records(RecordFilter(merchant: "indigo")).first?.record?.amount == 6240)
-        #expect(try await setup.store.records(RecordFilter(kind: "Purchase")).first?.record?.amount == Decimal(string: "899.50"))
-    }
-
-    @Test func plansAreEventsNotTasks() async throws {
-        let setup = Setup()
-        try await setup.store.add("Travelling all day Saturday 28 Nov", record: Record(kind: "event", happens: Day("2026-11-28")))
-        try await setup.store.add("Call the CA on Saturday 28 Nov", record: Record(kind: "task", happens: Day("2026-11-28")))
-        let saturday = RecordFilter(from: Day("2026-11-28"), to: Day("2026-11-28"), byHappening: true)
-        #expect(try await setup.store.records(saturday).count == 2)
-        var tasks = saturday
-        tasks.kind = "task"
-        #expect(try await setup.store.records(tasks).map(\.text) == ["Call the CA on Saturday 28 Nov"])
+        try await setup.store.add("Priya flies to Delhi on 20 Dec, IndiGo 6E-203")
+        try await setup.store.add("Paid the Airtel bill")
+        #expect(try await setup.store.related("when is Priya's IndiGo to Delhi?", limit: 4).map(\.text) == ["Priya flies to Delhi on 20 Dec, IndiGo 6E-203"])
+        #expect(try await setup.store.related("what's the weather in Goa?", limit: 4).isEmpty)
+        #expect(try await setup.store.related("kya hai", limit: 4).isEmpty)
     }
 
     @Test func daysComeWithFreshSummariesOnly() async throws {
@@ -208,39 +230,6 @@ struct EndOfDayTests {
     }
 }
 
-struct FileNoteTests {
-    private let statement = NoteFile(path: "~/Downloads/gpay.pdf", covers: Day("2026-08-01")! ... Day("2026-10-31")!)
-
-    @Test func aNoteRemembersItsFileAfterARebuild() async throws {
-        let setup = Setup()
-        let entry = try await setup.store.add("GPay statement, 1 Aug to 31 Oct 2026", file: statement)
-        let line = try #require(setup.file("2026-11-27.md")?.split(separator: "\n").last)
-        for fact in [#""path":"~/Downloads/gpay.pdf""#, #""from":"2026-08-01""#, #""to":"2026-10-31""#] { #expect(line.contains(fact)) }
-        let rebuilt = try NotesStore(folder: setup.folder, index: nil, calendar: setup.calendar) { setup.now }
-        #expect(try await rebuilt.note(entry.id)?.file == statement)
-    }
-
-    @Test func filesAreFoundByTheDaysTheyCover() async throws {
-        let setup = Setup()
-        try await setup.store.add("GPay statement", file: statement)
-        try await setup.store.add("Airtel bill", file: NoteFile(path: "~/Downloads/airtel.pdf"))
-        try await setup.store.add("Priya's birthday is 4 March")
-        let texts = { (from: String?, to: String?) in
-            try await setup.store.files(from: from.flatMap(Day.init), to: to.flatMap(Day.init)).map(\.text)
-        }
-        #expect(try await texts("2026-10-01", "2026-10-31") == ["GPay statement"])
-        #expect(try await texts("2026-10-31", "2026-11-05") == ["GPay statement"], "an overlap is enough")
-        #expect(try await texts("2026-11-01", "2026-11-27") == ["Airtel bill"], "a file with no period goes by when it came")
-        #expect(try await texts("2026-07-01", "2026-07-31").isEmpty)
-        #expect(try await texts(nil, nil) == ["GPay statement", "Airtel bill"])
-    }
-
-    @Test(arguments: [("2026-10-31", "2026-08-01"), ("2026-08-01", "soon"), ("2026-08-01", "")])
-    func aBrokenPeriodIsLeftOut(from: String, to: String) {
-        #expect(NoteFile.covering(from: from, to: to) == nil)
-    }
-}
-
 private final class Counter: @unchecked Sendable {
     private(set) var count = 0
     func add() { count += 1 }
@@ -272,30 +261,110 @@ struct LinkNoteTests {
     }
 }
 
-struct MovedFileTests {
-    @Test func theNoteKeepsEverythingButThePath() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "moved-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let notes = try NotesStore(folder: folder, index: nil)
-        let record = Record(kind: "bill", happens: Day("2026-12-10"), amount: 649, currency: "INR", merchant: "Airtel", category: "bills")
-        let entry = try await notes.add("Airtel bill, ₹649, due 10 Dec", record: record, source: "Downloads — airtel_bill.pdf",
-                                        file: NoteFile(path: "~/Downloads/airtel_bill.pdf"))
-        let name = try #require(FileManager.default.contentsOfDirectory(atPath: folder.path).first { $0.hasSuffix(".md") })
-        let before = try String(contentsOf: folder.appending(path: name), encoding: .utf8)
-
-        let moved = try #require(try await notes.moveFile(of: entry.id, to: "~/Documents/Bills/Airtel Dec 2026.pdf"))
-        let after = try String(contentsOf: folder.appending(path: name), encoding: .utf8)
-        #expect(after == before.replacingOccurrences(of: "~/Downloads/airtel_bill.pdf\"", with: "~/Documents/Bills/Airtel Dec 2026.pdf\""))
-        #expect(moved.file?.path == "~/Documents/Bills/Airtel Dec 2026.pdf")
-        #expect(try await notes.note(entry.id)?.file?.path == "~/Documents/Bills/Airtel Dec 2026.pdf")
-        #expect(try await notes.note(entry.id)?.record == record)
+struct ChangingNotesTests {
+    @Test func aNoteCanBeChangedInPlace() async throws {
+        let setup = Setup()
+        let entry = try await setup.store.add("Update Wed 9 Dec 2026, CartBook: the $5 plan is done")
+        try await setup.store.add("Something else")
+        let changed = try await setup.store.update(entry.id) { entry in
+            entry.text = "The $5 plan is done"
+            entry.project = " CartBook "
+            entry.reminder = "R-9"
+        }
+        #expect(changed?.project == "CartBook")
+        let rebuilt = try NotesStore(folder: setup.folder, index: nil, calendar: setup.calendar) { setup.now }
+        #expect(try await rebuilt.note(entry.id)?.text == "The $5 plan is done")
+        #expect(try await rebuilt.withReminders().map(\.id) == [entry.id])
+        #expect(try await setup.store.update("missing") { $0.text = "x" } == nil)
+        let moved = try await setup.store.update(entry.id) { $0.id = "other"; $0.at = .distantPast }
+        #expect(moved?.id == entry.id && moved?.at == entry.at)
+        #expect(setup.file("2026-11-27.md")?.contains("Something else") == true)
     }
 
-    @Test func aNoteWithoutAFileIsLeftAlone() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "moved-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let notes = try NotesStore(folder: folder, index: nil)
-        let entry = try await notes.add("Priya's birthday is 4 March")
-        #expect(try await notes.moveFile(of: entry.id, to: "~/a.pdf") == nil)
+    @Test func aNoteFromAnEarlierDayGoesOnThatDay() async throws {
+        let setup = Setup()
+        let monday = Day("2026-11-23")!.at(hour: 10, in: setup.calendar)
+        try await setup.store.add("Fixed the notch bug", at: monday)
+        #expect(setup.file("2026-11-23.md")?.contains("Fixed the notch bug") == true)
+    }
+}
+
+struct OddNotesTests {
+    @Test func aCommentInTheTextCantBreakTheLine() async throws {
+        let setup = Setup()
+        let entry = try await setup.store.add("see <!--- case {\"id\":\"x\"} -->", project: "CartBook", reminder: "R-1")
+        #expect(!entry.text.contains("<!--"))
+        let rebuilt = try NotesStore(folder: setup.folder, index: nil, calendar: setup.calendar) { setup.now }
+        let again = try #require(try await rebuilt.note(entry.id))
+        #expect(again == entry)
+        #expect(try await rebuilt.note("x") == nil)
+    }
+
+    @Test func oddTextComesBackExactly() async throws {
+        let setup = Setup()
+        let entry = try await setup.store.add("a --> b · c 🙂 café")
+        let rebuilt = try NotesStore(folder: setup.folder, index: nil, calendar: setup.calendar) { setup.now }
+        #expect(try await rebuilt.note(entry.id)?.text == "a --> b · c 🙂 café")
+        #expect(try await rebuilt.search("cafe").map(\.id) == [entry.id])
+    }
+
+    @Test func emptyNotesAreRefused() async throws {
+        let setup = Setup()
+        await #expect(throws: NoteError.self) { try await setup.store.add(" \n\t ") }
+        let entry = try await setup.store.add("Keep this")
+        await #expect(throws: NoteError.self) { try await setup.store.update(entry.id) { $0.text = "\n" } }
+        #expect(try await setup.store.note(entry.id)?.text == "Keep this")
+    }
+
+    @Test func aCopiedLineIsItsOwnNote() async throws {
+        let setup = Setup()
+        let entry = try await setup.store.add("Paid rent")
+        let url = setup.folder.appending(path: "2026-11-27.md")
+        let file = try String(contentsOf: url, encoding: .utf8)
+        try (file + file.split(separator: "\n").last! + "\n").write(to: url, atomically: true, encoding: .utf8)
+        let found = try await setup.store.search("rent")
+        #expect(Set(found.map(\.id)) == [entry.id, "2026-11-27.md-4"])
+        #expect(try await setup.store.remove("2026-11-27.md-4")?.text == "Paid rent")
+        #expect(try await setup.store.search("rent").map(\.id) == [entry.id])
+    }
+
+    @Test func aHandTypedLineThatMovedIsLeftAlone() async throws {
+        let setup = Setup()
+        let url = setup.folder.appending(path: "2026-11-27.md")
+        let modified = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        try "# Friday\n\n- buy milk\n".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+        let id = try #require(try await setup.store.search("milk").first?.id)
+        try "# Friday\n\n- call the bank\n".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+        #expect(try await setup.store.remove(id) == nil)
+        #expect(try await setup.store.update(id) { $0.text = "x" } == nil)
+        #expect(setup.file("2026-11-27.md") == "# Friday\n\n- call the bank\n")
+    }
+
+    @Test func aChangedHandTypedLineKeepsIDsUnique() async throws {
+        let setup = Setup()
+        let url = setup.folder.appending(path: "2026-11-27.md")
+        try "# Friday\n\n- buy milk\n".write(to: url, atomically: true, encoding: .utf8)
+        let id = try #require(try await setup.store.search("milk").first?.id)
+        try await setup.store.update(id) { $0.project = "Home" }
+        let changed = try String(contentsOf: url, encoding: .utf8)
+        try changed.replacing("\n\n", with: "\n\n- call the bank\n").write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(5)], ofItemAtPath: url.path)
+        let entries = try await setup.store.days(from: Day("2026-11-27")!, to: Day("2026-11-27")!).first?.entries ?? []
+        #expect(entries.count == 2 && Set(entries.map(\.id)).count == 2)
+        #expect(entries.first { $0.text == "buy milk" }?.project == "Home")
+    }
+
+    @Test func windowsLineEndingsCanBeChangedAndRemoved() async throws {
+        let setup = Setup()
+        let url = setup.folder.appending(path: "2026-11-27.md")
+        try "# Friday\r\n\r\n- 09:00 · Paid rent <!-- case {\"id\":\"a\"} -->\r\n- buy milk\r\n".write(to: url, atomically: true, encoding: .utf8)
+        #expect(try await setup.store.update("a") { $0.text = "Paid the rent" }?.text == "Paid the rent")
+        #expect(try await setup.store.remove("2026-11-27.md-4")?.text == "buy milk")
+        let file = try #require(setup.file("2026-11-27.md"))
+        #expect(file.contains("Paid the rent") && !file.contains("milk"))
+        try await setup.store.add("After")
+        #expect(try await setup.store.search("after").count == 1)
     }
 }

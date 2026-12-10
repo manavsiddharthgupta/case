@@ -3,9 +3,11 @@ import Foundation
 enum NoteLine {
     private struct Details: Codable {
         var id: String
-        var kind, happens, amount, currency, merchant, category, source: String?
-        var path, from, to: String?
+        var source: String?
         var link: String?
+        var project: String?
+        var reminder: String?
+        var path: String?
     }
 
     private static var pattern: Regex<(Substring, Substring, Substring, Substring, Substring?)> {
@@ -14,43 +16,44 @@ enum NoteLine {
 
     static func text(of entry: Entry, in calendar: Calendar) -> String {
         let time = calendar.dateComponents([.hour, .minute], from: entry.at)
-        let record = entry.record
-        let details = Details(
-            id: entry.id, kind: record?.kind, happens: record?.happens?.description, amount: record?.storedAmount,
-            currency: record?.currency, merchant: record?.merchant, category: record?.category, source: entry.source,
-            path: entry.file?.path, from: entry.file?.covers?.lowerBound.description, to: entry.file?.covers?.upperBound.description,
-            link: entry.link?.absoluteString
-        )
+        let details = Details(id: entry.id, source: entry.source.stored, link: entry.link?.absoluteString, project: entry.project,
+                              reminder: entry.reminder)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let json = (try? encoder.encode(details)).map { String(decoding: $0, as: UTF8.self) } ?? ""
         return "- " + String(format: "%02d:%02d", time.hour ?? 0, time.minute ?? 0) + " · \(entry.text) <!-- case \(json) -->"
     }
 
+    static func lines(of file: String) -> [String] {
+        file.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+    }
+
     static func entries(in file: String, day: Day, name: String, calendar: Calendar) -> [Entry] {
-        file.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap { number, line in
+        numbered(lines(of: file), day: day, name: name, calendar: calendar).map(\.entry)
+    }
+
+    static func numbered(_ lines: [String], day: Day, name: String, calendar: Calendar) -> [(line: Int, entry: Entry)] {
+        var seen: Set<String> = []
+        return lines.enumerated().compactMap { number, line in
             let line = line.trimmingCharacters(in: .whitespaces)
+            let fallback = "\(name)-\(number + 1)"
             guard !line.isEmpty, !line.hasPrefix("#") else { return nil }
             guard let match = line.wholeMatch(of: pattern), let hour = Int(match.1), let minute = Int(match.2) else {
                 let text = line.hasPrefix("- ") ? String(line.dropFirst(2)) : line
-                return Entry(id: "\(name)-\(number + 1)", at: day.start(in: calendar), text: text)
+                return (number, Entry(id: fallback, at: day.start(in: calendar), text: text))
             }
             let details = match.4.flatMap { try? JSONDecoder().decode(Details.self, from: Data($0.utf8)) }
-            return Entry(
-                id: details?.id ?? "\(name)-\(number + 1)",
+            let link = details?.link.flatMap(URL.init(string:))
+            let id = details.map(\.id).flatMap { !$0.hasPrefix(name + "-") && seen.insert($0).inserted ? $0 : nil } ?? fallback
+            return (number, Entry(
+                id: id,
                 at: day.at(hour: hour, minute: minute, in: calendar),
                 text: String(match.3),
-                record: details.flatMap { Record(storedKind: $0.kind, happens: $0.happens, amount: $0.amount, currency: $0.currency,
-                                                  merchant: $0.merchant, category: $0.category) },
-                source: details?.source,
-                file: details.flatMap(Self.noteFile),
-                link: details?.link.flatMap(URL.init(string:))
-            )
+                source: NoteSource.reading(details?.source, link: link, path: details?.path),
+                link: link,
+                project: details?.project,
+                reminder: details?.reminder
+            ))
         }
-    }
-
-    private static func noteFile(_ details: Details) -> NoteFile? {
-        guard let path = details.path else { return nil }
-        return NoteFile(path: path, covers: NoteFile.covering(from: details.from, to: details.to))
     }
 }

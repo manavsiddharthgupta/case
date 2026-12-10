@@ -15,18 +15,16 @@ Anything that sends, pays or deletes waits for your yes.
 **Knows what you're looking at.** "Summarise this page." "What does this error mean?" Case reads the window in
 front of you, including pages you're signed in to, and can look at it when the text isn't enough.
 
-**Remembers, so you don't have to.** Tell it something once and it's noted: plans, bills, people, ideas. Ask
+**Remembers, so you don't have to.** Tell it something once and it's noted: plans, people, ideas. Ask
 later in your own words, even in Hinglish, and it finds it by meaning, not just keywords. Every day gets its own
 note and an evening summary.
 
-**Reads your downloads for you.** A bill, a ticket, a bank statement lands in Downloads and Case notes what it is,
-the amount and the due date. "How much did I spend in October?" gets an exact total.
-
-**Reminds you at the right moment.** "Remind me at 6" goes to Apple Reminders, so it reaches your iPhone and
-Watch. "Remind me if Priya hasn't replied by 5" or "when I open Slack" is something only Case can do.
+**Reminds you.** "Remind me at 6" goes to Apple Reminders, so it reaches your iPhone and Watch. A note with a
+to-do links to its reminder.
 
 **Gets to know you in two minutes.** The first time, Case asks a few quick questions: your name, your work, the
 people you talk to most, your apps. From then on it knows who "Devansh" is, even when your voice gets the name wrong.
+It keeps learning after each chat, and the Memory page shows everything it remembers, for you to change or forget.
 
 ## Private by design
 

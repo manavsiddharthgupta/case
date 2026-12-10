@@ -1,5 +1,4 @@
 import AppKit
-import Capture
 import CaseCore
 import Foundation
 import NotchUI
@@ -9,7 +8,6 @@ final class Notices {
     private let isFree: () -> Bool
     private let isPointedAt: () -> Bool
     private var board = NoticeBoard()
-    private var capturer: Capturer?
     private var closing: Task<Void, Never>?
     private var waiting: Task<Void, Never>?
 
@@ -17,26 +15,6 @@ final class Notices {
         self.model = model
         self.isFree = isFree
         self.isPointedAt = isPointedAt
-        model.onNoticeUndo = { [weak self] in self?.undo() }
-    }
-
-    func start(_ capturer: Capturer) async {
-        self.capturer = capturer
-        await capturer.onEvent { [weak self] event in
-            Task { @MainActor in self?.handle(event) }
-        }
-    }
-
-    func handle(_ event: Capturer.Event) {
-        switch event {
-        case .saved(let saved):
-            ActivityLog.record("file saved", ["label": .string(saved.label)])
-            board.saved(NoticeBoard.SavedFile(file: saved.file, title: saved.title, label: saved.label, amount: saved.amount, arrived: saved.arrived))
-        case .locked(let name):
-            ActivityLog.record("file locked", [:])
-            board.locked(name)
-        }
-        refresh()
     }
 
     func screenshot(_ shot: NoticeBoard.Screenshot) {
@@ -122,13 +100,5 @@ final class Notices {
             }
             self?.waiting = nil
         }
-    }
-
-    // MARK: Undo
-
-    private func undo() {
-        let files = board.undo()
-        show()
-        Task { [capturer] in await capturer?.undo(files) }
     }
 }

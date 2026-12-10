@@ -36,29 +36,3 @@ struct FileSharingTests {
         #expect(FileTools.shared(rows, from: "~/s.pdf", part: 9).hasPrefix("Text of ~/s.pdf, part 3 of 3:"))
     }
 }
-
-struct NotedFileTests {
-    private let folder = FileManager.default.temporaryDirectory.appending(path: "noted-\(UUID().uuidString)")
-
-    private func tools(_ notes: NotesStore) -> [String: Tool] {
-        Dictionary(uniqueKeysWithValues: Toolbox.tools(notes: notes, reminders: nil) { _ in false }.map { ($0.name, $0) })
-    }
-
-    @Test func aGoneFileIsAnsweredFromItsNote() async throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let notes = try NotesStore(folder: folder, index: nil)
-        let gone = "case-gone-\(UUID().uuidString).pdf"
-        let entry = try await notes.add("HDFC statement for October 2026", file: NoteFile(path: "~/Downloads/\(gone)"))
-        let reply = try await #require(tools(notes)["read_noted_file"]).run(["id": .string(entry.id)])
-        #expect(reply.isError)
-        #expect(reply.text.contains("The file is gone") && reply.text.contains("HDFC statement for October 2026"))
-    }
-
-    @Test func aNoteWithNoFileSaysSo() async throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let notes = try NotesStore(folder: folder, index: nil)
-        let entry = try await notes.add("Priya's birthday is 4 March")
-        let reply = try await #require(tools(notes)["read_noted_file"]).run(["id": .string(entry.id)])
-        #expect(reply.isError && reply.text.contains("isn't about a file"))
-    }
-}

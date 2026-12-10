@@ -32,7 +32,7 @@ public enum Screenshots {
     }
 
     private static func isFinished(_ url: URL, _ kind: UTType) -> Bool {
-        guard !Downloads.isUnfinished(url.lastPathComponent) else { return false }
+        guard !PartialFiles.isUnfinished(url.lastPathComponent) else { return false }
         return (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: kind) ?? false
     }
 
@@ -65,7 +65,7 @@ public enum Screenshots {
 
     // Keyed by file number, so renaming a screenshot doesn't make it new, but the half-written one macOS renames into place does.
     public static func finished(in folder: URL) -> Set<UInt64> {
-        Set(files(in: folder).filter { !Downloads.isUnfinished($0.url.lastPathComponent) }.map(\.id))
+        Set(files(in: folder).filter { !PartialFiles.isUnfinished($0.url.lastPathComponent) }.map(\.id))
     }
 
     private static func files(in folder: URL) -> [(url: URL, id: UInt64, created: Date, changed: Date)] {

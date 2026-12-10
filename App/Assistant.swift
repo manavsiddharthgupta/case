@@ -1,17 +1,15 @@
 import AppKit
 import Brain
-import Capture
 import CaseCore
 import Cleanup
-import Embeddings
 import Hands
 import Input
+import Knowledge
 import Meetings
 import Notes
 import NotchUI
 import Observation
 import os
-import Reminders
 import Safety
 import Setup
 import Tools
@@ -27,20 +25,17 @@ final class Assistant {
     var notchModel: NotchModel { model }
     private var chatID = UUID().uuidString
     private var continuing: ChatLog.Chat?
-    private var aboutYouChanged = false
+    private var memoryChanged = false
     private var installingParakeet = false
     private var holds: Task<Void, Never>?
     private var changeFades: Task<Void, Never>?
     private var toolConfig: String?
     private var restarting: Task<Void, Never>?
-    private var ideasTask: Task<Void, Never>?
     private lazy var meetings = MeetingTaker(model: model)
-    private let embedder = QwenEmbedder()
-    private lazy var notes = try? NotesStore(embedder: embedder)
-    private let places = FilePlaces()
-    private let reminders = ReminderBook(hasReplied: Messages.hasReplied, downloads: Assistant.downloads)
-    private var reminderCards: [ReminderCard] = []
+    private lazy var noteKeeper = NotesKeeper(window: window)
+    private var notes: NotesStore? { noteKeeper.store }
     private let confirmations = Confirmations()
+    private lazy var memory = MemoryKeeper(window: window) { [weak self] in self?.notes }
     private let keyboard = Keyboard()
     private let speech = SpeechInput()
     private lazy var panel = NotchPanel(model: model, confirmations: confirmations)
@@ -54,10 +49,8 @@ final class Assistant {
     private let setup = SetupFlow(system: .live())
     private lazy var onboarding = Onboarding(model: model, memory: SetupMemory(defaults: .standard), mac: Self.thisMac,
                                              keep: { [setup] in setup.keep($0) }, connect: Self.onboardingClaude)
-    private var capturer: Capturer?
-    private var downloadsWatch: FolderWatch?
     private lazy var notices = Notices(model: model) { [unowned self] in
-        model.mode == .resting && model.reminder == nil && model.meetingNotes == nil && confirmations.current == nil
+        model.mode == .resting && model.meetingNotes == nil && confirmations.current == nil
     } isPointedAt: { [unowned self] in
         panel.frame.contains(NSEvent.mouseLocation)
     }
@@ -68,14 +61,13 @@ final class Assistant {
     private var shownOn: CGDirectDisplayID?
 
     func start() async {
+        KnowsStore.moveOldFiles()
         placePanel()
         model.onSubmit = { [weak self] in self?.ask($0) }
-        model.onClose = { [weak self] in self?.forget(because: "closed") }
+        model.onClose = { [weak self] in self?.dismissChat(because: "closed") }
         startWindow()
         model.lookUpFile = Self.lookUpFile
         model.onOpenFile = Self.openFile
-        model.onReminderDone = { [weak self] id in self?.finishReminder(id, snooze: false) }
-        model.onReminderSnooze = { [weak self] id in self?.finishReminder(id, snooze: true) }
         keyboard.onHotkey = { [weak self] action, at in self?.hotkey(action, at: at) }
         keyboard.onEscape = { [weak self] in self?.escape() ?? false }
         keyboard.onReturn = { [weak self] in self?.confirmWithReturn() ?? false }
@@ -95,7 +87,6 @@ final class Assistant {
         setup.start()
         await setup.waitForAccessibility()
         keyboard.start()
-        await startReminders()
         await setup.waitUntilReady()
         startMeetings()
         menu.phase = .starting
@@ -105,10 +96,10 @@ final class Assistant {
         menu.phase = .ready
         refreshClaude(checkingCLI: false)
         if let held = setup.takeHeldQuestion() { ask(held) }
-        startEndOfDay()
-        startMeaningSearch()
+        noteKeeper.startEndOfDay()
+        noteKeeper.startMeaningSearch()
+        startLearning()
         screenshots.start()
-        await startCapture()
     }
 
     func placePanel() {
@@ -149,24 +140,6 @@ final class Assistant {
     func askFromMenu() {
         comeToPointer()
         openTyping()
-    }
-
-    func watchDownloads(_ on: Bool) {
-        guard let capturer else { return }
-        menu.watchesDownloads = on
-        ActivityLog.record(on ? "downloads resumed" : "downloads paused", [:])
-        Task {
-            if on {
-                await capturer.resume()
-                await capturer.scan()
-            } else {
-                await capturer.pause()
-            }
-        }
-    }
-
-    func showSample(_ mode: NotchModel.Mode) {
-        model.mode = mode
     }
 
     func toggleSampleRecording() {
@@ -290,10 +263,6 @@ final class Assistant {
         }
     }
 
-    func showSampleReminder() {
-        model.reminder = .sample
-    }
-
     func confirm(_ confirmation: Confirmation) async -> Bool {
         let hadKeyboard = panel.isKeyWindow
         panel.takeKeyboard()
@@ -306,33 +275,34 @@ final class Assistant {
     private func startWindow() {
         window.name = NSFullUserName().split(separator: " ").first.map(String.init) ?? ""
         window.onAsk = { [weak self] in self?.ask($0, source: "window, typed", inNotch: false) }
-        window.onStop = { [weak self] in
-            Control.stop()
-            Task { await self?.agent?.interrupt() }
-        }
+        window.onStop = { [weak self] in self?.stopAnswering() }
         window.onNewChat = { [weak self] in self?.newChatFromWindow() }
         window.onOpenChat = { [weak self] in self?.open($0) }
         window.onDeleteChat = { [weak self] in self?.delete($0) }
-        window.onChangeAboutYou = { [weak self] in self?.changeAboutYou($0) }
+        memory.onChanged = { [weak self] in
+            self?.memoryChanged = true
+            if self?.model.exchanges.isEmpty == true { self?.restartClaude() }
+        }
+        memory.onNotesChanged = { [weak self] in
+            if self?.window.page == .notes { self?.noteKeeper.refreshNotes() }
+        }
         window.onShow = { [weak self] page in self?.refreshWindow(page) }
         window.onChangeVocabulary = { [weak self] in self?.saveVocabulary($0) }
         window.onRetrySpeechModel = { [weak self] in Task { await self?.installParakeet() } }
         window.vocabulary = Vocabulary.saved
-        window.onCompleteReminder = { [weak self] in self?.completeReminder($0) }
-        window.onDeleteSmartReminder = { [weak self] in self?.deleteSmartReminder($0) }
         refreshChats()
     }
 
     func refreshWindow(_ page: WindowModel.Page? = nil) {
         refreshChats()
-        refreshReminders()
+        noteKeeper.refreshReminders()
         refreshClaude()
         switch page ?? window.page {
-        case .chat: refreshIdeas()
-        case .notes: refreshNotes()
+        case .chat: noteKeeper.refreshIdeas()
+        case .notes: noteKeeper.refreshNotes()
         case .meetings: refreshMeetings()
         case .reminders: break
-        case .aboutYou: window.aboutYou = AboutYou().lines
+        case .memory: memory.refresh()
         }
     }
 
@@ -341,13 +311,12 @@ final class Assistant {
     func show(_ page: WindowModel.Page) {
         window.page = page
         window.showsVocabulary = false
-        if page == .notes { window.openNoteDay = nil }
         refreshWindow(page)
     }
 
     func showTodaysNotes() {
+        window.notesProject = nil
         show(.notes)
-        window.openNoteDay = Day(.now, in: .current).description
     }
 
     private func refreshChats() {
@@ -360,20 +329,12 @@ final class Assistant {
 
     private func newChatFromWindow() {
         guard !model.isOnboarding else { return }
-        if model.exchanges.last?.status == .working {
-            Control.stop()
-            Task { await agent?.interrupt() }
-        }
         endChat(because: "new chat")
         if model.mode == .conversation { model.mode = .resting }
     }
 
     private func open(_ chat: ChatLog.Chat) {
         guard !model.isOnboarding, chat.id != chatID || model.exchanges.isEmpty else { return }
-        if model.exchanges.last?.status == .working {
-            Control.stop()
-            Task { await agent?.interrupt() }
-        }
         endChat(because: "opened another chat")
         chatID = chat.id
         continuing = chat
@@ -384,10 +345,6 @@ final class Assistant {
 
     private func delete(_ chat: ChatLog.Chat) {
         if chat.id == chatID, !model.exchanges.isEmpty {
-            if model.exchanges.last?.status == .working {
-                Control.stop()
-                Task { await agent?.interrupt() }
-            }
             endChat(because: nil)
             if model.mode == .conversation { model.mode = .resting }
         }
@@ -403,133 +360,11 @@ final class Assistant {
         }
     }
 
-    private func refreshNotes() {
-        guard let notes else { return }
-        let calendar = Calendar.current
-        let today = Day(.now, in: calendar)
-        Task {
-            let days = (try? await notes.days(from: today.adding(-90, in: calendar), to: today)) ?? []
-            window.notes = days.reversed().map { Self.noteDay($0, today: today, calendar: calendar) }
-        }
-    }
-
-    private func refreshIdeas() {
-        guard let notes, ideasTask == nil else { return }
-        let calendar = Calendar.current
-        let today = Day(.now, in: calendar)
-        ideasTask = Task {
-            defer { ideasTask = nil }
-            let entries = ((try? await notes.days(from: today.adding(-90, in: calendar), to: today)) ?? []).flatMap(\.entries)
-            guard let input = NoteQuestions.input(entries, today: today, calendar: calendar) else {
-                window.ideas = NoteQuestions.starters
-                return
-            }
-            if let kept = NoteQuestions.Kept.load(), kept.isFor(input) {
-                window.ideas = kept.questions
-                return
-            }
-            let built = NoteQuestions.fallback(entries, today: today, calendar: calendar)
-            if window.ideas.isEmpty { window.ideas = built }
-            guard let written = await NoteQuestions.ask(input, using: { try await ClaudeCLI.complete($0, instructions: $1) }) else {
-                window.ideas = built
-                return
-            }
-            let questions = NoteQuestions.toppedUp(written, with: built)
-            NoteQuestions.Kept(for: input, questions: questions).save()
-            window.ideas = questions
-        }
-    }
-
-    private static func noteDay(_ day: DayNotes, today: Day, calendar: Calendar) -> NoteDay {
-        let rows = day.entries.sorted { $0.at > $1.at }.map { entry in
-            NoteRow(id: entry.id, time: FriendlyDate.time(entry.at, calendar: calendar), text: entry.text, tag: entry.tag,
-                    amount: entry.amountText, from: entry.origin)
-        }
-        return NoteDay(id: day.day.description, title: day.title(today: today, calendar: calendar), date: day.date(calendar: calendar),
-                       summary: day.summary, notes: rows, start: day.day.start(in: calendar))
-    }
-
     private func saveVocabulary(_ entries: [VocabularyEntry]) {
         do {
             try Vocabulary.apply(entries)
         } catch {
             Self.log.error("The vocabulary wasn't saved: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    private func changeAboutYou(_ request: String) {
-        guard window.aboutYouState != .working else { return }
-        let before = AboutYou().lines
-        window.aboutYouState = .working
-        window.aboutYouUpdated = []
-        Task {
-            do {
-                let after = try await AboutYouChange.apply(Redaction.hidingSecrets(in: request).text, to: before)
-                guard after != before else {
-                    window.aboutYouState = .unchanged
-                    return
-                }
-                AboutYou().save(lines: after)
-                let saved = AboutYou().lines
-                window.aboutYou = saved
-                window.aboutYouDraft = ""
-                window.aboutYouUpdated = AboutYouChange.newLines(saved, comparedWith: before)
-                window.aboutYouState = .updated
-                ActivityLog.record("about you changed", [
-                    "request": .string(Redaction.hidingAll(in: request)),
-                    "before": .array(before.map(JSON.string)), "after": .array(saved.map(JSON.string)),
-                ])
-                aboutYouChanged = true
-                if model.exchanges.isEmpty { restartClaude() }
-                try? await Task.sleep(for: .seconds(8))
-                if window.aboutYou == saved {
-                    window.aboutYouUpdated = []
-                    if window.aboutYouState == .updated { window.aboutYouState = .idle }
-                }
-            } catch {
-                window.aboutYouState = .failed(error.localizedDescription)
-                Self.log.error("Couldn't change About you: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-    }
-
-    private func refreshReminders() {
-        Task {
-            let items = (try? await AppleReminders.upcoming()) ?? []
-            window.reminders = items.map { item in
-                ReminderRow(id: item.id, title: item.title, due: item.due.map { FriendlyDate.day($0) },
-                            isLate: item.due.map { $0 < .now } ?? false, isRepeating: item.isRepeating)
-            }
-            window.smartReminders = await reminders.reminders.map { reminder in
-                let kind: SmartRow.Kind = switch reminder.kind {
-                case .app: .app
-                case .file: .file
-                case .reply: .reply
-                }
-                return SmartRow(id: reminder.id, text: reminder.text, kind: kind, when: reminder.when(), state: reminder.stateText())
-            }
-        }
-    }
-
-    private func completeReminder(_ row: ReminderRow) {
-        window.reminders.removeAll { $0.id == row.id }
-        Task {
-            do {
-                _ = try await AppleReminders.complete(row.id)
-                ActivityLog.record("reminder done", ["title": .string(row.title), "from": "window"])
-            } catch {
-                Self.log.error("Couldn't complete a reminder: \(error.localizedDescription, privacy: .public)")
-            }
-            refreshReminders()
-        }
-    }
-
-    private func deleteSmartReminder(_ row: SmartRow) {
-        window.smartReminders.removeAll { $0.id == row.id }
-        Task {
-            _ = await reminders.remove(row.id)
-            ActivityLog.record("smart reminder deleted", ["text": .string(row.text), "from": "window"])
-            refreshReminders()
         }
     }
 
@@ -556,7 +391,7 @@ final class Assistant {
 
     private func checkClaude() async {
         guard await ClaudeCLI.status() != .ready else { return }
-        forget(because: "claude unavailable")
+        dismissChat(because: "claude unavailable")
         setup.recheck()
         await setup.waitUntilReady()
         menu.phase = .ready
@@ -620,7 +455,7 @@ final class Assistant {
     }
 
     private func startAgent() async {
-        let tools = Toolbox.tools(notes: notes, places: places, reminders: reminders, meetings: meetings.store) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
+        let tools = Toolbox.tools(notes: notes, meetings: meetings.store) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
         let server = try? ToolServer(tools: tools)
         let config = try? await server?.start()
         toolServer = server
@@ -762,55 +597,31 @@ final class Assistant {
 
     // MARK: Keys
 
-    private func escape() -> Bool {
-        if window.isKey, confirmations.current == nil { return false }
-        if confirmations.current != nil {
-            confirmations.answer(false)
-            return true
-        }
-        if model.isOnboarding { return escapeInOnboarding() }
-        if notices.escape() { return true }
-        switch model.mode {
-        case .listening: cancelListening()
-        case .typing: model.exchanges.isEmpty ? endInput() : forget(because: "esc")
-        case .conversation where model.exchanges.last?.status == .working:
-            Control.stop()
-            Task { await agent?.interrupt() }
-        case .conversation, .hint: forget(because: "esc")
-        case .notice: model.mode = .resting
-        case .resting, .setup: return false
-        }
-        return true
+    private var escapeState: EscapeKey.State {
+        EscapeKey.State(mode: model.mode, isOnboarding: model.isOnboarding, windowIsKey: window.isKey,
+                        isConfirming: confirmations.current != nil, hasChat: !model.exchanges.isEmpty,
+                        isAnswering: model.exchanges.last?.status == .working)
     }
 
-    private func escapeInOnboarding() -> Bool {
-        switch model.mode {
-        case .listening: cancelListening()
-        case .typing: endInput()
-        case .hint: model.mode = .conversation
-        default: return false
+    private func escape() -> Bool {
+        switch EscapeKey.action(in: escapeState) {
+        case .leave: return false
+        case .answerNo: confirmations.answer(false)
+        case .closeNotice: if !notices.escape() { model.mode = .resting }
+        case .cancelListening: cancelListening()
+        case .closeTyping: endInput()
+        case .stopAnswer: stopAnswering()
+        case .dismissChat: dismissChat(because: "esc")
+        case .backToConversation: model.mode = .conversation
         }
         return true
     }
 
     private func claimEscapeWhileNeeded() {
         keyboard.claimsEscape = withObservationTracking {
-            !window.isKey && (confirmations.current != nil || Self.escapeCloses(model.mode, onboarding: model.isOnboarding))
+            EscapeKey.isTaken(in: escapeState)
         } onChange: {
             Task { @MainActor [weak self] in self?.claimEscapeWhileNeeded() }
-        }
-    }
-
-    private static func escapeCloses(_ mode: NotchModel.Mode, onboarding: Bool) -> Bool {
-        if onboarding {
-            return switch mode {
-            case .listening, .typing, .hint: true
-            default: false
-            }
-        }
-        return switch mode {
-        case .resting, .setup: false
-        case .listening, .typing, .conversation, .hint, .notice: true
         }
     }
 
@@ -853,15 +664,17 @@ final class Assistant {
         Control.resume()
         let exchange = Exchange(question: question)
         let turn = ActivityLog.Turn(chat: chatID, turn: exchange.id.uuidString)
+        let earlierQuestion = model.exchanges.last?.question
         model.exchanges.append(exchange)
         if inNotch { model.mode = .conversation }
         window.currentChatID = chatID
         ActivityLog.record("asked", ["question": .string(Redaction.hidingAll(in: question)), "source": .string(source)], in: turn)
         ActivityLog.beginTurn(turn)
-        var message = Self.stamped(question)
+        let stamped = Self.stamped(question)
+        var context: String?
         if let earlier = continuing {
             continuing = nil
-            if let context = ChatLog.context(of: earlier) { message = context + "\n\n" + message }
+            context = ChatLog.context(of: earlier)
         }
         refreshChats()
 
@@ -872,7 +685,16 @@ final class Assistant {
                 refreshChats()
             }
             do {
+                let notes = self.notes
+                async let lookingUp = Lookup.before(question, earlier: earlierQuestion, knows: KnowsStore().load(), notes: notes)
                 await restarting?.value
+                let looked = await lookingUp
+                if !looked.isEmpty {
+                    let used = looked.used(calendar: .current)
+                    update(exchange.id) { $0.used = used }
+                    ActivityLog.record("looked up", ["used": .array(used.map(\.json))], in: turn)
+                }
+                let message = [context, looked.message(calendar: .current), stamped].compactMap(\.self).joined(separator: "\n\n")
                 guard let agent = self.agent else { throw AgentError.cancelled }
                 for try await event in agent.send(message) {
                     switch event {
@@ -924,120 +746,16 @@ final class Assistant {
         "[\(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute()))]\n\(question)"
     }
 
-    // MARK: End of day
-
-    private func startEndOfDay() {
-        guard let notes else { return }
-        let instructions = Instructions.summary
-        let run: @Sendable () async -> Void = { await notes.endOfDay { try await ClaudeCLI.complete($0, instructions: instructions) } }
+    private func startLearning() {
         Task {
-            while true {
-                await run()
-                try? await Task.sleep(for: .seconds(max(notes.nextEndOfDay(after: .now).timeIntervalSinceNow, 60)))
-            }
+            try? await Task.sleep(for: .seconds(90))
+            memory.learn(besides: chatID, quietFor: 60)
         }
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { _ in
-            Task { await run() }
-        }
-    }
-
-    private func startMeaningSearch() {
-        catchUpMeaningSearch()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.catchUpMeaningSearch() }
-        }
-    }
-
-    private func catchUpMeaningSearch() {
-        Task { [embedder, notes] in
-            if await !embedder.isDownloaded {
-                let start = ContinuousClock.now
-                let ready = await embedder.prepare()
-                ActivityLog.record("meaning search", ["ready": .bool(ready), "seconds": .number((ContinuousClock.now - start) / .seconds(1))])
-                guard ready else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                self.memory.learn(besides: self.chatID, quietFor: 60)
             }
-            await notes?.embedMissing()
-        }
-    }
-
-    // MARK: Files from Downloads
-
-    private func startCapture() async {
-        guard let notes else { return }
-        let capturer = Capturer(notes: notes, places: places) { instructions, input in
-            try await ClaudeCLI.complete(input, instructions: instructions)
-        }
-        self.capturer = capturer
-        menu.watchesDownloads = await !capturer.isPaused
-        await notices.start(capturer)
-        downloadsWatch = FolderWatch(Paths.downloads) { Task { await capturer.scan() } }
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { _ in
-            Task { await capturer.scan() }
-        }
-        Task { await capturer.scan() }
-    }
-
-    // MARK: Reminders
-
-    private func startReminders() async {
-        show(await reminders.unfinished())
-        Task {
-            while true {
-                await checkReminders()
-                try? await Task.sleep(for: .seconds(15))
-            }
-        }
-        let center = NSWorkspace.shared.notificationCenter
-        center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { await self?.checkReminders() }
-        }
-        center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
-            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            guard let bundleID = app?.bundleIdentifier, app != .current else { return }
-            Task { await self?.appOpened(bundleID) }
-        }
-    }
-
-    private func checkReminders() async {
-        show(await reminders.check())
-        let live = Set(await reminders.reminders.map(\.id))
-        reminderCards.removeAll { !live.contains($0.id) }
-        if let card = model.reminder, !live.contains(card.id) { model.reminder = nil }
-        showNextReminder()
-    }
-
-    private func appOpened(_ bundleID: String) async {
-        show(await reminders.appOpened(bundleID))
-    }
-
-    private func show(_ alerts: [ReminderAlert]) {
-        for alert in alerts where model.reminder?.id != alert.id && !reminderCards.contains(where: { $0.id == alert.id }) {
-            reminderCards.append(ReminderCard(id: alert.id, title: alert.text, detail: alert.detail))
-            ActivityLog.record("reminder", ["id": .string(alert.id)])
-        }
-        showNextReminder()
-    }
-
-    private func showNextReminder() {
-        guard model.reminder == nil, !reminderCards.isEmpty else { return }
-        model.reminder = reminderCards.removeFirst()
-    }
-
-    private func finishReminder(_ id: String, snooze: Bool) {
-        Task {
-            if snooze { await reminders.snooze(id) } else { await reminders.remove(id) }
-        }
-        reminderCards.removeAll { $0.id == id }
-        if model.reminder?.id == id { model.reminder = nil }
-        showNextReminder()
-    }
-
-    nonisolated private static func downloads() -> [ArrivedFile] {
-        let keys: Set<URLResourceKey> = [.addedToDirectoryDateKey, .creationDateKey]
-        let urls = (try? FileManager.default.contentsOfDirectory(at: .downloadsDirectory, includingPropertiesForKeys: Array(keys))) ?? []
-        return urls.compactMap { url in
-            let values = try? url.resourceValues(forKeys: keys)
-            return (values?.addedToDirectoryDate ?? values?.creationDate).map { ArrivedFile(name: url.lastPathComponent, created: $0) }
         }
     }
 
@@ -1082,7 +800,7 @@ final class Assistant {
         }
     }
 
-    private func forget(because reason: String) {
+    private func dismissChat(because reason: String) {
         guard !model.isOnboarding else { return }
         autoHide.cancel()
         endChat(because: reason)
@@ -1096,10 +814,19 @@ final class Assistant {
         endChat(because: "quiet")
     }
 
+    private func stopAnswering() {
+        guard model.exchanges.last?.status == .working else { return }
+        Control.stop()
+        Task { await agent?.interrupt() }
+    }
+
     private func endChat(because reason: String?) {
-        if let reason, !model.exchanges.isEmpty {
+        stopAnswering()
+        let hadChat = !model.exchanges.isEmpty
+        if let reason, hadChat {
             ActivityLog.record("chat ended", ["reason": .string(reason)], in: ActivityLog.Turn(chat: chatID, turn: ""))
         }
+        defer { if reason != nil, hadChat { memory.learn(besides: chatID, quietFor: 0) } }
         model.exchanges = []
         continuing = nil
         chatID = UUID().uuidString
@@ -1117,18 +844,18 @@ final class Assistant {
     }
 
     private func freshClaude() async {
-        guard aboutYouChanged, let old = agent else {
+        guard memoryChanged, let old = agent else {
             await agent?.reset()
             return
         }
-        aboutYouChanged = false
+        memoryChanged = false
         let fresh = ClaudeAgent(.init(instructions: Self.instructions, toolServer: toolConfig))
         agent = fresh
         await old.shutDown()
         try? await fresh.start()
     }
 
-    private static var instructions: String { Instructions.main + Instructions.aboutUser(AboutYou().text) }
+    private static var instructions: String { Instructions.main + Instructions.knowing(KnowsStore().load()) }
 
     private func hideLater(_ id: UUID) {
         autoHide.start { [weak self] in
@@ -1149,7 +876,6 @@ final class MenuState {
     }
 
     var phase = Phase.starting
-    var watchesDownloads: Bool?
     var isTakingMeetingNotes = false
 }
 

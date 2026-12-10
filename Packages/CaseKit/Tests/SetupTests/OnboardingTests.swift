@@ -2,6 +2,7 @@ import Brain
 import CaseCore
 import Foundation
 import NotchUI
+import Knowledge
 @testable import Setup
 import Testing
 

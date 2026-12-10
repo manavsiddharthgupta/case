@@ -16,17 +16,7 @@ struct MeetingsPage: View {
         VStack(spacing: 0) {
             PageHeader(title: "Meetings", detail: "Notes from your calls, written by Case") {
                 HStack(spacing: 10) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Theme.faint)
-                        TextField("Search meetings", text: $search)
-                            .textFieldStyle(.plain)
-                            .font(WindowStyle.label)
-                            .foregroundStyle(Theme.ink)
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(width: 210, height: 32)
-                    .background(WindowStyle.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.line))
+                    SearchField(prompt: "Search meetings", text: $search)
                     Button(action: window.onTakeNotes) {
                         Label("Take notes", systemImage: "waveform")
                             .font(.system(size: 12.5, weight: .medium))
@@ -58,10 +48,7 @@ struct MeetingsPage: View {
                     LazyVStack(alignment: .leading, spacing: 26) {
                         ForEach(Self.groups(meetings, now: window.now(), calendar: .current), id: \.title) { group in
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(group.title.uppercased())
-                                    .font(Theme.detail)
-                                    .tracking(Theme.detailTracking * 2)
-                                    .foregroundStyle(Theme.faint)
+                                SectionTitle(title: group.title)
                                     .padding(.bottom, 4)
                                 VStack(spacing: 0) {
                                     ForEach(group.meetings) { meeting in
@@ -86,13 +73,14 @@ struct MeetingsPage: View {
         }
     }
 
-    private var shown: [MeetingRow] {
-        let words = search.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !words.isEmpty else { return window.meetings }
-        return window.meetings.filter { meeting in
-            let text = ([meeting.title, meeting.app ?? "", meeting.summary ?? ""] + meeting.people + meeting.actions.map(\.text)
-                + meeting.sections.flatMap { [$0.heading] + $0.points }).joined(separator: " ").lowercased()
-            return words.allSatisfy(text.contains)
+    private var shown: [MeetingRow] { Self.matching(window.meetings, search) }
+
+    static func matching(_ meetings: [MeetingRow], _ search: String) -> [MeetingRow] {
+        let words = SearchWords(search)
+        guard !words.isEmpty else { return meetings }
+        return meetings.filter { meeting in
+            words.match([meeting.title, meeting.app, meeting.summary] + meeting.people + meeting.actions.map(\.text)
+                + meeting.sections.flatMap { [$0.heading] + $0.points })
         }
     }
 
@@ -102,14 +90,16 @@ struct MeetingsPage: View {
         for meeting in meetings {
             let day = calendar.startOfDay(for: meeting.start)
             let daysAgo = calendar.dateComponents([.day], from: day, to: today).day ?? 0
+            let style = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone)
+            let thisYear = calendar.component(.year, from: day) == calendar.component(.year, from: today)
             let title = switch daysAgo {
             case ..<1: "Today"
             case 1: "Yesterday"
-            case 2 ..< 7: meeting.start.formatted(.dateTime.weekday(.wide))
-            default: meeting.start.formatted(.dateTime.day().month(.wide))
+            case 2 ..< 7: meeting.start.formatted(style.weekday(.wide))
+            default: meeting.start.formatted(thisYear ? style.day().month(.wide) : style.day().month(.wide).year())
             }
-            if groups.last?.title == title {
-                groups[groups.count - 1].meetings.append(meeting)
+            if let index = groups.firstIndex(where: { $0.title == title }) {
+                groups[index].meetings.append(meeting)
             } else {
                 groups.append((title, [meeting]))
             }
@@ -136,14 +126,14 @@ private struct MeetingListRow: View {
                     let open = meeting.actions.filter { !$0.isReminded }.count
                     if open > 0 {
                         Text(open == 1 ? "1 to do" : "\(open) to do")
-                            .font(Theme.detail)
-                            .foregroundStyle(Theme.muted)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.line))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.35)))
                     }
                 }
-                Text(meeting.time).font(Theme.detail).foregroundStyle(Theme.faint)
+                Text(meeting.time).font(.system(size: 12)).foregroundStyle(Theme.faint)
                     .frame(width: 64, alignment: .trailing)
             }
             .padding(.horizontal, 14)
@@ -233,7 +223,7 @@ private struct OpenMeeting: View {
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         .animation(Theme.motion, value: showsTranscript)
-        .onChange(of: meeting.id) { if !isBusy { window.meetingDraft = "" } }
+        .onChange(of: meeting.id, initial: true) { if !isBusy { window.meetingDraft = "" } }
     }
 
     private var transcript: some View {
@@ -441,7 +431,7 @@ private struct OpenMeeting: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Action items").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
-                Text("\(meeting.actions.count)").font(Theme.detail).foregroundStyle(Theme.faint)
+                Text("\(meeting.actions.count)").font(.system(size: 13)).foregroundStyle(Theme.faint)
             }
             VStack(spacing: 0) {
                 ForEach(Array(meeting.actions.enumerated()), id: \.element.id) { index, action in
@@ -469,7 +459,7 @@ private struct OpenMeeting: View {
                         if isNew(action.text) { Rectangle().fill(Theme.accent).frame(width: 2) }
                     }
                     .overlay(alignment: .top) {
-                        if index > 0 { Rectangle().fill(Theme.line.opacity(0.6)).frame(height: 1).padding(.horizontal, 18) }
+                        if index > 0 { Separator() }
                     }
                 }
             }
