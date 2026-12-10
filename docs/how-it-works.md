@@ -119,9 +119,9 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     Space, and only appears where the app Case is using is the one showing; the user's own pointer stays theirs.
   - When a window has more than 150 controls, the ones showing are listed first, so a long page's header and
     sidebar don't crowd out the rows the user scrolled to.
-  - Safety (`ControlPolicy`, `ClickPolicy`): buttons and menu items with send, pay, purchase, order, checkout,
-    book, subscribe, unsubscribe, delete, remove, trash or discard in their name ask first, and so do menu items
-    that quit, close, revert, clear or replace; Services and password menu items are never chosen; of keys, only
+  - Safety (`ControlPolicy`, `ClickPolicy`): buttons and menu items with send, pay, buy, purchase, transfer,
+    withdraw, order, checkout, book, subscribe, unsubscribe, delete, remove, trash, discard or don't save in their
+    name ask first, and so do menu items that quit, close, revert, clear or replace; Services and password menu items are never chosen; of keys, only
     ⌘⌫, ⌥⌘⌫ and ⇧⌘⌫ ask (Return, Space, ⌘Q and ⌘W just go); Shut Down, Restart, Sleep, Lock Screen, Force
     Quit and logging out of the Mac are never pressed; Passwords, Keychain Access and the Settings panes that hand
     out permissions are off limits. Password fields are never read or typed into. Esc stops Case between steps.

@@ -8,7 +8,7 @@ struct ControlPolicyTests {
     }
 
     @Test(arguments: ["Send", "Pay ₹1,499", "Purchase", "Place order", "Checkout", "Check out", "Book now", "Subscribe",
-                      "Unsubscribe", "Delete", "Remove from cart", "Move to Trash", "Discard draft"])
+                      "Unsubscribe", "Delete", "Remove from cart", "Move to Trash", "Discard draft", "Don’t Save", "Buy now", "Transfer ₹5,000", "Withdraw"])
     func buttonsThatSpendSendOrDeleteAsk(_ label: String) {
         #expect(ControlPolicy.check(press: label).question == label, "the card's title is the button's own words")
     }
@@ -86,5 +86,58 @@ struct SpotPolicyTests {
         #expect(ControlPolicy.check(press: ["Send", ""]).question != nil)
         #expect(ControlPolicy.check(press: ["Riya's chat", "Shut Down…"]).refusal != nil)
         #expect(ControlPolicy.check(press: ["Riya's chat", ""]) == .go)
+    }
+}
+
+struct RiskyWordEdgeTests {
+    @Test(arguments: ["BUY NOW", "buy", "Buy Now →", "Pay ₹1,499 ›", "Send…", "Withdraw ₹2,000", "Transfer to Priya",
+                      "Pay with PayPal", "Pay later", "1-Click Buy", "Buy now, ₹999", "Delete?", "(Remove)", "Order now!",
+                      "Check out", "CHECKOUT", "Book a table", "Subscribe – ₹199/month", "Unsubscribe from this list",
+                      "Move to Trash", "Discard changes", "Send\nmessage", "Order-by date"])
+    func capitalsPunctuationAndPricesStillAsk(_ label: String) {
+        #expect(ClickPolicy.asksFirst(label))
+    }
+
+    @Test(arguments: ["Don't Save", "Don’t Save", "DON'T SAVE", "don't save", "Dont Save", "Don't Save…", "Close Without Saving? Don't Save"])
+    func everyWayOfWritingDontSaveAsks(_ label: String) {
+        #expect(ClickPolicy.asksFirst(label))
+    }
+
+    @Test(arguments: ["Save", "Save As…", "Buyer protection", "Sender details", "Payment history", "Payout settings", "PayPal",
+                      "Repay", "Ordered items", "Bookmarks", "Transferable", "Withdrawal history", "Trashcan", "Removal policy",
+                      "Deleted items", "Subscriber count", "Bought it"])
+    func aWordInsideAnotherWordDoesNotAsk(_ label: String) {
+        #expect(!ClickPolicy.asksFirst(label), "\(label)")
+    }
+
+    @Test(arguments: ["Your Orders", "Bookings", "Complete booking", "Orders", "Sending…", "Deleting"])
+    func otherFormsOfAWordDoNotAsk(_ label: String) {
+        #expect(!ClickPolicy.asksFirst(label), "only the exact words ask, so a tab like Your Orders doesn't")
+    }
+
+    @Test(arguments: ["", " ", "…", "₹1,499", "→"])
+    func emptyOrSymbolOnlyLabelsDoNotAsk(_ label: String) {
+        #expect(!ClickPolicy.asksFirst(label))
+    }
+
+    @Test func theCardTitleIsTheButtonsWordsTrimmed() {
+        #expect(ControlPolicy.check(press: "  Buy now  ").question == "Buy now")
+        #expect(ControlPolicy.check(press: "Transfer ₹5,000").question == "Transfer ₹5,000")
+    }
+
+    @Test func aSpotAsksWhenEitherNameIsRiskyAndShowsTheScreensWords() {
+        #expect(ControlPolicy.check(press: ["Buy now", "Amazon's buy box"]).question == "Buy now", "the button's own words come first")
+        #expect(ControlPolicy.check(press: ["", "Withdraw button"]).question == "Withdraw button", "Case's name when the button has none")
+        #expect(ControlPolicy.check(press: ["Continue", "the pay button"]).question == "the pay button", "Case's name still catches a hidden pay")
+        #expect(ControlPolicy.check(press: ["Chats", "Priya's chat"]) == .go)
+    }
+
+    @Test(arguments: [["Store", "Buy Album…"], ["Account", "Transfer Ownership…"], ["File", "Don't Save"], ["Edit", "Delete"]])
+    func menuItemsWithTheWordsAsk(_ path: [String]) {
+        #expect(ControlPolicy.check(menu: path).question == path.last)
+    }
+
+    @Test func aSystemActionIsRefusedEvenWithARiskyWord() {
+        #expect(ControlPolicy.check(press: ["Buy now", "Shut Down…"]).refusal != nil)
     }
 }

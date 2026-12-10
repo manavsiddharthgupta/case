@@ -53,7 +53,7 @@ enum ControlTools {
             description: "Clicks a control by its number from list_controls, without moving the user's pointer. For "
                 + "something with no number, like a chat in a list or a spot in a canvas, give x and y instead: its "
                 + "middle in pixels in the latest picture of the window, with name saying what's there (\"Riya's chat\"). "
-                + "Buttons that send, pay, order, book, subscribe or delete ask the user first.",
+                + "Buttons that send, pay, buy, transfer, order, book, subscribe, delete or don't save ask the user first.",
             schema: Toolbox.schema([
                 "number": ["type": "integer"], "x": ["type": "number"], "y": ["type": "number"], "name": ["type": "string"],
                 "app": TargetApp.input,
@@ -88,7 +88,7 @@ enum ControlTools {
         do {
             let app = try await spotApp(named: app)
             let spot = try await Control.spot(point, in: app)
-            let verdict = ControlPolicy.check(press: [name, spot.label])
+            let verdict = ControlPolicy.check(press: [spot.label, name])
             if let stop = await stopped(by: verdict, clicking: name, in: place(app, window: spot.windowTitle), confirm: confirm) {
                 return stop
             }

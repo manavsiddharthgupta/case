@@ -35,13 +35,14 @@ struct RedactionTests {
 
 struct ClickPolicyTests {
     @Test(arguments: ["Send", "Pay ₹6,240", "Purchase", "Place order", "Checkout", "Book", "Subscribe", "Unsubscribe",
-                      "Delete conversation", "Remove", "Move to Trash", "Discard"])
+                      "Delete conversation", "Remove", "Move to Trash", "Discard", "Don’t Save", "Don't Save", "Dont Save",
+                      "Buy now", "Transfer ₹5,000", "Withdraw"])
     func riskyButtonsAsk(_ label: String) {
         #expect(ClickPolicy.asksFirst(label))
     }
 
     @Test(arguments: ["Compose", "Inbox 3", "Next", "Reply", "Search", "Settings", "Sender details", "Payment history", "Save",
-                      "Submit", "Sign out", "Buy now", "Post", "Share"])
+                      "Submit", "Sign out", "Post", "Share", "Buyer protection"])
     func everydayButtonsDont(_ label: String) {
         #expect(!ClickPolicy.asksFirst(label))
     }
