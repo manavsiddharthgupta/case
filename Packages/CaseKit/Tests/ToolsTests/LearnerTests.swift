@@ -27,7 +27,7 @@ struct LearnerTests {
     }
 
     @Test func whatTheUserSaidIsKeptAndSaved() async throws {
-        store.save(Knows(you: ["Projects: Case, PMS assistant"], people: [Person(name: "Priya Sharma", about: "Sister, lives in Pune")]))
+        store.save(Knows(you: ["Projects: Case, PMS assistant"], people: [Person(name: "Priya Sharma", note: "Sister. Lives in Pune.")]))
         let notes = try notes()
         var sent = ""
         let learned = try await Learner.learn(from: chat(["Priya moved to Bengaluru", "fixed the notch bug and finished the WhatsApp design"]),
@@ -35,27 +35,68 @@ struct LearnerTests {
             sent = text
             #expect(instructions.contains("Learn only from what the user said"))
             return #"""
-            {"people": [{"name": "Priya", "about": "Sister, lives in Bengaluru"}],
+            {"people": [{"name": "Priya", "note": "Sister. Lives in Bengaluru."}],
              "you": {"add": ["Hours: often works past midnight"]},
              "notes": [{"text": "Fixed the notch bug", "project": "Case"}, {"text": "Finished the WhatsApp design", "project": "Case"}]}
             """#
         }
         #expect(sent.contains("The user ["))
         #expect(sent.contains("Priya moved to Bengaluru"))
-        #expect(sent.contains("- Priya Sharma: Sister, lives in Pune"))
+        #expect(sent.contains("- Priya Sharma: Sister. Lives in Pune."))
         #expect(learned.knows)
         let knows = store.load()
-        #expect(knows.people.first?.about == "Sister, lives in Bengaluru")
-        #expect(knows.people.first?.before.first?.text == "Sister, lives in Pune")
+        #expect(knows.people.first?.note == "Sister. Lives in Bengaluru.")
         #expect(knows.you.contains("Hours: often works past midnight"))
         #expect(learned.notes.map(\.text) == ["Fixed the notch bug", "Finished the WhatsApp design"])
-        #expect(learned.notes.allSatisfy { $0.project == "Case" && $0.source == .chat })
+        #expect(learned.notes.allSatisfy { $0.project == "Case" && $0.source == .chat && $0.isLearned })
         let today = await notes.today
         #expect(try await notes.days(from: today, to: today).first?.entries.count == 2)
     }
 
+    @Test func aHiddenNumberIsPutBackWhenTheLearnerKeepsIt() async throws {
+        store.save(Knows(people: [Person(name: "Priya", note: "Sister. Number: +91 98450 12345.")]))
+        let learned = try await Learner.learn(from: chat(["Priya moved to Pune"]), store: store, notes: nil, todos: book) { text, _ in
+            #expect(text.contains("- Priya: Sister. Number: (number 1)."))
+            #expect(!text.contains("98450"))
+            return #"{"people": [{"name": "Priya", "note": "Sister. Number: (number 1). Lives in Pune."}]}"#
+        }
+        #expect(learned.knows)
+        #expect(store.load().person("priya")?.note == "Sister. Number: +91 98450 12345. Lives in Pune.")
+    }
+
+    @Test func aNumberTheLearnerDroppedIsPutBack() async throws {
+        store.save(Knows(people: [Person(name: "Priya", note: "Sister. Number: +91 98450 12345.")]))
+        _ = try await Learner.learn(from: chat(["Priya moved to Pune"]), store: store, notes: nil, todos: book) { _, _ in
+            #"{"people": [{"name": "Priya", "note": "Sister. Lives in Pune."}]}"#
+        }
+        #expect(store.load().person("priya")?.note == "Sister. Lives in Pune. Number: +91 98450 12345.")
+    }
+
+    @Test func theLearnerLeavesAloneWhatYouChangedMeanwhile() async throws {
+        store.save(Knows(people: [Person(name: "Priya", note: "Sister."), Person(name: "Saurabh", note: "Colleague.")],
+                         apps: [.chrome: "Work profile for GitHub."]))
+        let learned = try await Learner.learn(from: chat(["Priya moved to Pune, Saurabh leads the PMS assistant, I use Chrome home for shopping"]),
+                                              store: store, notes: nil, todos: book) { _, _ in
+            store.update { knows in
+                knows.people[0].note = "Sister. Likes chess."
+                knows.apps[.chrome] = "Work profile for GitHub. Delton for random things."
+            }
+            return #"""
+            {"people": [{"name": "Priya", "note": "Sister. Lives in Pune."}, {"name": "Saurabh", "note": "Colleague. Leads the PMS assistant."}],
+             "apps": {"chrome": "Work profile for GitHub. Home profile for shopping."},
+             "you": {"add": ["City: Bengaluru"]}}
+            """#
+        }
+        #expect(learned.knows)
+        let knows = store.load()
+        #expect(knows.person("priya")?.note == "Sister. Likes chess.", "your edit made meanwhile isn't overwritten")
+        #expect(knows.apps[.chrome] == "Work profile for GitHub. Delton for random things.")
+        #expect(knows.person("saurabh")?.note == "Colleague. Leads the PMS assistant.", "people you didn't touch are still learned")
+        #expect(knows.you == ["City: Bengaluru"])
+    }
+
     @Test func theLearnerNeverRemovesAnything() async throws {
-        store.save(Knows(you: ["Name: Manav", "Work: 3S"], people: [Person(name: "Saurabh", about: "Colleague")]))
+        store.save(Knows(you: ["Name: Manav", "Work: 3S"], people: [Person(name: "Saurabh", note: "Colleague")]))
         let learned = try await Learner.learn(from: chat(["I don't work at 3S anymore"]), store: store, notes: nil, todos: book) { _, _ in
             #"{"you": {"remove": ["Work: 3S"]}, "people": [{"name": "Saurabh", "forget": true}]}"#
         }
@@ -157,7 +198,7 @@ struct LearnerTests {
     }
 
     @Test func aForgottenPersonIsNotLearnedAgain() async throws {
-        store.save(Knows(people: [Person(name: "Priya", about: "Sister")]))
+        store.save(Knows(people: [Person(name: "Priya", note: "Sister")]))
         store.update { $0.forget("priya") }
         let learned = try await Learner.learn(from: chat(["Priya is coming over"]), store: store, notes: nil, todos: book) { _, _ in
             #"{"people": [{"name": "Priya", "about": "Sister"}]}"#
@@ -166,17 +207,17 @@ struct LearnerTests {
         #expect(store.load().people.isEmpty)
     }
 
-    @Test func onlyPeopleWhoMatterGoToClaude() async throws {
-        store.save(Knows(people: [Person(name: "Priya", about: "Sister", numbers: ["+91 98450 12345"], close: true),
-                                  Person(name: "Saurabh", about: "Colleague"), Person(name: "Dr. Mehta", about: "Dentist")]))
+    @Test func everyoneButNoNumbersGoToClaude() async throws {
+        store.save(Knows(people: [Person(name: "Priya", note: "Sister. Number: +91 98450 12345."),
+                                  Person(name: "Saurabh", note: "Colleague"), Person(name: "Dr. Mehta", note: "Dentist")]))
         var sent = ""
         _ = try await Learner.learn(from: chat(["ask Saurabh about the demo"]), store: store, notes: nil, todos: book) { text, _ in
             sent = text
             return "{}"
         }
-        #expect(sent.contains("Priya: Sister [close]"))
+        #expect(sent.contains("Priya: Sister"))
         #expect(sent.contains("Saurabh: Colleague"))
-        #expect(!sent.contains("Mehta"))
+        #expect(sent.contains("Dr. Mehta: Dentist"))
         #expect(!sent.contains("98450"))
     }
 

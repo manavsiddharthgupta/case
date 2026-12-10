@@ -30,7 +30,10 @@ public final class NotchModel {
     public var heardDraft = ""
     public var level = 0.0
     public var draft = ""
-    public var exchanges: [Exchange] = []
+    public var exchanges: [Exchange] = [] {
+        didSet { if exchanges.isEmpty { hidden = nil } }
+    }
+    public private(set) var hidden: Mode?
     public var recording: Recording?
     public var meetingLevel = 0.0
     public var offer: MeetingOffer?
@@ -55,6 +58,39 @@ public final class NotchModel {
     public var onOpenFile: (URL) -> Void = { _ in }
 
     public init() {}
+
+    public var hiddenChat: HiddenChat? {
+        guard hidden != nil else { return nil }
+        return exchanges.last?.status == .working ? .answering : .ready
+    }
+
+    public func hide() {
+        guard !exchanges.isEmpty, mode != .resting else { return }
+        hidden = mode.isHint ? .conversation : mode
+        mode = .resting
+    }
+
+    public func bringBack() -> Mode? {
+        guard let shown = hidden else { return nil }
+        hidden = nil
+        mode = shown
+        return shown
+    }
+
+    public func forgetHidden() {
+        hidden = nil
+    }
+}
+
+public enum HiddenChat: Equatable {
+    case answering, ready
+
+    var label: String {
+        switch self {
+        case .answering: "Case is still answering"
+        case .ready: "Case's answer is ready. Tap Option Command to see it."
+        }
+    }
 }
 
 public struct Exchange: Equatable, Identifiable {

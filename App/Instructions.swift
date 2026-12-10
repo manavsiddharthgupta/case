@@ -103,20 +103,15 @@ enum Instructions {
         var parts: [String] = []
         if !knows.you.isEmpty {
             parts.append("About the user (from setup, what they told you, and what you learned in earlier chats; the notes are newer if the two disagree):\n"
-                + knows.you.map { "- " + $0 }.joined(separator: "\n"))
+                + knows.youList)
         }
-        if !knows.close.isEmpty {
-            parts.append("People close to the user:\n" + knows.close.map { "- " + $0.line }.joined(separator: "\n"))
-        }
-        let apps = KnownApp.allCases.compactMap { app in
-            (knows.apps[app] ?? []).isEmpty ? nil : app.name + ":\n" + (knows.apps[app] ?? []).map { "- " + $0 }.joined(separator: "\n")
-        }
+        let apps = KnownApp.allCases.compactMap { app in knows.note(for: app).map { "- " + app.name + ": " + $0 } }
         if !apps.isEmpty { parts.append("How the user uses their apps (follow this when you use them):\n" + apps.joined(separator: "\n")) }
         guard !parts.isEmpty else { return "" }
         return "\n\n" + parts.joined(separator: "\n\n") + """
 
 
-            - Other people come with the user's message when they name them.
+            - People the user names come with their message, with what Case knows about them.
             - A misheard name in a spoken message is most likely someone above, or in the notes, who sounds like it.
             """
     }

@@ -46,6 +46,7 @@ final class Assistant {
     private let autoHide = AutoHide(after: hideAfter)
     private var modeBeforeInput = NotchModel.Mode.resting
     private var lastActive = ContinuousClock.now
+    private var hiddenQuiet: Task<Void, Never>?
     private let setup = SetupFlow(system: .live())
     private lazy var onboarding = Onboarding(model: model, memory: SetupMemory(defaults: .standard), mac: Self.thisMac,
                                              keep: { [setup] in setup.keep($0) }, connect: Self.onboardingClaude)
@@ -70,8 +71,9 @@ final class Assistant {
         model.onOpenFile = Self.openFile
         keyboard.onHotkey = { [weak self] action, at in self?.hotkey(action, at: at) }
         keyboard.onEscape = { [weak self] in self?.escape() ?? false }
+        keyboard.onUpArrow = { [weak self] in self?.hideChat() ?? false }
         keyboard.onReturn = { [weak self] in self?.confirmWithReturn() ?? false }
-        claimEscapeWhileNeeded()
+        claimKeysWhileNeeded()
         speech.onText = { [weak self] settled, draft in
             self?.model.heard = settled
             self?.model.heardDraft = draft
@@ -507,7 +509,9 @@ final class Assistant {
     private func hotkey(_ action: HotkeyGesture.Action, at time: Double) {
         let moved = (action == .tap || action == .holdBegan) && comeToPointer()
         switch action {
-        case .tap: model.mode == .typing && !moved ? endInput() : openTyping()
+        case .tap:
+            if bringBackChat() { return }
+            model.mode == .typing && !moved ? endInput() : openTyping()
         case .holdBegan, .holdEnded, .holdCancelled:
             let previous = holds
             holds = Task {
@@ -522,6 +526,7 @@ final class Assistant {
     }
 
     private func beginInput(_ mode: NotchModel.Mode) {
+        model.forgetHidden()
         forgetIfQuiet()
         notices.stepAside()
         modeBeforeInput = NotchModel.Mode.toComeBackTo(from: model.mode, before: modeBeforeInput)
@@ -597,14 +602,14 @@ final class Assistant {
 
     // MARK: Keys
 
-    private var escapeState: EscapeKey.State {
-        EscapeKey.State(mode: model.mode, isOnboarding: model.isOnboarding, windowIsKey: window.isKey,
+    private var keyState: NotchKeyState {
+        NotchKeyState(mode: model.mode, isOnboarding: model.isOnboarding, windowIsKey: window.isKey,
                         isConfirming: confirmations.current != nil, hasChat: !model.exchanges.isEmpty,
                         isAnswering: model.exchanges.last?.status == .working)
     }
 
     private func escape() -> Bool {
-        switch EscapeKey.action(in: escapeState) {
+        switch EscapeKey.action(in: keyState) {
         case .leave: return false
         case .answerNo: confirmations.answer(false)
         case .closeNotice: if !notices.escape() { model.mode = .resting }
@@ -617,12 +622,44 @@ final class Assistant {
         return true
     }
 
-    private func claimEscapeWhileNeeded() {
-        keyboard.claimsEscape = withObservationTracking {
-            EscapeKey.isTaken(in: escapeState)
+    private func claimKeysWhileNeeded() {
+        let (escape, upArrow) = withObservationTracking {
+            (EscapeKey.isTaken(in: keyState), UpArrowKey.hides(in: keyState, draft: model.draft))
         } onChange: {
-            Task { @MainActor [weak self] in self?.claimEscapeWhileNeeded() }
+            Task { @MainActor [weak self] in self?.claimKeysWhileNeeded() }
         }
+        keyboard.claimsEscape = escape
+        keyboard.claimsUpArrow = upArrow
+    }
+
+    private func hideChat() -> Bool {
+        guard UpArrowKey.hides(in: keyState, draft: model.draft) else { return false }
+        autoHide.cancel()
+        model.hide()
+        if confirmations.current == nil { panel.releaseKeyboard() }
+        endHiddenChatWhenQuiet()
+        return true
+    }
+
+    private func endHiddenChatWhenQuiet() {
+        hiddenQuiet?.cancel()
+        hiddenQuiet = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard let self, self.model.hidden != nil else { return }
+                self.forgetIfQuiet()
+            }
+        }
+    }
+
+    private func bringBackChat() -> Bool {
+        let wasHidden = model.hidden != nil
+        forgetIfQuiet()
+        guard let shown = model.bringBack() else { return wasHidden }
+        lastActive = .now
+        if shown == .typing { panel.takeKeyboard() }
+        if let last = model.exchanges.last, last.status != .working { hideLater(last.id) }
+        return true
     }
 
     private func confirmWithReturn() -> Bool {

@@ -35,21 +35,29 @@ struct RecordingWings: View {
     var recording: Recording
     var level: Double? = nil
     var notch: CGSize
+    var hiddenChat: HiddenChat? = nil
 
     static let wing: CGFloat = 56
+    static let dotRoom: CGFloat = 14
+
+    private var wing: CGFloat { Self.wing + (hiddenChat == nil ? 0 : Self.dotRoom) }
 
     var body: some View {
         HStack(spacing: 0) {
             RecordingBars(recording: recording, level: level)
-                .frame(width: Self.wing)
+                .frame(width: wing)
             Color.clear.frame(width: notch.width)
-            RecordingTime(recording: recording)
-                .foregroundStyle(recording.isPaused ? Theme.muted : Theme.ink)
-                .frame(width: Self.wing)
+            HStack(spacing: 7) {
+                RecordingTime(recording: recording)
+                    .foregroundStyle(recording.isPaused ? Theme.muted : Theme.ink)
+                if let hiddenChat { HiddenChatDot(chat: hiddenChat) }
+            }
+            .frame(width: wing)
         }
         .frame(height: notch.height)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(recording.isPaused ? "Meeting notes paused" : "Taking meeting notes")
+        .accessibilityLabel([recording.isPaused ? "Meeting notes paused" : "Taking meeting notes", hiddenChat?.label]
+            .compactMap(\.self).joined(separator: ". "))
     }
 }
 

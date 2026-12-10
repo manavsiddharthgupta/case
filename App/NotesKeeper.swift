@@ -46,7 +46,7 @@ final class NotesKeeper {
             var file: String?
             if case .file(let name) = entry.source, !name.isEmpty { file = name }
             return NoteRow(id: entry.id, time: FriendlyDate.time(entry.at, calendar: calendar), text: entry.text, project: entry.project,
-                           link: entry.link, file: file, reminder: reminders[entry.id]?.id)
+                           link: entry.link, file: file, reminder: reminders[entry.id]?.id, isLearned: entry.isLearned)
         }
         return NoteDay(id: day.day.description, title: day.title(today: today, calendar: calendar), date: day.date(calendar: calendar), notes: rows)
     }

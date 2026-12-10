@@ -47,14 +47,14 @@ public actor NotesStore {
 
     @discardableResult
     public func add(_ text: String, source: NoteSource = .chat, link: URL? = nil, project: String? = nil, reminder: String? = nil,
-                    at: Date? = nil) throws -> Entry {
+                    at: Date? = nil, learned: Bool = false) throws -> Entry {
         let id = String(UUID().uuidString.lowercased().prefix(8))
         let at = min(at ?? now(), now())
         let day = Day(at, in: calendar)
         let link = link.flatMap(LinkPolicy.forNotes)
         if project != nil { try refresh() }
         let entry = Entry(id: id, at: at, text: try Self.text(text), source: source == .website && link == nil ? .chat : source, link: link,
-                          project: try existing(project), reminder: reminder)
+                          project: try existing(project), reminder: reminder, isLearned: learned)
         let name = "\(day).md"
         var file = read(name) ?? "# \(day.heading(in: calendar))\n\n"
         if file.last?.isNewline != true { file += "\n" }

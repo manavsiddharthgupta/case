@@ -23,8 +23,8 @@ final class MemoryKeeper {
         self.store = store
         self.notes = notes
         window.onChangeMemory = { [weak self] edit, request in self?.change(edit, request) }
-        window.onSetClose = { [weak self] id, close in self?.setClose(id, close) }
         window.onForgetPerson = { [weak self] id in self?.forget(id) }
+        window.onClearApp = { [weak self] id in self?.clear(id) }
     }
 
     func refresh() {
@@ -34,14 +34,10 @@ final class MemoryKeeper {
     private func show(_ knows: Knows) {
         window.aboutYou = knows.you
         window.people = knows.people.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }.map { person in
-            PersonRow(id: person.id, name: person.name, about: person.about,
-                      numbers: person.numbers.isEmpty ? nil : person.numbers.joined(separator: " · "), texting: person.texting,
-                      close: person.close,
-                      before: person.before.reversed().map { PersonRow.Was($0.text, until: FriendlyDate.day($0.until)) })
+            PersonRow(id: person.id, name: person.name, note: person.note)
         }
         window.apps = KnownApp.allCases.map { app in
-            AppRow(id: app.rawValue, name: app.name, hint: app.hint,
-                   lines: knows.apps[app] ?? [])
+            AppRow(id: app.rawValue, name: app.name, note: knows.note(for: app) ?? "")
         }
     }
 
@@ -82,27 +78,23 @@ final class MemoryKeeper {
     private func change(_ edit: MemoryEdit, _ request: String) {
         guard window.memoryState != .working else { return }
         let asked = Redaction.hidingSecrets(in: request).text
-        let before = store.load()
         window.memoryState = .working
-        window.memoryUpdated = []
         Task {
             do {
-                let saved = try await save(edit, asked, before: before)
+                let (before, saved) = try await save(edit, asked)
                 guard saved != before else {
                     window.memoryState = .unchanged
                     return
                 }
                 window.memoryDraft = ""
-                window.memoryUpdated = saved.changed(since: before)
                 window.memoryState = .updated
                 show(saved)
                 ActivityLog.record("knows changed", ["request": .string(Redaction.hidingAll(in: request)), "by": .string("you")])
                 onChanged()
                 try? await Task.sleep(for: .seconds(8))
-                if window.memoryState == .updated {
-                    window.memoryUpdated = []
-                    window.memoryState = .idle
-                }
+                if window.memoryState == .updated { window.memoryState = .idle }
+            } catch KnowsChange.Failure.unsure(let question) {
+                window.memoryState = .asking(question)
             } catch {
                 window.memoryState = .failed(error.localizedDescription)
                 Self.log.error("Couldn't change Case's memory: \(error.localizedDescription, privacy: .public)")
@@ -110,42 +102,35 @@ final class MemoryKeeper {
         }
     }
 
-    private func save(_ edit: MemoryEdit, _ asked: String, before: Knows) async throws -> Knows {
+    private func save(_ edit: MemoryEdit, _ asked: String) async throws -> (from: Knows, to: Knows) {
         switch edit {
         case .you:
+            let before = store.load()
             let changed = try await LinesChange.apply(asked, to: before.you)
-            return try store.update { knows in
+            var from = before
+            let to = try store.update { knows in
+                from = knows
                 knows.you = LinesChange.rebased(changed, from: before.you, onto: knows.you)
                 guard AboutYou().fits(knows.you) else { throw MemoryFull() }
             }
-        case .app(let id):
-            guard let app = KnownApp(rawValue: id) else { throw LinesChange.Failure.noList }
-            let changed = try await LinesChange.apply(asked, to: before.apps[app] ?? [], about: "how the user uses \(app.name)")
-            return try store.update { knows in
-                knows.apps[app] = LinesChange.rebased(changed, from: before.apps[app] ?? [], onto: knows.apps[app] ?? [])
-                guard AppNotes(app).fits(knows.apps[app] ?? []) else { throw MemoryFull() }
-            }
+            return (from, to)
+        case .apps:
+            return try await store.change { try await AppsChange.ask(asked, knowing: $0) }
         case .people:
-            let answer = try await PeopleChange.ask(asked, knowing: before)
-            return store.update { $0 = answer.applied(to: $0) }
-        case .person(let id):
-            guard let name = before.person(id)?.name else { throw PeopleChange.Failure.nothingAsked }
-            let answer = try await PeopleChange.ask("About \(name): \(asked)", knowing: before)
-            return store.update { $0 = answer.applied(to: $0) }
+            return try await store.change { try await PeopleChange.ask(asked, knowing: $0) }
         }
-    }
-
-    private func setClose(_ id: String, _ close: Bool) {
-        show(store.update { knows in
-            guard let index = knows.people.firstIndex(where: { $0.id == id }) else { return }
-            knows.people[index].close = close
-        })
-        onChanged()
     }
 
     private func forget(_ id: String) {
         show(store.update { $0.forget(id) })
         ActivityLog.record("knows changed", ["forgot": .string("a person"), "by": .string("you")])
+        onChanged()
+    }
+
+    private func clear(_ id: String) {
+        guard let app = KnownApp(rawValue: id) else { return }
+        show(store.update { $0.apps[app] = "" })
+        ActivityLog.record("knows changed", ["cleared": .string(app.rawValue), "by": .string("you")])
         onChanged()
     }
 }

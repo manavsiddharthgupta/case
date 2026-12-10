@@ -44,6 +44,21 @@ struct NoteLineTests {
         #expect(NoteLine.entries(in: line, day: Day("2026-11-27")!, name: "x.md", calendar: calendar) == [entry])
     }
 
+    @Test func aLearnedNoteSaysSoAndOthersDont() {
+        let at = Day("2026-11-27")!.at(hour: 1, minute: 14, in: calendar)
+        let learned = Entry(id: "l1", at: at, text: "Got a PMS update from Shiva", project: "PMS", isLearned: true)
+        let told = Entry(id: "t1", at: at, text: "Call Rahul")
+        let learnedLine = NoteLine.text(of: learned, in: calendar), toldLine = NoteLine.text(of: told, in: calendar)
+        #expect(learnedLine.contains(#""learned":true"#))
+        #expect(!toldLine.contains("learned"), "notes you saved keep the line they always had")
+        #expect(NoteLine.entries(in: learnedLine + "\n" + toldLine, day: Day("2026-11-27")!, name: "x.md", calendar: calendar)
+            .map(\.isLearned) == [true, false])
+        #expect(NoteLine.entries(in: #"- 09:00 · Old note <!-- case {"id":"o1","source":"chat"} -->"#, day: Day("2026-11-27")!,
+                                 name: "x.md", calendar: calendar).first?.isLearned == false)
+        #expect(NoteLine.entries(in: "- 09:00 · Typed by hand", day: Day("2026-11-27")!, name: "x.md", calendar: calendar)
+            .first?.isLearned == false)
+    }
+
     @Test func oldLinesGetARealSource() {
         let file = """
             - 09:00 · Saw this <!-- case {"id":"a","source":"Google Chrome — River"} -->
@@ -279,6 +294,19 @@ struct ChangingNotesTests {
         let moved = try await setup.store.update(entry.id) { $0.id = "other"; $0.at = .distantPast }
         #expect(moved?.id == entry.id && moved?.at == entry.at)
         #expect(setup.file("2026-11-27.md")?.contains("Something else") == true)
+    }
+
+    @Test func aLearnedNoteStaysLearnedThroughChangesAndARebuild() async throws {
+        let setup = Setup()
+        let learned = try await setup.store.add("Got a PMS update from Shiva", project: "PMS", learned: true)
+        let told = try await setup.store.add("Call Rahul")
+        #expect(learned.isLearned && !told.isLearned)
+        let changed = try await setup.store.update(learned.id) { $0.reminder = "R-1" }
+        #expect(changed?.isLearned == true)
+        let rebuilt = try NotesStore(folder: setup.folder, index: nil, calendar: setup.calendar) { setup.now }
+        #expect(try await rebuilt.note(learned.id)?.isLearned == true)
+        #expect(try await rebuilt.note(told.id)?.isLearned == false)
+        #expect(try await rebuilt.search("Shiva").first?.entry?.isLearned == true, "search keeps the mark too")
     }
 
     @Test func aNoteFromAnEarlierDayGoesOnThatDay() async throws {

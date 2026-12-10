@@ -137,6 +137,19 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   goes through the Messages app and always shows the message to approve first. Names come from Contacts.
 - Screen text, controls and message text never go into the activity log; only their length does.
 
+## Keys in the notch
+
+- The rules live in `NotchUI/EscapeKey.swift` (`EscapeKey`, `UpArrowKey`), so each state is tested.
+- **Esc** stops an answer that's running; otherwise it ends the chat, closes the typing box or a notice, cancels
+  listening, and answers no to a question. While the notch shows something, Case takes Esc from other apps.
+- **↑** hides an open chat (an answer, a hint, or the typing box when nothing is typed) without ending it. While the
+  notch is open, Case takes ↑ from other apps the same way; once hidden, ↑ works normally again. A small dot beside
+  the notch shows a hidden chat: grey while Case is still answering, amber when the answer is ready. A quick tap of
+  ⌥⌘ brings it back exactly as it was. During a meeting the dot sits beside the meeting's timer; while Case offers
+  to take meeting notes, the offer shows instead and the dot comes back after. Holding ⌥⌘ to talk, a new chat, or
+  20 quiet minutes ends it and the dot goes away. ↑ does nothing during a question, a notice, setup, onboarding or
+  listening, or when the Case window is in front.
+
 ## Menu and window
 
 - The menu bar menu shows what Case is doing, then Ask Case, Open Case (⌘O), Today's Notes, and Quit.
@@ -160,16 +173,27 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   so far (`ChatLog.context`, newest 16,000 characters).
 - **Notes** shows the last 90 days of notes by day (Today, Yesterday, then dates), with project tabs and search.
   Each note is its text and a grey line: time · project · site ↗ or file · Reminder ↗, which opens that reminder on
-  the Reminders page.
+  the Reminders page. A note Case learned from a chat by itself, rather than one the user asked for, has a small
+  sparkles mark.
 - **Reminders** shows the Reminders app's not done yet and those done today. Ticking one marks it done in Reminders
   and strikes it through.
-- **Memory** has three tabs. **You**: lines about the user, read before every chat. **People**: starred people go in
-  every chat, others only when named; one opens in place with their number, texting style and what was true before.
-  **Forget** hides them with Undo for 6 seconds, then forgets them for good: the learner won't add them back unless the
-  user names them in the box. **Apps**: a short list; one opens in place with how the user uses it. Nothing is edited
-  by hand: the user tells Case what to change in the box, Claude makes only that change (`LinesChange`,
-  `PeopleChange`), and it's applied on top of what's saved by then, so nothing learned meanwhile is lost. Changed
-  lines show "Updated". Claude gets it with the next chat.
+- **Memory** has three tabs, each with one box at the bottom. **You**: lines about the user, read before every chat.
+  **People**: one list; a person is a name and one short note (a few plain sentences, who they are first, at most
+  400 characters), and comes into a chat when the user names them. One opens in place; its trash icon forgets them
+  with Undo for 6 seconds, then for good: the learner won't add them back unless the user names them in the box.
+  **Apps**: a short list; each app has one note on how the user uses it (at most 800 characters), and its trash icon
+  clears it with Undo the same way. Nothing is edited by hand: the user tells Case what to change, and Claude
+  (Sonnet, for care) makes only that change (`LinesChange` for You, `PeopleChange`, `AppsChange`). A misspelled or
+  misheard name is matched to the person it means; when it could be more than one, Case asks ("Did you mean A or
+  B?") and changes nothing. "A is B" merges two people. Claude gets it with the next chat.
+- **Nothing learned meanwhile is lost.** Claude rewrites a person's or app's whole note, so before saving, Case
+  checks that note hasn't changed since Claude read it (`KnowsStore.change`). If the learner changed it meanwhile,
+  Case asks Claude again with the new note, up to three times, then says to try again. The learner does the same
+  the other way: it leaves alone a note the user changed while it was thinking. A change that would make a note too
+  long (a merge, say) is refused as "Memory is full" rather than cut; the learner just keeps the old note.
+- **Phone numbers never go to the learner.** It sees "(number 1)", "(number 2)" in their place, and Case puts
+  each number back where its placeholder is when it saves the note, adding any it dropped at the end. The user's own edits in the box do see numbers, so
+  they can change them.
 
 ## Activity log and chat history
 

@@ -3,30 +3,12 @@ import Foundation
 import Safety
 
 public struct Person: Codable, Equatable, Sendable, Identifiable {
-    public struct Was: Codable, Equatable, Sendable {
-        public var text: String
-        public var until: Date
-
-        public init(_ text: String, until: Date) {
-            self.text = text
-            self.until = until
-        }
-    }
-
     public var name: String
-    public var about: String
-    public var numbers: [String]
-    public var texting: String?
-    public var close: Bool
-    public var before: [Was]
+    public var note: String
 
-    public init(name: String, about: String, numbers: [String] = [], texting: String? = nil, close: Bool = false, before: [Was] = []) {
+    public init(name: String, note: String) {
         self.name = name
-        self.about = about
-        self.numbers = numbers
-        self.texting = texting
-        self.close = close
-        self.before = before
+        self.note = note
     }
 
     public var id: String { Self.key(name) }
@@ -36,30 +18,89 @@ public struct Person: Codable, Equatable, Sendable, Identifiable {
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
     }
 
-    public var line: String {
-        numbers.isEmpty ? summary : summary + " · " + numbers.joined(separator: ", ")
+    public var line: String { note.isEmpty ? name : name + ": " + note }
+
+    private static var phoneNumber: Regex<Substring> { /\+?\d[\d\s()-]{6,}\d/ }
+
+    static func hiddenNumber(_ index: Int) -> String { "(number \(index + 1))" }
+
+    public var hidingNumbers: Person {
+        var index = 0
+        return Person(name: name, note: note.replacing(Self.phoneNumber) { _ in
+            defer { index += 1 }
+            return Self.hiddenNumber(index)
+        })
     }
 
-    public var summary: String {
-        guard let texting, !texting.isEmpty else { return name + ": " + about }
-        return name + ": " + about + " · texting: " + texting
+    static func numbersPutBack(from old: String, into new: String) -> String {
+        let numbers = old.matches(of: phoneNumber).map { String($0.output) }
+        var note = new
+        for (index, number) in numbers.enumerated() {
+            note = note.replacing(hiddenNumber(index), with: number)
+        }
+        note = note.replacing(/\s*(\w+:\s*)?\(number \d+\)\.?/, with: "").replacing(/\s+([.,;])/) { String($0.output.1) }
+        return Note.joined([note] + numbers.filter { !note.contains($0) }.map { "Number: " + $0 })
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name, note, lines, about, texting, numbers
     }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         name = try values.decode(String.self, forKey: .name)
-        about = try values.decodeIfPresent(String.self, forKey: .about) ?? ""
-        numbers = try values.decodeIfPresent([String].self, forKey: .numbers) ?? []
-        texting = try values.decodeIfPresent(String.self, forKey: .texting)
-        close = try values.decodeIfPresent(Bool.self, forKey: .close) ?? false
-        before = try values.decodeIfPresent([Was].self, forKey: .before) ?? []
+        if let note = try values.decodeIfPresent(String.self, forKey: .note) {
+            self.note = note
+            return
+        }
+        if let lines = try values.decodeIfPresent([String].self, forKey: .lines) {
+            note = Note.joined(lines)
+            return
+        }
+        let about = try values.decodeIfPresent(String.self, forKey: .about) ?? ""
+        let texting = try values.decodeIfPresent(String.self, forKey: .texting).map(Self.texting)
+        let numbers = try values.decodeIfPresent([String].self, forKey: .numbers) ?? []
+        note = Note.joined([about] + [texting].compactMap(\.self) + numbers.map { "Number: " + $0 })
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(name, forKey: .name)
+        try values.encode(note, forKey: .note)
+    }
+
+    static func texting(_ how: String) -> String {
+        let apps = ["whatsapp", "imessage", "messages", "telegram", "sms", "signal", "instagram"]
+        return (apps.contains { how.lowercased().contains($0) } ? "You text them on " : "You text them in ") + how
+    }
+}
+
+public enum Note {
+    public static func joined(_ parts: [String]) -> String {
+        parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            .map { $0.last.map { ".!?".contains($0) } == true ? $0 : $0 + "." }
+            .joined(separator: " ")
+    }
+
+    public static func cleaned(_ text: String, longest: Int) -> String {
+        let flat = Redaction.hidingSecrets(in: text).text.replacing(/\s+/, with: " ").trimmingCharacters(in: .whitespaces)
+        guard flat.count > longest else { return flat }
+        let cut = flat.prefix(longest)
+        return String(cut.lastIndex(where: { ".!?".contains($0) }).map { cut[...$0] } ?? cut)
+    }
+
+    static func fits(_ text: String, longest: Int) -> Bool {
+        text.count <= longest
+    }
+
+    static func lostTooMuch(from old: String, to new: String) -> Bool {
+        old.count >= 40 && new.count < old.count / 2
     }
 }
 
 public struct PeopleBook: Sendable {
-    public static let mostClose = 20
-    static let mostBefore = 3
-    static let mostNumbers = 4
+    static let longestNote = 400
+    static let mostSent = 150
     private let url: URL?
     private let forgottenURL: URL?
 
@@ -116,25 +157,13 @@ public struct PeopleBook: Sendable {
                 merged.append(person)
                 continue
             }
-            merged[index].close = merged[index].close || person.close
-            merged[index].numbers += person.numbers.filter { !merged[index].numbers.contains($0) }
-            if merged[index].about.isEmpty { merged[index].about = person.about }
-            if merged[index].texting == nil { merged[index].texting = person.texting }
+            if !merged[index].note.contains(person.note) { merged[index].note = Note.joined([merged[index].note, person.note]) }
         }
         return merged
     }
 
     static func cleaned(_ person: Person) -> Person {
-        var person = person
-        func clean(_ text: String) -> String {
-            Redaction.hidingSecrets(in: text).text.replacing(/\s+/, with: " ").trimmingCharacters(in: .whitespaces)
-        }
-        person.name = String(clean(person.name).prefix(60))
-        person.about = String(clean(person.about).prefix(200))
-        person.texting = person.texting.map { String(clean($0).prefix(160)) }.flatMap { $0.isEmpty ? nil : $0 }
-        person.numbers = Array(person.numbers.map(clean).filter { !$0.isEmpty }.suffix(mostNumbers))
-        person.before = Array(person.before.suffix(mostBefore))
-        return person
+        Person(name: Note.cleaned(person.name, longest: 60), note: Note.cleaned(person.note, longest: longestNote))
     }
 
     public static func named(in text: String, among people: [Person]) -> [Person] {

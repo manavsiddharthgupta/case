@@ -28,6 +28,11 @@ final class NotesIndex: Sendable {
                 CREATE TABLE vectors (hash TEXT PRIMARY KEY, model TEXT NOT NULL, vector BLOB NOT NULL);
                 """)
         }
+        migrator.registerMigration("learned notes") { db in
+            try db.execute(sql: "ALTER TABLE entries ADD COLUMN learned INTEGER NOT NULL DEFAULT 0")
+            // Reads every notes file again so older notes get their learned mark.
+            try db.execute(sql: "DELETE FROM files")
+        }
         try migrator.migrate(database)
     }
 
@@ -58,11 +63,11 @@ final class NotesIndex: Sendable {
 
     private func insert(_ entry: Entry, file name: String, calendar: Calendar, in db: Database) throws {
         try db.execute(sql: """
-            INSERT OR REPLACE INTO entries (id, file, at, day, text, source, hash, link, project, reminder)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO entries (id, file, at, day, text, source, hash, link, project, reminder, learned)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, arguments: [
             entry.id, name, entry.at.timeIntervalSinceReferenceDate, Day(entry.at, in: calendar).description, entry.text,
-            entry.source.stored, Self.hash(entry.text), entry.link?.absoluteString, entry.project, entry.reminder,
+            entry.source.stored, Self.hash(entry.text), entry.link?.absoluteString, entry.project, entry.reminder, entry.isLearned,
         ])
         try db.execute(sql: "DELETE FROM chunks WHERE entry = ?", arguments: [entry.id])
         try db.execute(sql: "INSERT INTO chunks VALUES (?, ?)", arguments: [entry.text, entry.id])
@@ -215,7 +220,8 @@ final class NotesIndex: Sendable {
             source: NoteSource.reading(row["source"], link: link, path: nil),
             link: link,
             project: row["project"],
-            reminder: row["reminder"]
+            reminder: row["reminder"],
+            isLearned: row["learned"]
         )
     }
 

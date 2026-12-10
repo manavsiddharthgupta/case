@@ -67,6 +67,37 @@ struct RenderExport {
             model.exchanges = [exchange]
             model.mode = .conversation
         }, "done")
+        try save(notch { model, _ in
+            var exchange = Exchange(question: "What's the weather in Delhi?")
+            exchange.status = .working
+            model.exchanges = [exchange]
+            model.mode = .conversation
+            model.hide()
+        }, "hidden, still answering")
+        try save(notch { model, _ in
+            var exchange = Exchange(question: "What's the weather in Delhi?")
+            exchange.answer = "It's 24°C."
+            exchange.status = .done
+            model.exchanges = [exchange]
+            model.mode = .conversation
+            model.hide()
+        }, "hidden, answer ready")
+        try save(notch { model, _ in
+            model.recording = .sample
+            var exchange = Exchange(question: "What's the weather in Delhi?")
+            exchange.status = .working
+            model.exchanges = [exchange]
+            model.mode = .conversation
+            model.hide()
+        }, "hidden during a meeting, still answering")
+        try save(notch { model, _ in
+            model.recording = Recording(name: "Google Meet", started: .now - 3_725)
+            var exchange = Exchange(question: "What's the weather in Delhi?")
+            exchange.status = .done
+            model.exchanges = [exchange]
+            model.mode = .conversation
+            model.hide()
+        }, "hidden during a long meeting, answer ready")
         try save(notch { model, _ in model.recording = .sample }, "meeting 1 recording")
         try save(notch(pointing: true) { model, _ in model.recording = .sample }, "meeting 2 pointed at")
         try save(notch(pointing: true) { model, _ in
@@ -256,13 +287,13 @@ struct RenderExport {
             window.notes = [
                 NoteDay(id: "2026-12-10", title: "Today", date: "Thu 10 Dec", notes: [
                     NoteRow(id: "1", time: "1:14 PM", text: "Central sign-in for all our apps: Keycloak is the main option. Still open: how the apps share user data.",
-                            project: "Auth suite"),
+                            project: "Auth suite", isLearned: true),
                     NoteRow(id: "2", time: "12:40 PM", text: "Keycloak vs Auth0: pricing and self-hosting compared", project: "Auth suite",
                             link: URL(string: "https://auth0.com/blog/keycloak-vs-auth0")),
                 ]),
                 NoteDay(id: "2026-12-09", title: "Yesterday", date: "Wed 9 Dec", notes: [
                     NoteRow(id: "3", time: "4:40 PM", text: "Plan the PMS auth layer from the docs and the codebase, then discuss it with Pans",
-                            project: "PMS assistant", reminder: "R-1"),
+                            project: "PMS assistant", reminder: "R-1", isLearned: true),
                     NoteRow(id: "4", time: "4:36 PM", text: "$5 one-time plan is done, the sidebar shows the user's cards, and the two-email flow is on Prod.",
                             project: "CartBook"),
                     NoteRow(id: "5", time: "4:30 PM", text: "Added OneSignal push notifications. The migration is done on Stage and Prod.", project: "CartRoute"),
@@ -314,21 +345,19 @@ struct RenderExport {
         func memory(_ name: String, _ setup: (WindowModel) -> Void) throws {
             let (model, window) = make(.memory, conversation: false)
             window.people = [
-                PersonRow(id: "devansh", name: "Devansh", about: "Close friend from college", close: true),
-                PersonRow(id: "priya sharma", name: "Priya Sharma", about: "Sister, lives in Bengaluru", numbers: "+91 98450 12345",
-                          texting: "Hinglish, short", close: true, before: [.init("Sister, lives in Pune", until: "Today")]),
-                PersonRow(id: "saurabh", name: "Saurabh", about: "Colleague at 3S, leads the PMS assistant"),
-                PersonRow(id: "dr mehta", name: "Dr. Mehta", about: "Dentist in Koramangala"),
+                PersonRow(id: "devansh", name: "Devansh", note: "Close friend from college. Works with you on MSME Labh."),
+                PersonRow(id: "priya sharma", name: "Priya Sharma",
+                          note: "Sister. Lives in Bengaluru. You text her on WhatsApp in Hinglish, short. Number: +91 98450 12345."),
+                PersonRow(id: "saurabh", name: "Saurabh", note: "Colleague at 3S. Leads the PMS assistant."),
+                PersonRow(id: "dr mehta", name: "Dr. Mehta", note: "Dentist in Koramangala."),
             ]
             window.apps = [
-                AppRow(id: "messages", name: "Messages", hint: "",
-                       lines: ["Texts in Hinglish: short, no full stops.", "Sends Priya voice notes, not long texts.",
-                               "Signs off with “ok bye” to family.", "Never send anything after 11 PM without asking first."]),
-                AppRow(id: "contacts", name: "Contacts", hint: "",
-                       lines: ["Papa is saved as “Papa Ji”.", "Use Saurabh's work number, not his personal one."]),
-                AppRow(id: "reminders", name: "Reminders", hint: "",
-                       lines: ["“Evening” means 7 PM and “morning” means 9 AM.", "Work reminders go in the 3S list."]),
-                AppRow(id: "chrome", name: "Chrome", hint: "", lines: []),
+                AppRow(id: "messages", name: "Messages",
+                       note: "Texts in Hinglish: short, no full stops. Sends Priya voice notes, not long texts. Never sends anything after 11 PM without asking first."),
+                AppRow(id: "contacts", name: "Contacts", note: "Papa is saved as “Papa Ji”. Use Saurabh's work number, not his personal one."),
+                AppRow(id: "reminders", name: "Reminders", note: "“Evening” means 7 PM and “morning” means 9 AM. Work reminders go in the 3S list."),
+                AppRow(id: "chrome", name: "Chrome",
+                       note: "Profiles: main and personal for you, Delton for random things, keogramlabs and 3ssmartship for work. digitaldome isn't used."),
             ]
             setup(window)
             try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
@@ -666,7 +695,6 @@ struct RenderExport {
         try draw("10 about you, just updated") { _, window in
             window.page = .memory
             window.aboutYou = saved
-            window.memoryUpdated = [saved[3], saved[8]]
             window.memoryState = .updated
         }
         try draw("11 about you, failed") { _, window in

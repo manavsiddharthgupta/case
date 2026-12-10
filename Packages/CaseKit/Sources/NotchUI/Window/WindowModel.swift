@@ -31,7 +31,6 @@ public final class WindowModel {
     public var openApp: String?
     public var memoryDraft = ""
     public var memoryState = MemoryState.idle
-    public var memoryUpdated: Set<String> = []
     public var reminders: [ReminderRow] = []
     public var remindersAllowed = true
     public var vocabulary: [VocabularyEntry] = []
@@ -48,8 +47,8 @@ public final class WindowModel {
     public var onOpenChat: (ChatLog.Chat) -> Void = { _ in }
     public var onDeleteChat: (ChatLog.Chat) -> Void = { _ in }
     public var onChangeMemory: (MemoryEdit, String) -> Void = { _, _ in }
-    public var onSetClose: (String, Bool) -> Void = { _, _ in }
     public var onForgetPerson: (String) -> Void = { _ in }
+    public var onClearApp: (String) -> Void = { _ in }
     public var onCompleteReminder: (ReminderRow) -> Void = { _ in }
     public var onAllowReminders: () -> Void = {}
     public var onRemindAction: (MeetingRow, MeetingRow.Action) -> Void = { _, _ in }
@@ -61,25 +60,34 @@ public final class WindowModel {
     public var onChangeVocabulary: ([VocabularyEntry]) -> Void = { _ in }
     public var onRetrySpeechModel: () -> Void = {}
 
-    public private(set) var forgetting: [String: UUID] = [:]
+    public private(set) var removing: [Removal: UUID] = [:]
     var undoFor: Duration = .seconds(6)
 
     public init() {}
 
     public func forget(_ id: String) {
         if openPerson == id { openPerson = nil }
-        let token = UUID()
-        forgetting[id] = token
-        Task { [weak self, undoFor] in
-            try? await Task.sleep(for: undoFor)
-            guard let self, self.forgetting[id] == token else { return }
-            self.forgetting[id] = nil
-            self.onForgetPerson(id)
-        }
+        afterUndo(.person(id)) { $0.onForgetPerson(id) }
     }
 
-    public func undoForget(_ id: String) {
-        forgetting[id] = nil
+    public func clearApp(_ id: String) {
+        if openApp == id { openApp = nil }
+        afterUndo(.app(id)) { $0.onClearApp(id) }
+    }
+
+    public func undo(_ removal: Removal) {
+        removing[removal] = nil
+    }
+
+    private func afterUndo(_ removal: Removal, _ action: @escaping (WindowModel) -> Void) {
+        let token = UUID()
+        removing[removal] = token
+        Task { [weak self, undoFor] in
+            try? await Task.sleep(for: undoFor)
+            guard let self, self.removing[removal] == token else { return }
+            self.removing[removal] = nil
+            action(self)
+        }
     }
 }
 
@@ -114,8 +122,10 @@ public struct NoteRow: Identifiable, Equatable {
     public var link: URL?
     public var file: String?
     public var reminder: String?
+    public var isLearned: Bool
 
-    public init(id: String, time: String, text: String, project: String? = nil, link: URL? = nil, file: String? = nil, reminder: String? = nil) {
+    public init(id: String, time: String, text: String, project: String? = nil, link: URL? = nil, file: String? = nil, reminder: String? = nil,
+                isLearned: Bool = false) {
         self.id = id
         self.time = time
         self.text = text
@@ -123,6 +133,7 @@ public struct NoteRow: Identifiable, Equatable {
         self.link = link
         self.file = file
         self.reminder = reminder
+        self.isLearned = isLearned
     }
 
     public var site: String? { link?.host().map { $0.replacing(/^www\./, with: "") } }
@@ -139,59 +150,42 @@ public enum MemoryTab: Hashable {
     case you, people, apps
 }
 
-public enum MemoryEdit: Equatable {
-    case you, people
+public enum Removal: Hashable {
     case person(String)
     case app(String)
 }
 
+public enum MemoryEdit: Equatable {
+    case you, people, apps
+}
+
 public struct PersonRow: Identifiable, Equatable {
-    public struct Was: Equatable {
-        public var text: String
-        public var until: String
-
-        public init(_ text: String, until: String) {
-            self.text = text
-            self.until = until
-        }
-    }
-
     public var id: String
     public var name: String
-    public var about: String
-    public var numbers: String?
-    public var texting: String?
-    public var close: Bool
-    public var before: [Was]
+    public var note: String
 
-    public init(id: String, name: String, about: String, numbers: String? = nil, texting: String? = nil, close: Bool = false,
-                before: [Was] = []) {
+    public init(id: String, name: String, note: String) {
         self.id = id
         self.name = name
-        self.about = about
-        self.numbers = numbers
-        self.texting = texting
-        self.close = close
-        self.before = before
+        self.note = note
     }
 }
 
 public struct AppRow: Identifiable, Equatable {
     public var id: String
     public var name: String
-    public var hint: String
-    public var lines: [String]
+    public var note: String
 
-    public init(id: String, name: String, hint: String, lines: [String]) {
+    public init(id: String, name: String, note: String) {
         self.id = id
         self.name = name
-        self.hint = hint
-        self.lines = lines
+        self.note = note
     }
 }
 
 public enum MemoryState: Equatable {
     case idle, working, updated, unchanged
+    case asking(String)
     case failed(String)
 }
 

@@ -23,4 +23,28 @@ struct LiveLinesChangeTests {
         let changed = try await LinesChange.apply("What's the weather in Delhi?", to: lines)
         #expect(changed == lines)
     }
+
+    private func apps(_ request: String, _ knows: Knows) async throws -> Knows {
+        try await AppsChange.ask(request, knowing: knows).applied(to: knows)
+    }
+
+    @Test func oneBoxChangesTheRightAppAndKeepsItShort() async throws {
+        let start = Knows(apps: [.messages: "You text Mom in Hindi."])
+        let request = "chrome: i have 6 profile\n- main (manav)\n- personal (manav)\n- for random purpose Delton\n- keogramlabs its work\n- 3ssmartship work\n- digitaldome deprecated"
+        let added = try await apps(request, start)
+        let chrome = added.apps[.chrome] ?? ""
+        print("CHROME:", chrome)
+        #expect(!chrome.contains("\n") && chrome.contains("keogramlabs") && chrome.contains("Delton"))
+        #expect(added.apps[.messages] == "You text Mom in Hindi.", "other apps stay as they were")
+        let renamed = try await apps("digitaldome rename to digital domi", added)
+        print("CHROME:", renamed.apps[.chrome] ?? "")
+        #expect(renamed.apps[.chrome]?.contains("digital domi") == true && renamed.apps[.chrome]?.contains("Delton") == true)
+        let removed = try await apps("remove the Delton profile from chrome", renamed)
+        print("CHROME:", removed.apps[.chrome] ?? "")
+        #expect(removed.apps[.chrome]?.contains("Delton") == false && removed.apps[.chrome]?.contains("keogramlabs") == true)
+        let reminders = try await apps("evening means 7 pm for my reminders", removed)
+        print("REMINDERS:", reminders.apps[.reminders] ?? "")
+        #expect(reminders.apps[.reminders]?.contains("7") == true)
+        #expect(reminders.apps[.chrome] == removed.apps[.chrome])
+    }
 }

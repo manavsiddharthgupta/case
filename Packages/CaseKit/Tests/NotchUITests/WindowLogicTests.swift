@@ -160,7 +160,7 @@ struct WindowLogicTests {
     }
 
     @Test func searchIgnoresCaseAccentsAndSpaces() {
-        let people = [PersonRow(id: "jose", name: "José", about: "Neighbour"), PersonRow(id: "priya", name: "Priya", about: "Sister")]
+        let people = [PersonRow(id: "jose", name: "José", note: "Neighbour."), PersonRow(id: "priya", name: "Priya", note: "Sister.")]
         #expect(MemoryPage.people(people, matching: "  JOSE ").map(\.id) == ["jose"])
         #expect(MemoryPage.people(people, matching: "   ") == people)
         #expect(MemoryPage.people(people, matching: "nobody").isEmpty)
@@ -180,10 +180,10 @@ struct ForgetTests {
         var forgot: [String] = []
         window.onForgetPerson = { forgot.append($0) }
         window.forget("priya")
-        #expect(window.forgetting["priya"] != nil)
-        try await Task.sleep(for: .milliseconds(200))
+        #expect(window.removing[.person("priya")] != nil)
+        try await waitUntil { !forgot.isEmpty }
         #expect(forgot == ["priya"])
-        #expect(window.forgetting.isEmpty)
+        #expect(window.removing.isEmpty)
     }
 
     @Test func undoKeepsThePerson() async throws {
@@ -192,7 +192,7 @@ struct ForgetTests {
         var forgot: [String] = []
         window.onForgetPerson = { forgot.append($0) }
         window.forget("priya")
-        window.undoForget("priya")
+        window.undo(.person("priya"))
         try await Task.sleep(for: .milliseconds(200))
         #expect(forgot.isEmpty)
     }
@@ -204,12 +204,33 @@ struct ForgetTests {
         window.onForgetPerson = { forgot.append($0) }
         window.forget("priya")
         try await Task.sleep(for: .milliseconds(100))
-        window.undoForget("priya")
+        window.undo(.person("priya"))
         window.forget("priya")
         try await Task.sleep(for: .milliseconds(100))
         #expect(forgot.isEmpty, "the first timer must not forget early")
-        try await Task.sleep(for: .milliseconds(200))
+        try await waitUntil { !forgot.isEmpty }
         #expect(forgot == ["priya"])
+    }
+
+    @Test func clearingAnAppWaitsForUndoToo() async throws {
+        let window = WindowModel()
+        window.undoFor = .milliseconds(50)
+        window.openApp = "chrome"
+        var cleared: [String] = []
+        window.onClearApp = { cleared.append($0) }
+        window.clearApp("chrome")
+        #expect(window.openApp == nil)
+        #expect(cleared.isEmpty)
+        try await waitUntil { !cleared.isEmpty }
+        #expect(cleared == ["chrome"])
+        window.clearApp("chrome")
+        window.undo(.app("chrome"))
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(cleared == ["chrome"], "undo keeps the note")
+    }
+
+    private func waitUntil(_ done: () -> Bool) async throws {
+        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
     }
 
     @Test func forgettingTheOpenPersonClosesThem() {

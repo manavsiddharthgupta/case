@@ -8,9 +8,10 @@ public struct Entry: Sendable, Equatable, Identifiable {
     public var link: URL?
     public var project: String?
     public var reminder: String?
+    public var isLearned: Bool
 
     public init(id: String, at: Date, text: String, source: NoteSource = .chat, link: URL? = nil, project: String? = nil,
-                reminder: String? = nil) {
+                reminder: String? = nil, isLearned: Bool = false) {
         self.id = id
         self.at = at
         self.text = text
@@ -18,6 +19,7 @@ public struct Entry: Sendable, Equatable, Identifiable {
         self.link = link
         self.project = project
         self.reminder = reminder
+        self.isLearned = isLearned
     }
 }
 

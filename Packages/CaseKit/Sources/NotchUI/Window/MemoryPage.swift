@@ -23,8 +23,7 @@ struct MemoryPage: View {
                     }
                     .opacity(window.memoryState == .working ? 0.5 : 1)
                     .animation(Theme.motion, value: window.memoryState == .working)
-                    .animation(.smooth(duration: 0.6), value: window.memoryUpdated)
-                    .animation(Theme.motion, value: window.forgetting)
+                    .animation(Theme.motion, value: window.removing)
                 }
                 .frame(maxWidth: WindowStyle.column + 40, alignment: .leading)
                 .padding(.horizontal, 48)
@@ -32,12 +31,10 @@ struct MemoryPage: View {
                 .frame(maxWidth: .infinity)
             }
             .fadesAboveBox()
-            if let edit {
-                MemoryBox(window: window, edit: edit, placeholder: placeholder)
-            }
+            MemoryBox(window: window, edit: edit, placeholder: placeholder)
         }
         .background {
-            if openPerson != nil || window.openApp != nil {
+            if window.openPerson != nil || window.openApp != nil {
                 Button("Close") {
                     window.openPerson = nil
                     window.openApp = nil
@@ -57,22 +54,18 @@ struct MemoryPage: View {
         }
     }
 
-    private var openPerson: PersonRow? {
-        window.openPerson.flatMap { id in window.people.first { $0.id == id } }
-    }
-
-    private var edit: MemoryEdit? {
+    private var edit: MemoryEdit {
         switch window.memoryTab {
         case .you: .you
-        case .people: openPerson.map { .person($0.id) } ?? .people
-        case .apps: window.openApp.map(MemoryEdit.app)
+        case .people: .people
+        case .apps: .apps
         }
     }
 
     static func people(_ people: [PersonRow], matching search: String) -> [PersonRow] {
         let words = SearchWords(search)
         guard !words.isEmpty else { return people }
-        return people.filter { words.match([$0.name, $0.about, $0.texting]) }
+        return people.filter { words.match([$0.name, $0.note]) }
     }
 
     private var placeholder: String {
@@ -81,9 +74,9 @@ struct MemoryPage: View {
             window.aboutYou.isEmpty ? "Tell Case about yourself, like “I'm Manav, a lead engineer in Bengaluru”"
                 : "Tell Case something to remember or change"
         case .people:
-            openPerson.map { "Tell Case about \($0.name)" } ?? "Tell Case about someone, like “Rahul is my cousin”"
+            "Tell Case about anyone: add, change or forget, like “Rahul is my cousin”"
         case .apps:
-            window.openApp.flatMap { id in window.apps.first { $0.id == id } }?.hint ?? ""
+            "Tell Case how you use any app, like “In Chrome, my work profile is for GitHub”"
         }
     }
 }
@@ -135,9 +128,11 @@ private struct MemoryBox: View {
                 Text("Updating Case's memory…").font(WindowStyle.small).foregroundStyle(Theme.muted)
             }
         case .updated:
-            Label("Updated · counts from your next chat", systemImage: "checkmark").font(WindowStyle.small).foregroundStyle(Theme.accent)
+            Label("Done · Case uses it from your next chat", systemImage: "checkmark").font(WindowStyle.small).foregroundStyle(Theme.muted)
         case .unchanged:
             Text("Nothing needed changing.").font(WindowStyle.small).foregroundStyle(Theme.muted)
+        case .asking(let question):
+            Text(question).font(WindowStyle.small).foregroundStyle(Theme.ink).lineLimit(2)
         case .failed(let message):
             Text(message).font(WindowStyle.small).foregroundStyle(Theme.danger).lineLimit(2)
         }
@@ -152,13 +147,8 @@ private struct MemoryBox: View {
 
 // MARK: Pieces
 
-private struct Updated: View {
-    var body: some View { Text("Updated").font(.system(size: 12)).foregroundStyle(Theme.accent) }
-}
-
 private struct KnownLine: View {
     var line: String
-    var isUpdated = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -168,7 +158,6 @@ private struct KnownLine: View {
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
-            if isUpdated { Updated() }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 9)
@@ -181,7 +170,7 @@ private struct OpenRow<Content: View>: View {
 
     var body: some View {
         content
-            .padding(.vertical, isOpen ? 12 : 9)
+            .padding(.vertical, 10)
             .padding(.horizontal, 14)
             .background(isOpen ? WindowStyle.card : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .padding(.horizontal, -14)
@@ -202,7 +191,7 @@ private struct YouTab: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(window.aboutYou.enumerated()), id: \.offset) { _, line in
-                        KnownLine(line: line, isUpdated: window.memoryUpdated.contains(line))
+                        KnownLine(line: line)
                     }
                 }
             }
@@ -231,134 +220,93 @@ private struct PeopleTab: View {
     private var shown: [PersonRow] { MemoryPage.people(window.people, matching: search) }
 
     var body: some View {
-        let close = shown.filter(\.close), others = shown.filter { !$0.close }
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 0) {
             if window.people.isEmpty {
                 Text("Nobody yet. Case learns who people are as you talk about them, or tell it below.")
                     .font(WindowStyle.label).foregroundStyle(Theme.muted)
             } else if shown.isEmpty {
                 Text("Nobody matches “\(search)”.").font(WindowStyle.label).foregroundStyle(Theme.muted)
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionTitle(title: "In every chat").padding(.bottom, 4)
-                    if !window.people.contains(where: \.close) {
-                        Text("Star someone to put them in every chat.").font(.system(size: 12.5)).foregroundStyle(Theme.faint)
-                            .padding(.vertical, 6)
-                    }
-                    rows(close)
-                }
-                if !others.isEmpty {
-                    Separator()
-                    VStack(alignment: .leading, spacing: 0) {
-                        SectionTitle(title: "When you name them").padding(.bottom, 4)
-                        rows(others)
+                ForEach(shown) { person in
+                    if window.removing[.person(person.id)] != nil {
+                        RemovedLine(text: "Forgot \(person.name)") { window.undo(.person(person.id)) }
+                    } else {
+                        MemoryRow(title: person.name, note: person.note, isOpen: window.openPerson == person.id,
+                                  trashHelp: "Forget \(person.name)", onOpen: { open(person) }, onTrash: { window.forget(person.id) })
                     }
                 }
             }
         }
     }
 
-    private func rows(_ people: [PersonRow]) -> some View {
-        ForEach(people) { person in
-            if window.forgetting[person.id] != nil {
-                ForgotLine(name: person.name) { window.undoForget(person.id) }
-            } else {
-                personLine(person)
-            }
-        }
-    }
-
-    private func personLine(_ person: PersonRow) -> some View {
-        PersonLine(person: person, isOpen: window.openPerson == person.id, isUpdated: window.memoryUpdated.contains(person.id)) {
-            window.openPerson = window.openPerson == person.id ? nil : person.id
-            if window.memoryState != .working { window.memoryState = .idle }
-        } onStar: {
-            window.onSetClose(person.id, !person.close)
-        } onForget: {
-            window.forget(person.id)
-        }
+    private func open(_ person: PersonRow) {
+        window.openPerson = window.openPerson == person.id ? nil : person.id
+        if window.memoryState != .working { window.memoryState = .idle }
     }
 }
 
-private struct PersonLine: View {
-    var person: PersonRow
+private struct MemoryRow: View {
+    var title: String
+    var note: String
+    var empty = "Nothing yet"
     var isOpen: Bool
-    var isUpdated: Bool
+    var trashHelp: String
     var onOpen: () -> Void
-    var onStar: () -> Void
-    var onForget: () -> Void
+    var onTrash: (() -> Void)?
     @State private var hovered = false
 
     var body: some View {
         OpenRow(isOpen: isOpen) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Button(action: onStar) {
-                        Image(systemName: person.close ? "star.fill" : "star")
-                            .font(.system(size: 11))
-                            .foregroundStyle(person.close ? Theme.accent : Theme.faint)
-                            .contentShape(Rectangle())
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Button(action: onOpen) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.ink)
+                        Text(note.isEmpty ? empty : note)
+                            .font(.system(size: 13))
+                            .foregroundStyle(isOpen && !note.isEmpty ? Theme.readingInk : Theme.faint)
+                            .lineLimit(isOpen ? nil : 1)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
                     }
-                    .buttonStyle(.plain)
-                    .help(person.close ? "In every chat. Click to only use them when you name them." : "Click to put them in every chat")
-                    .accessibilityLabel(person.close ? "Take \(person.name) out of every chat" : "Put \(person.name) in every chat")
-                    Button(action: onOpen) {
-                        HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(person.name).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.ink)
-                                Text(person.about).font(.system(size: 12.5)).foregroundStyle(Theme.faint).lineLimit(isOpen ? nil : 1)
-                                if isUpdated { Updated() }
-                            }
-                            Spacer(minLength: 8)
-                            Image(systemName: isOpen ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(hovered ? Theme.ink : Theme.faint)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                if isOpen { detail }
+                .buttonStyle(.plain)
+                trash
+                Image(systemName: isOpen ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(hovered ? Theme.ink : Theme.faint)
+                    .frame(width: 12)
             }
         }
+        .contentShape(Rectangle())
         .onHover { hovered = $0 }
     }
 
-    private var detail: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let numbers = person.numbers { fact("Number", numbers) }
-            if let texting = person.texting { fact("Texting", texting) }
-            ForEach(Array(person.before.enumerated()), id: \.offset) { _, was in
-                fact("Before", "\(was.text), until \(was.until.lowercased())", faint: true)
-            }
-            HStack(spacing: 18) {
-                LinkText(title: person.close ? "Not in every chat" : "Put in every chat", hoverColor: Theme.ink, action: onStar)
-                LinkText(title: "Forget", hoverColor: Theme.ink, action: onForget)
-                    .help("Case forgets \(person.name). You can undo for a few seconds.")
-            }
-            .font(.system(size: 12.5))
-            .padding(.top, 4)
+    private var trash: some View {
+        let shown = onTrash != nil && (hovered || isOpen)
+        return Button { onTrash?() } label: {
+            Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.faint)
+                .frame(width: 22, height: 22).contentShape(Rectangle())
         }
-        .padding(.leading, 23)
-        .textSelection(.enabled)
-    }
-
-    private func fact(_ label: String, _ text: String, faint: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(label).foregroundStyle(Theme.faint).frame(width: 70, alignment: .leading)
-            Text(text).foregroundStyle(faint ? Theme.faint : Theme.readingInk)
-        }
-        .font(.system(size: 13))
+        .buttonStyle(.plain)
+        .help(trashHelp)
+        .accessibilityLabel(trashHelp)
+        .opacity(shown ? 1 : 0)
+        .allowsHitTesting(shown)
+        .accessibilityHidden(!shown)
+        .animation(.easeOut(duration: 0.12), value: shown)
     }
 }
 
-private struct ForgotLine: View {
-    var name: String
+private struct RemovedLine: View {
+    var text: String
     var onUndo: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
-            Text("Forgot \(name)").foregroundStyle(Theme.faint)
+            Text(text).foregroundStyle(Theme.faint)
             LinkText(title: "Undo", color: Theme.accent, action: onUndo)
             Spacer()
         }
@@ -376,57 +324,21 @@ private struct AppsTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(window.apps) { app in
-                AppLine(app: app, isOpen: window.openApp == app.id, updated: window.memoryUpdated) {
-                    window.openApp = window.openApp == app.id ? nil : app.id
-                    guard window.memoryState != .working else { return }
-                    window.memoryDraft = ""
-                    window.memoryState = .idle
+                if window.removing[.app(app.id)] != nil {
+                    RemovedLine(text: "Cleared \(app.name)") { window.undo(.app(app.id)) }
+                } else {
+                    MemoryRow(title: app.name, note: app.note, empty: "Nothing yet. Case learns as you use it, or tell it below.",
+                              isOpen: window.openApp == app.id, trashHelp: "Clear what Case knows about \(app.name)",
+                              onOpen: { open(app) }, onTrash: app.note.isEmpty ? nil : { window.clearApp(app.id) })
                 }
             }
         }
     }
-}
 
-private struct AppLine: View {
-    var app: AppRow
-    var isOpen: Bool
-    var updated: Set<String>
-    var onOpen: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        OpenRow(isOpen: isOpen) {
-            VStack(alignment: .leading, spacing: 4) {
-                Button(action: onOpen) {
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(app.name).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.ink)
-                            Text(app.lines.isEmpty ? "Nothing yet" : app.lines.count == 1 ? "1 thing" : "\(app.lines.count) things")
-                                .font(.system(size: 12)).foregroundStyle(Theme.faint)
-                        }
-                        Spacer(minLength: 8)
-                        Image(systemName: isOpen ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(hovered ? Theme.ink : Theme.faint)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if isOpen {
-                    if app.lines.isEmpty {
-                        Text("Case learns as you use \(app.name), or tell it below.")
-                            .font(.system(size: 13)).foregroundStyle(Theme.muted).padding(.top, 6)
-                    } else {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(app.lines.enumerated()), id: \.offset) { _, line in
-                                KnownLine(line: line, isUpdated: updated.contains(line))
-                            }
-                        }
-                        .padding(.top, 4)
-                    }
-                }
-            }
-        }
-        .onHover { hovered = $0 }
+    private func open(_ app: AppRow) {
+        window.openApp = window.openApp == app.id ? nil : app.id
+        guard window.memoryState != .working else { return }
+        window.memoryDraft = ""
+        window.memoryState = .idle
     }
 }

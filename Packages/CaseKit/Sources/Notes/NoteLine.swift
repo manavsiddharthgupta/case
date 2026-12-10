@@ -7,6 +7,7 @@ enum NoteLine {
         var link: String?
         var project: String?
         var reminder: String?
+        var learned: Bool?
         var path: String?
     }
 
@@ -17,7 +18,7 @@ enum NoteLine {
     static func text(of entry: Entry, in calendar: Calendar) -> String {
         let time = calendar.dateComponents([.hour, .minute], from: entry.at)
         let details = Details(id: entry.id, source: entry.source.stored, link: entry.link?.absoluteString, project: entry.project,
-                              reminder: entry.reminder)
+                              reminder: entry.reminder, learned: entry.isLearned ? true : nil)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let json = (try? encoder.encode(details)).map { String(decoding: $0, as: UTF8.self) } ?? ""
@@ -52,7 +53,8 @@ enum NoteLine {
                 source: NoteSource.reading(details?.source, link: link, path: details?.path),
                 link: link,
                 project: details?.project,
-                reminder: details?.reminder
+                reminder: details?.reminder,
+                isLearned: details?.learned == true
             ))
         }
     }

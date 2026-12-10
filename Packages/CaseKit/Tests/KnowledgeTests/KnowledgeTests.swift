@@ -4,8 +4,8 @@ import Testing
 
 struct PeopleTests {
     private let people = [
-        Person(name: "Priya Sharma", about: "Sister"), Person(name: "Devansh", about: "Friend"), Person(name: "Mom", about: "Mom"),
-        Person(name: "Rahul Verma", about: "Friend"), Person(name: "Rahul Jain", about: "Colleague"), Person(name: "Al", about: "Neighbour"),
+        Person(name: "Priya Sharma", note: "Sister"), Person(name: "Devansh", note: "Friend"), Person(name: "Mom", note: "Mom"),
+        Person(name: "Rahul Verma", note: "Friend"), Person(name: "Rahul Jain", note: "Colleague"), Person(name: "Al", note: "Neighbour"),
     ]
 
     private func named(_ text: String) -> [String] { PeopleBook.named(in: text, among: people).map(\.name) }
@@ -39,13 +39,12 @@ struct PeopleTests {
         let url = FileManager.default.temporaryDirectory.appending(path: "people-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let book = PeopleBook(url: url)
-        book.save([Person(name: "  Priya  Sharma ", about: "Sister, password: hunter22", numbers: ["+91 98450 12345", " "], close: true)])
+        book.save([Person(name: "  Priya  Sharma ", note: "Sister, password: hunter22.   Number: +91 98450 12345.")])
         let saved = book.people
         #expect(saved.count == 1)
         #expect(saved.first?.name == "Priya Sharma")
-        #expect(saved.first?.about.contains("hunter22") == false)
-        #expect(saved.first?.numbers == ["+91 98450 12345"])
-        #expect(saved.first?.close == true)
+        #expect(saved.first?.note.contains("hunter22") == false)
+        #expect(saved.first?.note.contains("  ") == false)
     }
 
     @Test func aMissingOrBrokenFileIsNobody() throws {
@@ -61,7 +60,7 @@ struct PeopleTests {
         let aside = url.appendingPathExtension("unreadable")
         defer { [url, aside].forEach { try? FileManager.default.removeItem(at: $0) } }
         try Data(#"[{"name": "Priya", broken"#.utf8).write(to: url)
-        PeopleBook(url: url).save([Person(name: "Devansh", about: "Friend")])
+        PeopleBook(url: url).save([Person(name: "Devansh", note: "Friend")])
         #expect(try String(contentsOf: aside, encoding: .utf8) == #"[{"name": "Priya", broken"#)
         #expect(PeopleBook(url: url).people.map(\.name) == ["Devansh"])
     }
@@ -74,31 +73,46 @@ struct PeopleTests {
     }
 
     @Test func theSamePersonTwiceBecomesOne() {
-        let merged = PeopleBook.merged([Person(name: "Ananya", about: "Friend", numbers: ["1"]),
-                                        Person(name: "ananya ", about: "", numbers: ["2"], close: true)])
+        let merged = PeopleBook.merged([Person(name: "Ananya", note: "Friend."), Person(name: "ananya ", note: "Lives in Pune.")])
         #expect(merged.count == 1)
-        #expect(merged.first?.about == "Friend")
-        #expect(merged.first?.numbers == ["1", "2"])
-        #expect(merged.first?.close == true)
+        #expect(merged.first?.note == "Friend. Lives in Pune.")
     }
 
-    @Test func theNewestNumbersAreKept() {
-        let person = PeopleBook.cleaned(Person(name: "Priya", about: "Sister", numbers: ["1", "2", "3", "4", "5"]))
-        #expect(person.numbers == ["2", "3", "4", "5"])
+    @Test func aLongNoteIsCutAtASentence() {
+        let person = PeopleBook.cleaned(Person(name: "Priya", note: (1...60).map { "Fact number \($0)." }.joined(separator: " ")))
+        #expect(person.note.count <= PeopleBook.longestNote)
+        #expect(person.note.hasSuffix("."))
     }
 
-    @Test func numbersStayOutOfTheShortLine() {
-        let person = Person(name: "Priya", about: "Sister", numbers: ["+91 98450 12345"], texting: "Hinglish")
-        #expect(person.summary == "Priya: Sister · texting: Hinglish")
-        #expect(person.line == "Priya: Sister · texting: Hinglish · +91 98450 12345")
+    @Test func theListKeepsNumbers() {
+        let person = Person(name: "Priya", note: "Sister. You text her on WhatsApp. Number: +91 98450 12345.")
+        #expect(Knows.list([person]) == "- Priya: Sister. You text her on WhatsApp. Number: +91 98450 12345.")
+    }
+
+    @Test(arguments: [
+        (#"[{"name": "Priya", "about": "Sister", "texting": "WhatsApp, Hinglish", "numbers": ["+91 98450 12345"], "close": true}]"#,
+         "Sister. You text them on WhatsApp, Hinglish. Number: +91 98450 12345."),
+        (#"[{"name": "Priya", "about": "Sister", "texting": "Hinglish, short"}]"#, "Sister. You text them in Hinglish, short."),
+        (#"[{"name": "Priya", "lines": ["Sister", "Lives in Pune."]}]"#, "Sister. Lives in Pune."),
+        (#"[{"name": "Priya", "note": "Sister."}]"#, "Sister."),
+    ])
+    func olderFilesBecomeANote(_ file: String, _ note: String) throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "people-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(file.utf8).write(to: url)
+        let book = PeopleBook(url: url)
+        #expect(book.people.first?.note == note)
+        book.save(book.people)
+        let written = try String(contentsOf: url, encoding: .utf8)
+        #expect(written.contains("note") && !written.contains("about") && !written.contains("close") && !written.contains("lines"))
     }
 }
 
 struct KnowsChangeTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let knows = Knows(you: ["Name: Manav", "Work: lead engineer"],
-                              people: [Person(name: "Priya Sharma", about: "Sister, lives in Pune", close: true)],
-                              apps: [.messages: ["Texts in Hinglish"]])
+                              people: [Person(name: "Priya Sharma", note: "Sister. Lives in Pune.")],
+                              apps: [.messages: "Texts in Hinglish."])
 
     private func change(_ json: String) throws -> KnowsChange { try #require(KnowsChange.parse(json)) }
 
@@ -109,8 +123,7 @@ struct KnowsChangeTests {
     }
 
     @Test func aLineAlreadyThereIsNotAddedTwice() throws {
-        let changed = try change(#"{"you": {"add": ["name: manav"]}, "apps": {"messages": {"add": ["texts in hinglish"]}}}"#)
-            .applied(to: knows, by: .learner, at: now)
+        let changed = try change(#"{"you": {"add": ["name: manav"]}}"#).applied(to: knows, by: .learner, at: now)
         #expect(changed == knows)
     }
 
@@ -122,61 +135,74 @@ struct KnowsChangeTests {
         #expect(removed.people.isEmpty)
     }
 
-    @Test func aChangedPersonKeepsWhatItSaidBefore() throws {
-        let changed = try change(#"{"people": [{"name": "Priya", "about": "Sister, lives in Bengaluru", "texting": "Hinglish, short"}]}"#)
+    @Test func aPersonsNoteIsRewritten() throws {
+        let changed = try change(#"{"people": [{"name": "Priya", "note": "Sister. Lives in Bengaluru. You text her on WhatsApp."}]}"#)
             .applied(to: knows, by: .learner, at: now)
-        let priya = try #require(changed.people.first)
-        #expect(priya.name == "Priya Sharma")
-        #expect(priya.about == "Sister, lives in Bengaluru")
-        #expect(priya.texting == "Hinglish, short")
-        #expect(priya.before == [Person.Was("Sister, lives in Pune", until: now)])
-        #expect(priya.close)
+        #expect(changed.people.map(\.note) == ["Sister. Lives in Bengaluru. You text her on WhatsApp."])
     }
 
-    @Test func aNewPersonNeedsALine() throws {
-        let changed = try change(#"{"people": [{"name": "Saurabh"}, {"name": "Rahul", "about": "Friend from college", "number": "+91 88840 11111"}]}"#)
+    @Test func aNewPersonNeedsANote() throws {
+        let changed = try change(#"{"people": [{"name": "Saurabh"}, {"name": "Rahul", "note": "Friend from college."}]}"#)
             .applied(to: knows, by: .learner, at: now)
         #expect(changed.people.map(\.name) == ["Priya Sharma", "Rahul"])
-        #expect(changed.people.last?.numbers == ["+91 88840 11111"])
-        #expect(changed.people.last?.close == false)
+        #expect(changed.people.last?.note == "Friend from college.")
     }
 
-    @Test func onlyYouChangeWhoIsInEveryChat() throws {
-        let notClose = try change(#"{"people": [{"name": "Priya", "close": false}]}"#)
-        #expect(notClose.applied(to: knows, by: .learner, at: now).people.first?.close == true)
-        #expect(notClose.applied(to: knows, by: .user(removing: false), at: now).people.first?.close == false)
-        var unstarred = knows
-        unstarred.people[0].close = false
-        let close = try change(#"{"people": [{"name": "Priya", "close": true}]}"#)
-        #expect(close.applied(to: unstarred, by: .learner, at: now).people.first?.close == false)
-        let brother = try change(#"{"people": [{"name": "Rahul", "about": "Brother", "close": true}]}"#)
-        #expect(brother.applied(to: knows, by: .learner, at: now).people.last?.close == false)
-        #expect(brother.applied(to: knows, by: .user(removing: false), at: now).people.last?.close == true)
+    @Test func aNoteThatLosesTooMuchIsKeptOnlyWhenYouAskToRemove() throws {
+        let knows = Knows(people: [Person(name: "Priya", note: "Sister. Lives in Bengaluru. You text her on WhatsApp in Hinglish.")])
+        let shorter = try change(#"{"people": [{"name": "Priya", "note": "Sister."}]}"#)
+        #expect(shorter.applied(to: knows, by: .learner, at: now) == knows)
+        #expect(shorter.applied(to: knows, by: .user(removing: false), at: now) == knows)
+        #expect(shorter.applied(to: knows, by: .user(removing: true), at: now).people.first?.note == "Sister.")
+    }
+
+    @Test func appsGetANoteToo() throws {
+        let changed = try change(#"{"apps": {"chrome": "Profiles: A for work, B for home.", "messages": ""}}"#).applied(to: knows, by: .learner, at: now)
+        #expect(changed.apps[.chrome] == "Profiles: A for work, B for home.")
+        #expect(changed.apps[.messages] == "Texts in Hinglish.", "an empty reply never clears a note")
     }
 
     @Test func aDifferentSurnameIsADifferentPerson() throws {
-        let knows = Knows(people: [Person(name: "Rahul Gupta", about: "Cousin")])
-        let changed = try change(#"{"people": [{"name": "Rahul Verma", "about": "Colleague"}]}"#).applied(to: knows, by: .learner, at: now)
+        let knows = Knows(people: [Person(name: "Rahul Gupta", note: "Cousin")])
+        let changed = try change(#"{"people": [{"name": "Rahul Verma", "note": "Colleague."}]}"#).applied(to: knows, by: .learner, at: now)
         #expect(changed.people.map(\.name) == ["Rahul Gupta", "Rahul Verma"])
-        #expect(changed.people.first?.about == "Cousin")
+        #expect(changed.people.first?.note == "Cousin")
     }
 
     @Test func aFullerNameIsTheSamePerson() throws {
-        let knows = Knows(people: [Person(name: "Priya", about: "Sister")])
-        let changed = try change(#"{"people": [{"name": "Priya Sharma", "texting": "Hinglish"}]}"#).applied(to: knows, by: .learner, at: now)
+        let knows = Knows(people: [Person(name: "Priya", note: "Sister")])
+        let changed = try change(#"{"people": [{"name": "Priya Sharma", "note": "Sister. Texts in Hinglish."}]}"#).applied(to: knows, by: .learner, at: now)
         #expect(changed.people.map(\.name) == ["Priya Sharma"])
-        #expect(changed.people.first?.texting == "Hinglish")
+        #expect(changed.people.first?.note == "Sister. Texts in Hinglish.")
     }
 
     @Test func aForgottenPersonIsNotLearnedAgainUnlessYouSaySo() throws {
         var knows = knows
         knows.forget("priya sharma")
         #expect(knows.people.isEmpty)
-        let again = try change(#"{"people": [{"name": "Priya Sharma", "about": "Sister"}]}"#)
+        let again = try change(#"{"people": [{"name": "Priya Sharma", "note": "Sister."}]}"#)
         #expect(again.applied(to: knows, by: .learner, at: now).people.isEmpty)
         let told = again.applied(to: knows, by: .user(removing: false), at: now)
         #expect(told.people.map(\.name) == ["Priya Sharma"])
         #expect(told.forgotten.isEmpty)
+    }
+
+    @Test func onlyYouCanRenameSomeone() throws {
+        let knows = Knows(people: [Person(name: "Nayanshi", note: "Sister"), Person(name: "Devansh", note: "Friend")])
+        let rename = try change(#"{"people": [{"name": "Nayanshi", "rename": "Nayansi"}]}"#)
+        #expect(rename.applied(to: knows, by: .user(removing: false), at: now).people.map(\.name) == ["Nayansi", "Devansh"])
+        #expect(rename.applied(to: knows, by: .learner, at: now).people.map(\.name) == ["Nayanshi", "Devansh"])
+        let blank = try change(#"{"people": [{"name": "Nayanshi", "rename": "  "}]}"#)
+        #expect(blank.applied(to: knows, by: .user(removing: false), at: now) == knows)
+    }
+
+    @Test func sayingTwoPeopleAreOneMergesThem() throws {
+        let knows = Knows(people: [Person(name: "Deepansh", note: "Colleague on PMS auth."), Person(name: "Debash", note: "Works on Case.")])
+        let merge = try change(#"{"people": [{"name": "Debash", "rename": "Deepansh"}]}"#)
+        let merged = merge.applied(to: knows, by: .user(removing: false), at: now)
+        #expect(merged.people.map(\.name) == ["Deepansh"])
+        #expect(merged.people.first?.note == "Colleague on PMS auth. Works on Case.")
+        #expect(merge.applied(to: knows, by: .learner, at: now) == knows, "only you can merge")
     }
 
     @Test func theLearnerNeverForgetsAnyone() throws {
@@ -186,15 +212,8 @@ struct KnowsChangeTests {
         #expect(forget.applied(to: knows, by: .user(removing: true), at: now).people.isEmpty)
     }
 
-    @Test func theSameNumberIsNotAddedTwice() throws {
-        var knows = knows
-        knows.people[0].numbers = ["+91 98450 12345"]
-        let changed = try change(#"{"people": [{"name": "Priya", "number": "9845012345"}]}"#).applied(to: knows, by: .learner, at: now)
-        #expect(changed.people.first?.numbers == ["+91 98450 12345"])
-    }
-
     @Test func anUnknownAppIsIgnored() throws {
-        let changed = try change(#"{"apps": {"telegram": {"add": ["Uses it for work"]}}}"#).applied(to: knows, by: .learner, at: now)
+        let changed = try change(#"{"apps": {"telegram": "Uses it for work."}}"#).applied(to: knows, by: .learner, at: now)
         #expect(changed == knows)
     }
 
@@ -209,8 +228,8 @@ struct KnowsStoreTests {
 
     @Test func whatIsSavedComesBack() {
         let store = KnowsStore(folder: folder)
-        let knows = Knows(you: ["Name: Manav"], people: [Person(name: "Priya", about: "Sister", close: true)],
-                          apps: [.chrome: ["Work profile for GitHub"], .messages: [], .contacts: [], .reminders: []])
+        let knows = Knows(you: ["Name: Manav"], people: [Person(name: "Priya", note: "Sister")],
+                          apps: [.chrome: "Work profile for GitHub.", .messages: "", .contacts: "", .reminders: ""])
         #expect(store.save(knows) == knows)
         #expect(store.load() == knows)
     }
@@ -231,18 +250,8 @@ struct KnowsStoreTests {
         #expect(AboutYou(url: new).lines == ["Name: Manav", "Work: 3S"])
     }
 
-    @Test func whatChangedIsTheNewLinesAndChangedPeople() {
-        let before = Knows(you: ["a"], people: [Person(name: "Priya", about: "Sister"), Person(name: "Devansh", about: "Friend")])
-        var after = before
-        after.you.append("b")
-        after.people[0].about = "Sister in Pune"
-        after.apps[.chrome] = ["Work profile"]
-        #expect(after.changed(since: before) == ["b", "priya", "Work profile"])
-        #expect(before.changed(since: before).isEmpty)
-    }
-
     @Test func someoneRenamedWhileTheUndoRunsIsStillForgotten() {
-        var knows = Knows(people: [Person(name: "Priya Sharma", about: "Sister"), Person(name: "Priyanka", about: "Friend")])
+        var knows = Knows(people: [Person(name: "Priya Sharma", note: "Sister"), Person(name: "Priyanka", note: "Friend")])
         knows.forget("priya")
         #expect(knows.people.map(\.name) == ["Priyanka"])
         #expect(knows.forgotten == ["priya", "priya sharma"])
@@ -250,7 +259,7 @@ struct KnowsStoreTests {
 
     @Test func forgottenPeopleAreRemembered() {
         let store = KnowsStore(folder: folder)
-        store.save(Knows(people: [Person(name: "Priya", about: "Sister")]))
+        store.save(Knows(people: [Person(name: "Priya", note: "Sister")]))
         store.update { $0.forget("priya") }
         #expect(store.load().people.isEmpty)
         #expect(store.load().forgotten == ["priya"])
@@ -259,7 +268,7 @@ struct KnowsStoreTests {
     @Test func anUpdateStartsFromWhatIsSavedNow() {
         let store = KnowsStore(folder: folder)
         let before = store.save(Knows(you: ["Name: Manav"]))
-        store.update { $0.people.append(Person(name: "Priya", about: "Sister")) }
+        store.update { $0.people.append(Person(name: "Priya", note: "Sister")) }
         let saved = store.update { $0.you = LinesChange.rebased(["Name: Manav Gupta"], from: before.you, onto: $0.you) }
         #expect(saved.you == ["Name: Manav Gupta"])
         #expect(saved.people.map(\.name) == ["Priya"])
@@ -277,48 +286,65 @@ struct KnowsStoreTests {
         #expect(store.load().you == ["Name: Manav"])
     }
 
-    @Test func tooMuchIsCutAtALine() {
+    @Test func aLongAppNoteIsCutAtASentence() {
         let notes = AppNotes(.messages, folder: folder)
-        notes.save(lines: (0..<100).map { "Line number \($0) about texting" })
-        #expect(notes.lines.count < 100)
-        #expect(notes.lines.allSatisfy { $0.hasPrefix("Line number") && $0.hasSuffix("about texting") })
+        notes.save(note: (0..<100).map { "Sentence number \($0) about texting." }.joined(separator: " "))
+        #expect(notes.note.count <= AppNotes.longest)
+        #expect(notes.note.hasSuffix("about texting."))
+    }
+
+    @Test func anOldAppFileReadsAsANote() throws {
+        let apps = folder.appending(path: "apps", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)
+        try Data("- main (manav): general use\n- keogramlabs: work".utf8).write(to: apps.appending(path: "chrome.md"))
+        #expect(AppNotes(.chrome, folder: apps).note == "main (manav): general use. keogramlabs: work.")
     }
 }
 
 struct PeopleChangeTests {
-    private let knows = Knows(people: [Person(name: "Saurabh", about: "Friend"), Person(name: "Priya", about: "Sister", close: true)])
+    private let knows = Knows(people: [Person(name: "Saurabh", note: "Friend"), Person(name: "Priya", note: "Sister")])
 
     @Test func aCorrectionChangesThePerson() async throws {
         var sent = ""
         let changed = try await PeopleChange.apply("Saurabh is a colleague, not a friend", to: knows) { text, _ in
             sent = text
-            return #"{"people": [{"name": "Saurabh", "about": "Colleague at 3S"}]}"#
+            return #"{"people": [{"name": "Saurabh", "note": "Colleague at 3S."}]}"#
         }
-        #expect(sent.contains("- Priya: Sister [close]"))
+        #expect(sent.contains("- Priya: Sister"))
         #expect(sent.contains("- Saurabh: Friend"))
-        #expect(changed.people.first?.about == "Colleague at 3S")
+        #expect(changed.people.first?.note == "Colleague at 3S.")
     }
 
-    @Test func onlyPeopleWhoMatterAndNoNumbersAreSent() async throws {
-        let knows = Knows(people: [Person(name: "Priya", about: "Sister", numbers: ["+91 98450 12345"], close: true),
-                                   Person(name: "Dr. Mehta", about: "Dentist"), Person(name: "Saurabh", about: "Colleague")])
+    @Test func everyoneIsSentForYourOwnEdits() async throws {
+        let knows = Knows(people: [Person(name: "Priya", note: "Sister. +91 98450 12345"),
+                                   Person(name: "Dr. Mehta", note: "Dentist"), Person(name: "Saurabh", note: "Colleague")])
         var sent = ""
         _ = try await PeopleChange.apply("Saurabh moved to Pune", to: knows) { text, _ in
             sent = text
             return "{}"
         }
-        #expect(sent.contains("Priya: Sister [close]"))
+        #expect(sent.contains("Priya: Sister. +91 98450 12345"), "your own edits see the number so they can change it")
         #expect(sent.contains("Saurabh: Colleague"))
-        #expect(!sent.contains("Mehta"))
-        #expect(!sent.contains("98450"))
+        #expect(sent.contains("Dr. Mehta: Dentist"), "everyone goes, so a misspelled name can still be matched")
     }
 
-    @Test func unstarringByTypingWorks() async throws {
-        let changed = try await PeopleChange.apply("Priya isn't that close anymore", to: knows) { _, _ in
-            #"{"people": [{"name": "Priya", "close": false}]}"#
-        }
-        #expect(changed.person("priya")?.close == false)
+    @Test func namedPeopleComeFirst() {
+        let knows = Knows(people: [Person(name: "Zed", note: "x"), Person(name: "Priya", note: "Sister"),
+                                   Person(name: "Saurabh", note: "Colleague")])
+        #expect(knows.peopleToSend(namedFirstIn: "ask Saurabh").map(\.name) == ["Saurabh", "Zed", "Priya"])
     }
+
+    @Test func whatCaseKnowsAboutYouGoesAlongForContext() async throws {
+        let knows = Knows(you: ["Projects: CartBook, PMS assistant, MFA"], people: [Person(name: "Deepansh", note: "Colleague")])
+        var sent = ""
+        _ = try await PeopleChange.apply("Deepansh works on all my projects except MFA", to: knows) { text, _ in
+            sent = text
+            return "{}"
+        }
+        #expect(sent.contains("- Projects: CartBook, PMS assistant, MFA"))
+        #expect(sent.contains("Deepansh: Colleague"))
+    }
+
 
     @Test func forgettingNeedsTheUserToAskForIt() async throws {
         let reply = #"{"people": [{"name": "Saurabh", "forget": true}]}"#
@@ -333,11 +359,45 @@ struct PeopleChangeTests {
         #expect(changed == knows)
     }
 
+    @Test func whenUnsureCaseAsksAndChangesNothing() async {
+        await #expect(throws: KnowsChange.Failure.unsure("Did you mean Deepansh or Devansh?")) {
+            _ = try await PeopleChange.apply("Debash works on Case", to: knows) { _, _ in #"{"ask": "Did you mean Deepansh or Devansh?"}"# }
+        }
+    }
+
+    @Test func theAppsBoxSeesEveryAppAndChangesOnlyTheOneAsked() async throws {
+        let knows = Knows(you: ["Projects: CartBook"], apps: [.chrome: "Work profile for GitHub.", .messages: "You text Mom in Hindi."])
+        var sent = ""
+        let asked = try await AppsChange.ask("in chrome my home profile is for shopping", knowing: knows) { text, _ in
+            sent = text
+            return #"{"apps": {"chrome": "Work profile for GitHub. Home profile for shopping."}}"#
+        }
+        let changed = asked.applied(to: knows)
+        #expect(sent.contains("- chrome (Chrome): Work profile for GitHub."))
+        #expect(sent.contains("- contacts (Contacts): (empty)"))
+        #expect(sent.contains("Projects: CartBook"))
+        #expect(changed.apps[.chrome] == "Work profile for GitHub. Home profile for shopping.")
+        #expect(changed.apps[.messages] == "You text Mom in Hindi.")
+    }
+
+    @Test func clearingAnAppNeedsYouToAsk() async throws {
+        let knows = Knows(apps: [.chrome: "Work profile for GitHub."])
+        let reply: (String, String) async throws -> String = { _, _ in #"{"apps": {"chrome": ""}}"# }
+        #expect(try await AppsChange.ask("chrome is fine", knowing: knows, ask: reply).applied(to: knows).apps[.chrome] == "Work profile for GitHub.")
+        #expect(try await AppsChange.ask("clear chrome", knowing: knows, ask: reply).applied(to: knows).apps[.chrome] == "")
+    }
+
+    @Test func theAppsBoxAsksWhenItCantTell() async {
+        await #expect(throws: KnowsChange.Failure.unsure("Which app do you mean?")) {
+            _ = try await AppsChange.ask("use the work one", knowing: Knows()) { _, _ in #"{"ask": "Which app do you mean?"}"# }
+        }
+    }
+
     @Test func aReplyWithoutJSONFails() async {
-        await #expect(throws: PeopleChange.Failure.notUnderstood) {
+        await #expect(throws: KnowsChange.Failure.notUnderstood) {
             _ = try await PeopleChange.apply("who?", to: knows) { _, _ in "I'm not sure" }
         }
-        await #expect(throws: PeopleChange.Failure.nothingAsked) {
+        await #expect(throws: KnowsChange.Failure.nothingAsked) {
             _ = try await PeopleChange.apply("  ", to: knows) { _, _ in "" }
         }
     }

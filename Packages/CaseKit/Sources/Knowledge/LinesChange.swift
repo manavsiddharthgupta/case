@@ -17,7 +17,7 @@ public enum LinesChange {
     }
 
     public static func apply(_ request: String, to lines: [String], about subject: String = "the user",
-                             ask: (String, String) async throws -> String = { try await ClaudeCLI.complete($0, instructions: $1) })
+                             ask: (String, String) async throws -> String = ClaudeCLI.completeCarefully)
         async throws -> [String] {
         let request = request.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !request.isEmpty else { throw Failure.nothingAsked }
@@ -54,11 +54,14 @@ public enum LinesChange {
         You keep a short list of facts about \(subject), which their assistant, Case, reads before every chat. \
         The user tells you what to change. Make that change and nothing else.
 
-        - Reply with the whole list and nothing more: one fact per line, each starting with "- ".
+        - Reply with the whole list and nothing more, each line starting with "- ".
         - Keep every other line exactly as it is, word for word, in the same order.
-        - Change a line in place when the request corrects it; add a new line at the end when it's new.
+        - Keep the list as short as it can be. Change a line in place when the request corrects or adds to it; add a new \
+        line only for something new that fits no line there.
+        - Keep related facts on one line, all of one kind of thing together, like "Profiles: A for work, B for home, \
+        C for shopping" rather than a line per profile. Don't repeat the same words on every line.
         - Remove a line only when the user asks to remove or forget it.
-        - Keep each line short, in the list's style, like "People: Devansh (friend), Saurabh (colleague)".
+        - Write only what the user said; never add a detail they didn't say.
         - The user may write in Hindi, English or both; write the list in English.
         - Never add a password, PIN or card number to the list.
         - If the request isn't about \(subject), or isn't clear, reply with the list unchanged.

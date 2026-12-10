@@ -27,7 +27,7 @@ public struct LookedUp: Sendable, Equatable {
     }
 
     public func used(calendar: Calendar) -> [ChatLog.Used] {
-        people.map { ChatLog.Used(kind: .person, title: $0.name, text: $0.about) }
+        people.map { ChatLog.Used(kind: .person, title: $0.name, text: $0.note) }
             + notes.map { ChatLog.Used(kind: .note, title: $0.at.formatted(.dateTime.day().month(.abbreviated)), text: $0.text) }
     }
 }

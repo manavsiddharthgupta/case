@@ -129,6 +129,13 @@ private struct NoteRowView: View {
                 .textSelection(.enabled)
             HStack(spacing: 0) {
                 Text(note.time)
+                if note.isLearned {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 10))
+                        .padding(.leading, 5)
+                        .help("Case learned this from a chat")
+                        .accessibilityLabel("Learned by Case")
+                }
                 if showsProject, let project = note.project { dot; Text(project) }
                 if let link = note.link, let site = note.site {
                     dot

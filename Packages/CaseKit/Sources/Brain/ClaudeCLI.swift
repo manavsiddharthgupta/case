@@ -21,6 +21,12 @@ public enum ClaudeCLI {
         text.firstMatch(of: /\d+(\.\d+)+/).map { String($0.output.0) }
     }
 
+    public static let carefulModel = "sonnet"
+
+    public static func completeCarefully(_ text: String, instructions: String) async throws -> String {
+        try await complete(text, instructions: instructions, model: carefulModel)
+    }
+
     @concurrent
     public static func complete(_ text: String, instructions: String, model: String = "haiku",
                                 timeout: Duration = .seconds(90)) async throws -> String {

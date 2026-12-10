@@ -21,15 +21,19 @@ struct NotchView: View {
     private var showsWings: Bool { isResting && model.recording != nil && !pointing }
     private var showsOffer: Bool { isResting && model.offer != nil && model.recording == nil }
     private var opensRecording: Bool { isResting && model.recording != nil && pointing }
-    private var isHidden: Bool { isResting && model.recording == nil && model.offer == nil && !model.hasNotch }
+    private var showsHiddenChat: Bool { isResting && model.hidden != nil && model.recording == nil && model.offer == nil }
+    private var isHidden: Bool { isResting && model.recording == nil && model.offer == nil && model.hidden == nil && !model.hasNotch }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if showsWings, let recording = model.recording {
-                RecordingWings(recording: recording, level: model.meetingLevel, notch: model.notchSize)
+                RecordingWings(recording: recording, level: model.meetingLevel, notch: model.notchSize, hiddenChat: model.hiddenChat)
                     .transition(.opacity)
             } else if showsOffer, let offer = model.offer {
                 MeetingOfferWings(offer: offer, notch: model.notchSize, onTake: model.onOfferTake, onDismiss: model.onOfferDismiss)
+                    .transition(.opacity)
+            } else if showsHiddenChat, let hiddenChat = model.hiddenChat {
+                HiddenChatWing(chat: hiddenChat, notch: model.notchSize)
                     .transition(.opacity)
             } else {
                 Color.clear.frame(height: model.notchSize.height)
@@ -63,6 +67,7 @@ struct NotchView: View {
         .animation(Theme.motion, value: pointing)
         .animation(Theme.motion, value: model.offer)
         .animation(Theme.motion, value: model.meetingNotes)
+        .animation(Theme.motion, value: model.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
     }
@@ -108,3 +113,31 @@ struct NotchView: View {
         }
     }
 }
+
+struct HiddenChatWing: View {
+    var chat: HiddenChat
+    var notch: CGSize
+
+    static let wing: CGFloat = 28
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Color.clear.frame(width: Self.wing)
+            Color.clear.frame(width: notch.width)
+            HiddenChatDot(chat: chat)
+                .frame(width: Self.wing)
+        }
+        .frame(height: notch.height)
+        .accessibilityElement()
+        .accessibilityLabel(chat.label)
+    }
+}
+
+struct HiddenChatDot: View {
+    var chat: HiddenChat
+
+    var body: some View {
+        StatusDot(color: chat == .answering ? Theme.muted : Theme.accent, pulsing: chat == .answering)
+    }
+}
+

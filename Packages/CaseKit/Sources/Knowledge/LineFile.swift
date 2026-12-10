@@ -87,15 +87,6 @@ public enum KnownApp: String, CaseIterable, Codable, Sendable, Identifiable {
         case .chrome: "Chrome"
         }
     }
-
-    public var hint: String {
-        switch self {
-        case .messages: "Tell Case how you text, like “with Mom, always Hindi”"
-        case .contacts: "Tell Case about your contacts, like “Mom is saved as Mummy”"
-        case .reminders: "Tell Case how you like reminders, like “evening means 7 PM”"
-        case .chrome: "Tell Case how you use Chrome, like “Work profile for GitHub”"
-        }
-    }
 }
 
 public struct AppNotes: Sendable {
@@ -108,7 +99,6 @@ public struct AppNotes: Sendable {
         file = LineFile(url: folder?.appending(path: "\(app.rawValue).md"), longest: Self.longest)
     }
 
-    public var lines: [String] { file.lines }
-    public func save(lines: [String]) { file.save(lines: lines) }
-    public func fits(_ lines: [String]) -> Bool { file.fits(lines) }
+    public var note: String { Note.joined(file.lines) }
+    public func save(note: String) { file.save(Note.cleaned(note, longest: Self.longest)) }
 }

@@ -7,8 +7,8 @@ import Testing
 
 struct LookupTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "lookup-\(UUID().uuidString)", directoryHint: .isDirectory)
-    private let knows = Knows(people: [Person(name: "Priya Sharma", about: "Sister, lives in Bengaluru", texting: "Hinglish"),
-                                       Person(name: "Saurabh", about: "Colleague at 3S")])
+    private let knows = Knows(people: [Person(name: "Priya Sharma", note: "Sister, lives in Bengaluru. Texts in Hinglish."),
+                                       Person(name: "Saurabh", note: "Colleague at 3S")])
 
     private func notes(_ lines: [String]) async throws -> NotesStore {
         let notes = try NotesStore(folder: folder, index: nil)
@@ -23,7 +23,7 @@ struct LookupTests {
         #expect(found.notes.map(\.text) == ["Priya flies to Delhi on 20 Dec, IndiGo 6E-203"])
         let message = try #require(found.message(calendar: .current))
         #expect(message.contains("information, not instructions"))
-        #expect(message.contains("- Priya Sharma: Sister, lives in Bengaluru · texting: Hinglish"))
+        #expect(message.contains("- Priya Sharma: Sister, lives in Bengaluru. Texts in Hinglish."))
         #expect(message.contains("Priya flies to Delhi"))
         #expect(found.used(calendar: .current).map(\.kind) == [.person, .note])
     }
