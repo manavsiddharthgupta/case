@@ -300,14 +300,23 @@ struct RenderExport {
                             chat("e", "How do I set up a Python venv?", minutesAgo: 1600), chat("f", "Where's the MSME spend plan v1.1?", minutesAgo: 4000)]
             window.chats += (1...14).map { chat("old\($0)", "Older question number \($0) about something", minutesAgo: 5000 + Double($0) * 300) }
             window.claude = ClaudeStatus(state: .ready, version: "2.1.4")
-            window.reminders = [
-                ReminderRow(id: "r0", title: "Send the MSME spend plan", due: "Yesterday, 5:00 PM", isLate: true),
-                ReminderRow(id: "r1", title: "Read Shiva's Notion notes from the askluma onboarding", due: "Today, 9:00 AM", isLate: true),
-                ReminderRow(id: "r2", title: "Call Rahul about Hampi", due: "Today, 6:00 PM"),
-                ReminderRow(id: "r3", title: "Water the plants", due: "Tomorrow, 8:00 AM", isRepeating: true),
-                ReminderRow(id: "r4", title: "Renew the passport"),
-                ReminderRow(id: "r5", title: "Cancel the Vikramshila and Farakka train tickets", due: "Today, 9:00 AM", isDone: true),
+            window.reminderDays = [
+                ReminderDay(id: "2026-12-10", title: "Today", date: "Thursday, 10 December", rows: [
+                    ReminderRow(id: "r1", title: "Read Shiva's Notion notes from the askluma onboarding", due: "Today, 9:00 AM", isLate: true),
+                    ReminderRow(id: "r2", title: "Call Rahul about Hampi", due: "Today, 6:00 PM"),
+                    ReminderRow(id: "r5", title: "Cancel the Vikramshila and Farakka train tickets", due: "Today, 9:00 AM", isDone: true),
+                ]),
+                ReminderDay(id: "2026-12-09", title: "Yesterday", date: "Wednesday, 9 December", rows: [
+                    ReminderRow(id: "r0", title: "Send the MSME spend plan", due: "Yesterday, 5:00 PM", isLate: true),
+                    ReminderRow(id: "r3", title: "Water the plants", due: "Tomorrow, 8:00 AM", isRepeating: true),
+                ]),
+                ReminderDay(id: "2026-12-07", title: "Monday", date: "7 December", rows: [
+                    ReminderRow(id: "r4", title: "Renew the passport"),
+                ]),
             ]
+            window.projects = [ProjectRow(name: "Auth suite", notes: 2), ProjectRow(name: "CartBook", notes: 2), ProjectRow(name: "PMS assistant", notes: 1),
+                               ProjectRow(name: "CartRoute", notes: 1), ProjectRow(name: "MFA", notes: 1), ProjectRow(name: "MSMELabh", notes: 1),
+                               ProjectRow(name: "3S LLM", notes: 1), ProjectRow(name: "Payments revamp", notes: 0)]
             func day(_ daysAgo: Int) -> Date { Calendar.current.date(byAdding: .day, value: -daysAgo, to: Calendar.current.startOfDay(for: now))! }
             window.notes = [
                 NoteDay(id: "2026-12-10", title: "Today", date: "Thu 10 Dec", notes: [
@@ -423,6 +432,65 @@ struct RenderExport {
             try saveDrawn(CaseWindowView(model: model, window: window).frame(width: 1180, height: 760)
                 .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16)), "window 1b chat, what was used")
         }
+    }
+
+    @Test func projectsAndRemindersDesigns() throws {
+        func page(_ setup: (WindowModel) -> Void, renaming: String? = nil, draft: String? = nil) -> some View {
+            let window = WindowModel()
+            window.page = .notes
+            window.projects = [ProjectRow(name: "Luma Manning (MFA)", notes: 6), ProjectRow(name: "PMS assistant", notes: 15),
+                               ProjectRow(name: "CartRoute", notes: 19), ProjectRow(name: "askluma", notes: 2), ProjectRow(name: "MFA", notes: 2),
+                               ProjectRow(name: "CartBook", notes: 14), ProjectRow(name: "Payments revamp", notes: 0)]
+            window.notes = [
+                NoteDay(id: "2026-12-11", title: "Today", date: "Friday, 11 December", notes: [
+                    NoteRow(id: "1", time: "2:40 PM", text: "Add the organization logo to the API for the login screen; Vipul is waiting on it for the sign-in PR.",
+                            project: "Luma Manning (MFA)", reminder: "R-1"),
+                    NoteRow(id: "2", time: "2:37 PM", text: "Review and merge Vipul's org/admin PR.", project: "Luma Manning (MFA)", reminder: "R-2"),
+                    NoteRow(id: "3", time: "11:13 AM", text: "Fixed a bug in the askluma front end and pushed it to Dev.", project: "askluma"),
+                ]),
+                NoteDay(id: "2026-12-10", title: "Yesterday", date: "Thursday, 10 December", notes: [
+                    NoteRow(id: "4", time: "1:14 PM", text: "Central sign-in: Keycloak is the main option. Still open: sharing data across apps.", project: "MFA"),
+                ]),
+            ]
+            setup(window)
+            return NotesPage(window: window, renaming: renaming, draft: draft).frame(width: 900, height: 560).background(Theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16))
+        }
+        try saveDrawn(page { _ in }, "1 all notes, projects as chips")
+        try saveDrawn(page { $0.notesProject = "Luma Manning (MFA)" }, "2 a project picked")
+        try saveDrawn(page({ $0.notesProject = "MFA" }, renaming: "MFA"), "3 double-clicked a chip to rename it")
+        try saveDrawn(page({ $0.notesProject = "MFA" }, renaming: "MFA", draft: "Luma Manning (mfa)"), "3b renaming to a name that's taken merges")
+        try saveDrawn(page { $0.deleteProject("askluma") }, "4 a project deleted, with Undo")
+        try saveDrawn(page { $0.notesProject = "Payments revamp" }, "5 a project with no notes yet")
+        try saveDrawn(page { window in
+            window.projects += ["CartBook v2", "MSMELabh", "3S LLM", "Home", "Goa 2027 trip", "MakeAgent community", "PMS auth"].map { ProjectRow(name: $0, notes: 1) }
+        }, "6 many projects wrap")
+
+        func reminders(_ days: [ReminderDay]) -> some View {
+            let window = WindowModel()
+            window.page = .reminders
+            window.reminderDays = days
+            return RemindersPage(window: window).frame(width: 900, height: 640).background(Theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16))
+        }
+        try saveDrawn(reminders([
+            ReminderDay(id: "2026-12-11", title: "Today", date: "Friday, 11 December", rows: [
+                ReminderRow(id: "a", title: "Add org logo to API for login screen", due: "Today, 5:00 PM"),
+                ReminderRow(id: "b", title: "Review and merge Vipul's org/admin PR"),
+                ReminderRow(id: "c", title: "Ask Deepansh if askluma Dev can go to Prod", isDone: true),
+            ]),
+            ReminderDay(id: "2026-12-10", title: "Yesterday", date: "Thursday, 10 December", rows: [
+                ReminderRow(id: "d", title: "Cancel Vikramshila + Farakka on IRCTC", due: "Sun 13 Dec, 9:00 AM"),
+            ]),
+            ReminderDay(id: "2026-12-07", title: "Monday", date: "7 December", rows: [
+                ReminderRow(id: "e", title: "Send the MSME spend plan", due: "Yesterday, 5:00 PM", isLate: true),
+                ReminderRow(id: "f", title: "Water the plants", due: "Tomorrow, 8:00 AM", isRepeating: true),
+            ]),
+            ReminderDay(id: "2026-11-27", title: "Friday, 27 November", date: "Friday, 27 November", rows: [
+                ReminderRow(id: "g", title: "Renew the passport"),
+            ]),
+            ReminderDay(id: "earlier", title: "Earlier", date: "Earlier", rows: [ReminderRow(id: "h", title: "Pay the electricity bill")]),
+        ]), "7 reminders by the day they were made")
     }
 
     @Test func vocabularyDesigns() throws {
@@ -695,8 +763,9 @@ struct RenderExport {
         }
         try draw("6 long reminders") { _, window in
             window.page = .reminders
-            window.reminders = [ReminderRow(id: "r", title: String(repeating: "Read Shiva's Notion notes from the askluma onboarding ", count: 3),
-                                            due: "Wed 31 Dec 2027, 11:59 PM", isLate: false, isRepeating: true)]
+            window.reminderDays = [ReminderDay(id: "d", title: "Today", date: "Thursday, 10 December", rows: [
+                ReminderRow(id: "r", title: String(repeating: "Read Shiva's Notion notes from the askluma onboarding ", count: 3),
+                            due: "Wed 31 Dec 2027, 11:59 PM", isLate: false, isRepeating: true)])]
         }
         try draw("8 about you, as onboarding saved it") { _, window in
             window.page = .memory

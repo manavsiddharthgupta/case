@@ -121,11 +121,29 @@ final class NotesIndex: Sendable {
         return ([], false)
     }
 
-    func projects(except id: String?) throws -> [String] {
+    func projectCounts() throws -> [(name: String, notes: Int)] {
         try database.read { db in
-            try String.fetchAll(db, sql: """
-                SELECT project FROM entries WHERE project IS NOT NULL AND id IS NOT ? GROUP BY project ORDER BY MIN(at)
-                """, arguments: [id])
+            try Row.fetchAll(db, sql: """
+                SELECT project, COUNT(*) AS notes FROM entries WHERE project IS NOT NULL AND project != ''
+                GROUP BY project ORDER BY notes DESC, MIN(at)
+                """).map { ($0["project"], $0["notes"]) }
+        }
+    }
+
+    func filesWithProject(_ name: String) throws -> [String: Set<String>] {
+        try database.read { db in
+            try Row.fetchAll(db, sql: "SELECT file, id FROM entries WHERE project = ? COLLATE NOCASE", arguments: [name])
+                .reduce(into: [:]) { files, row in files[row["file"] as String, default: []].insert(row["id"]) }
+        }
+    }
+
+    func files(of ids: [String]) throws -> [String: Set<String>] {
+        try database.read { db in
+            var files: [String: Set<String>] = [:]
+            for id in Set(ids) {
+                if let file = try String.fetchOne(db, sql: "SELECT file FROM entries WHERE id = ?", arguments: [id]) { files[file, default: []].insert(id) }
+            }
+            return files
         }
     }
 

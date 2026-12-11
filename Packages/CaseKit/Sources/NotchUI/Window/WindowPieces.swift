@@ -207,6 +207,22 @@ struct SearchField: View {
     }
 }
 
+struct RemovedLine: View {
+    var text: String
+    var onUndo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(text).foregroundStyle(Theme.faint)
+            LinkText(title: "Undo", color: Theme.accent, action: onUndo)
+            Spacer()
+        }
+        .font(.system(size: 13))
+        .padding(.vertical, 9)
+        .transition(.opacity)
+    }
+}
+
 struct Separator: View {
     var body: some View { Rectangle().fill(Theme.line.opacity(0.6)).frame(height: 1) }
 }
@@ -262,5 +278,37 @@ struct SearchWords {
 
     private static func folded(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+}
+
+struct ChipRows: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let places = arrange(subviews, in: proposal.width ?? .infinity)
+        return CGSize(width: places.map(\.maxX).max() ?? 0, height: places.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, place) in zip(subviews, arrange(subviews, in: bounds.width)) {
+            subview.place(at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY), proposal: ProposedViewSize(place.size))
+        }
+    }
+
+    private func arrange(_ subviews: Subviews, in width: CGFloat) -> [CGRect] {
+        var places: [CGRect] = []
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            places.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return places
     }
 }

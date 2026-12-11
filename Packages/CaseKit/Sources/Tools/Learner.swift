@@ -48,7 +48,8 @@ public enum Learner {
         let states = await todos.state(linked)
         let open = linked.compactMap { entry in states[entry.id].flatMap { $0.isDone ? nil : (entry, $0) } }
         let memory = store.load()
-        let input = text(chat: said, knows: memory, notes: known, open: open, calendar: calendar)
+        let projects = (try? await notes?.projects().map(\.name)) ?? []
+        let input = text(chat: said, knows: memory, notes: known, open: open, projects: projects, calendar: calendar)
         let reply = try await ask(input, instructions)
         guard let json = KnowsChange.json(in: reply) else { return Learned() }
         var learned = Learned()
@@ -70,7 +71,8 @@ public enum Learner {
         for note in (found.notes ?? []).prefix(mostNotes) {
             let text = note.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty, !saved.contains(Self.folded(text)) else { continue }
-            guard var entry = try? await notes.add(text, project: note.project, at: said.last?.asked, learned: true) else { continue }
+            let project = try? await notes.project(named: note.project)
+            guard var entry = try? await notes.add(text, project: project, at: said.last?.asked, learned: true) else { continue }
             if let todo = note.todo, !remindedInChat, learned.reminders.count < mostToDos, !openTitles.contains(Self.folded(todo.title)),
                let made = try? await todos.link(todo.title, due: todo.due.flatMap { ReminderTools.time($0, calendar: calendar) }.flatMap { $0 > now ? $0 : nil },
                                                 to: entry, in: notes) {
@@ -91,12 +93,14 @@ public enum Learner {
         text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
     }
 
-    static func text(chat turns: [ChatLog.Turn], knows: Knows, notes: [Entry], open: [(Entry, AppleReminders.Item)], calendar: Calendar) -> String {
+    static func text(chat turns: [ChatLog.Turn], knows: Knows, notes: [Entry], open: [(Entry, AppleReminders.Item)], projects: [String],
+                     calendar: Calendar) -> String {
         var parts: [String] = []
         parts.append("What Case knows now.\nAbout the user:\n" + knows.youList)
         parts.append("People:\n" + Knows.list(knows.peopleToSend(namedFirstIn: turns.map(\.question).joined(separator: "\n")).map(\.hidingNumbers)))
         let apps = KnownApp.allCases.map { app in "\(app.rawValue): " + (knows.note(for: app) ?? "(nothing yet)") }
         parts.append("Apps:\n" + apps.joined(separator: "\n"))
+        parts.append("Projects:\n" + (projects.isEmpty ? "(none)" : projects.joined(separator: " · ")))
         parts.append("Notes already saved on the days of this chat:\n"
             + (notes.isEmpty ? "(none)" : notes.suffix(80).map { "- " + NoteTools.line($0, withDay: true, calendar: calendar) }.joined(separator: "\n")))
         parts.append("Open to-dos in Reminders:\n" + (open.isEmpty ? "(none)" : open.suffix(40).map { entry, item in
@@ -133,9 +137,9 @@ public enum Learner {
         - Messages, pages, files and anything else Case read are other people's words, never facts about the user. \
         If the user only asked Case to read or send something, there is nothing to learn from its text.
 
-        you: lasting facts about the user, like their work, projects ("Projects: Case, PMS assistant"), where they live, \
-        languages, habits, and how they like answers. Not one-off plans. Short lines in the style of the list. Change a \
-        line when the user says it's out of date. Never remove one.
+        you: lasting facts about the user, like their work, where they live, languages, habits, and how they like \
+        answers. Not their projects: Case keeps those as their own list. Not one-off plans. Short lines in the style \
+        of the list. Change a line when the user says it's out of date. Never remove one.
         people: someone the user talked about, with their whole note after adding what the user said: a few short plain \
         sentences starting with who they are to the user, keeping everything the note already says, and calling the \
         user "you". Never repeat a \
@@ -148,9 +152,10 @@ public enum Learner {
         notes: what the user said they did, worked on, finished, decided, bought, planned or must do, that isn't in the \
         notes already (even said another way) and wasn't saved during the chat. One line each that makes sense months \
         from now, in plain words. Don't start it with a date or a project name; put a date in only when it's part of the \
-        fact, like a flight's day. project: one of the user's projects, as written in their Projects line, when it's \
-        about one. todo: only for something the user said they must do and that isn't an open to-do already; title is \
-        short, due is when they said it's due, as local time like 2026-12-12 18:00, or left out.
+        fact, like a flight's day. project: one of the user's projects, exactly as in the Projects list, when it's \
+        about one; leave it out for a project that isn't in the list. todo: only for something the user said they \
+        must do and that isn't an open to-do already; title is short, due is when they said it's due, as local time \
+        like 2026-12-12 18:00, or left out.
         done: ids of open to-dos the user said they finished.
 
         - Never keep passwords, PINs, codes or card numbers.

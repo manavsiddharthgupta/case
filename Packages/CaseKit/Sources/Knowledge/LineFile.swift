@@ -66,6 +66,16 @@ public struct AboutYou: Sendable {
     public func save(_ text: String) { file.save(text) }
     public func fits(_ lines: [String]) -> Bool { file.fits(lines) }
 
+    // Projects used to be a line here; they're their own list now, kept with the notes.
+    func removeProjectsLine() {
+        let kept = lines.filter { !Self.isProjectsLine($0) }
+        if kept.count != lines.count { save(lines: kept) }
+    }
+
+    public static func isProjectsLine(_ line: String) -> Bool {
+        line.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("projects:")
+    }
+
     static func moveOldFile(from old: URL, to new: URL) {
         let files = FileManager.default
         guard files.fileExists(atPath: old.path), !files.fileExists(atPath: new.path) else { return }

@@ -9,9 +9,10 @@ public enum AppleReminders {
         public var isDone = false
         public var body: String?
         public var isAllDay = false
+        public var created: Date?
 
         public init(id: String, title: String, due: Date? = nil, isRepeating: Bool = false, isDone: Bool = false, body: String? = nil,
-                    isAllDay: Bool = false) {
+                    isAllDay: Bool = false, created: Date? = nil) {
             self.id = id
             self.title = title
             self.due = due
@@ -19,6 +20,7 @@ public enum AppleReminders {
             self.isDone = isDone
             self.body = body
             self.isAllDay = isAllDay
+            self.created = created
         }
 
         public func isLate(at now: Date = .now, calendar: Calendar = .current) -> Bool {
@@ -147,7 +149,7 @@ public enum AppleReminders {
         let due = reminder.dueDateComponents
         return Item(id: reminder.calendarItemIdentifier, title: reminder.title ?? "", due: due.flatMap(Calendar.current.date),
                     isRepeating: reminder.hasRecurrenceRules, isDone: reminder.isCompleted, body: reminder.notes,
-                    isAllDay: due != nil && due?.hour == nil)
+                    isAllDay: due != nil && due?.hour == nil, created: reminder.creationDate)
     }
 
     private static func caseNoteTag(_ note: String) -> String { "From your Case notes (\(note))" }

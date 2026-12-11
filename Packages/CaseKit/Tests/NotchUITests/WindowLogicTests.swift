@@ -62,10 +62,9 @@ struct WindowLogicTests {
         #expect(NotesPage.matching(days, "cafe").flatMap(\.notes).map(\.id) == ["b"])
     }
 
-    @Test func aProjectTabKeepsOnlyItsNotes() {
+    @Test func aProjectChipKeepsOnlyItsNotes() {
         #expect(NotesPage.filtered(days, "Auth suite").map(\.id) == ["2"])
         #expect(NotesPage.filtered(days, nil) == days)
-        #expect(NoteDay.projects(days) == ["Auth suite", "Home"], "the busiest project first")
     }
 
     @Test func aSiteIsShownWithoutWww() {

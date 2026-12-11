@@ -30,6 +30,7 @@ struct LearnerTests {
         store.save(Knows(you: ["Projects: Case, PMS assistant"], people: [Person(name: "Priya Sharma", note: "Sister. Lives in Pune.")]))
         let notes = try notes()
         var sent = ""
+        try await notes.createProject("Case")
         let learned = try await Learner.learn(from: chat(["Priya moved to Bengaluru", "fixed the notch bug and finished the WhatsApp design"]),
                                               store: store, notes: notes, todos: book) { text, instructions in
             sent = text
@@ -119,6 +120,7 @@ struct LearnerTests {
 
     @Test func aToDoBecomesALinkedReminderAndIsFinishedLater() async throws {
         let notes = try notes()
+        try await notes.createProject("CartBook")
         let first = try await Learner.learn(from: chat(["I need to send the invoice by Friday"]), store: store, notes: notes, todos: book) { _, _ in
             #"{"notes": [{"text": "Send the invoice to the client", "project": "CartBook", "todo": {"title": "Send the invoice", "due": "2099-12-12 18:00"}}]}"#
         }

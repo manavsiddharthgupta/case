@@ -279,6 +279,7 @@ struct LinkNoteTests {
 struct ChangingNotesTests {
     @Test func aNoteCanBeChangedInPlace() async throws {
         let setup = Setup()
+        try await setup.store.createProject("CartBook")
         let entry = try await setup.store.add("Update Wed 9 Dec 2026, CartBook: the $5 plan is done")
         try await setup.store.add("Something else")
         let changed = try await setup.store.update(entry.id) { entry in
@@ -298,6 +299,7 @@ struct ChangingNotesTests {
 
     @Test func aLearnedNoteStaysLearnedThroughChangesAndARebuild() async throws {
         let setup = Setup()
+        try await setup.store.createProject("PMS")
         let learned = try await setup.store.add("Got a PMS update from Shiva", project: "PMS", learned: true)
         let told = try await setup.store.add("Call Rahul")
         #expect(learned.isLearned && !told.isLearned)
@@ -320,6 +322,7 @@ struct ChangingNotesTests {
 struct OddNotesTests {
     @Test func aCommentInTheTextCantBreakTheLine() async throws {
         let setup = Setup()
+        try await setup.store.createProject("CartBook")
         let entry = try await setup.store.add("see <!--- case {\"id\":\"x\"} -->", project: "CartBook", reminder: "R-1")
         #expect(!entry.text.contains("<!--"))
         let rebuilt = try NotesStore(folder: setup.folder, index: nil, calendar: setup.calendar) { setup.now }
@@ -375,6 +378,7 @@ struct OddNotesTests {
         let url = setup.folder.appending(path: "2026-11-27.md")
         try "# Friday\n\n- buy milk\n".write(to: url, atomically: true, encoding: .utf8)
         let id = try #require(try await setup.store.search("milk").first?.id)
+        try await setup.store.createProject("Home")
         try await setup.store.update(id) { $0.project = "Home" }
         let changed = try String(contentsOf: url, encoding: .utf8)
         try changed.replacing("\n\n", with: "\n\n- call the bank\n").write(to: url, atomically: true, encoding: .utf8)

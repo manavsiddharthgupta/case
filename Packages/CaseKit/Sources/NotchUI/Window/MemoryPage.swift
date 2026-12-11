@@ -300,22 +300,6 @@ private struct MemoryRow: View {
     }
 }
 
-private struct RemovedLine: View {
-    var text: String
-    var onUndo: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Text(text).foregroundStyle(Theme.faint)
-            LinkText(title: "Undo", color: Theme.accent, action: onUndo)
-            Spacer()
-        }
-        .font(.system(size: 13))
-        .padding(.vertical, 9)
-        .transition(.opacity)
-    }
-}
-
 // MARK: Apps
 
 private struct AppsTab: View {

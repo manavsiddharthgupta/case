@@ -129,5 +129,6 @@ public struct KnowsStore: Sendable {
     public static func moveOldFiles(support: URL = Paths.support, to knows: URL = Paths.knows) {
         AboutYou.moveOldFile(from: support.appending(path: "about-you.md"), to: knows.appending(path: "you.md"))
         try? FileManager.default.removeItem(at: knows.appending(path: "history.jsonl"))
+        AboutYou(url: knows.appending(path: "you.md")).removeProjectsLine()
     }
 }

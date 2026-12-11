@@ -21,6 +21,8 @@ final class NotesKeeper {
     init(window: WindowModel) {
         self.window = window
         window.onCompleteReminder = { [weak self] in self?.completeReminder($0) }
+        window.onRenameProject = { [weak self] in self?.renameProject($0, to: $1) }
+        window.onDeleteProject = { [weak self] in self?.deleteProject($0) }
         window.onAllowReminders = { NSWorkspace.shared.open(AppleReminders.settings) }
     }
 
@@ -34,10 +36,40 @@ final class NotesKeeper {
         let today = Day(.now, in: calendar)
         Task {
             let days = (try? await store.days(from: today.adding(-90, in: calendar), to: today)) ?? []
+            let projects = (try? await store.projects()) ?? []
             let reminders = await ToDos.state(of: days.flatMap(\.entries), healing: store) ?? [:]
             guard asked == notesShown else { return }
             window.notes = days.reversed().map { Self.noteDay($0, today: today, calendar: calendar, reminders: reminders) }
-            if let project = window.notesProject, !NoteDay.projects(window.notes).contains(project) { window.notesProject = nil }
+            window.projects = projects.map { ProjectRow(name: $0.name, notes: $0.notes) }
+            if let project = window.notesProject, !projects.contains(where: { $0.name == project }) { window.notesProject = nil }
+        }
+    }
+
+    private func renameProject(_ name: String, to new: String) {
+        guard let store else { return }
+        Task {
+            do {
+                let renamed = try await store.renameProject(name, to: new)
+                if window.notesProject == name { window.notesProject = renamed.name }
+                ActivityLog.record("project renamed", ["merged": .bool(renamed.merged), "notes": .number(Double(renamed.moved)),
+                                                       "from": "window"])
+            } catch {
+                Self.log.error("Couldn't rename a project: \(error.localizedDescription, privacy: .public)")
+            }
+            refreshNotes()
+        }
+    }
+
+    private func deleteProject(_ name: String) {
+        guard let store else { return }
+        Task {
+            do {
+                let deleted = try await store.deleteProject(name)
+                ActivityLog.record("project deleted", ["notes": .number(Double(deleted.unlinked)), "from": "window"])
+            } catch {
+                Self.log.error("Couldn't delete a project: \(error.localizedDescription, privacy: .public)")
+            }
+            refreshNotes()
         }
     }
 
@@ -48,7 +80,8 @@ final class NotesKeeper {
             return NoteRow(id: entry.id, time: FriendlyDate.time(entry.at, calendar: calendar), text: entry.text, project: entry.project,
                            link: entry.link, file: file, reminder: reminders[entry.id]?.id, isLearned: entry.isLearned)
         }
-        return NoteDay(id: day.day.description, title: day.title(today: today, calendar: calendar), date: day.date(calendar: calendar), notes: rows)
+        return NoteDay(id: day.day.description, title: day.title(today: today, calendar: calendar), date: day.detail(today: today, calendar: calendar),
+                       notes: rows)
     }
 
     // MARK: Questions on a new chat
@@ -92,23 +125,35 @@ final class NotesKeeper {
                 let items = try await open + done
                 guard asked == remindersShown else { return }
                 window.remindersAllowed = true
-                window.reminders = items.map { item in
-                    ReminderRow(id: item.id, title: item.title, due: item.due.map { FriendlyDate.day($0) }, isLate: item.isLate(),
-                                isRepeating: item.isRepeating, isDone: item.isDone)
-                }
+                window.reminderDays = Self.reminderDays(items, calendar: .current)
             } catch AppleReminders.Failure.notAllowed {
                 guard asked == remindersShown else { return }
                 window.remindersAllowed = false
-                window.reminders = []
+                window.reminderDays = []
             } catch {
                 Self.log.error("Couldn't read reminders: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
 
+    private static func reminderDays(_ items: [AppleReminders.Item], calendar: Calendar) -> [ReminderDay] {
+        let today = Day(.now, in: calendar)
+        return ReminderDays.grouped(items, calendar: calendar).map { group in
+            let rows = group.items.map(reminderRow)
+            guard let day = group.day else { return ReminderDay(id: "earlier", title: "Earlier", date: "Earlier", rows: rows) }
+            return ReminderDay(id: day.description, title: day.title(today: today, calendar: calendar),
+                               date: day.detail(today: today, calendar: calendar), rows: rows)
+        }
+    }
+
+    private static func reminderRow(_ item: AppleReminders.Item) -> ReminderRow {
+        ReminderRow(id: item.id, title: item.title, due: item.due.map { FriendlyDate.day($0) }, isLate: item.isLate(),
+                    isRepeating: item.isRepeating, isDone: item.isDone)
+    }
+
     private func completeReminder(_ row: ReminderRow) {
         let done = !row.isDone
-        if let index = window.reminders.firstIndex(where: { $0.id == row.id }) { window.reminders[index].isDone = done }
+        window.markReminder(row.id, done: done)
         remindersShown += 1
         Task {
             do {

@@ -402,3 +402,25 @@ struct PeopleChangeTests {
         }
     }
 }
+
+struct ProjectsLineTests {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "projects-line-\(UUID().uuidString)", directoryHint: .isDirectory)
+
+    @Test func theOldProjectsLineLeavesAboutYou() throws {
+        let knows = folder.appending(path: "knows", directoryHint: .isDirectory)
+        let you = knows.appending(path: "you.md")
+        try FileManager.default.createDirectory(at: knows, withIntermediateDirectories: true)
+        try Data("- Name: Manav\n- Projects: askluma, CartBook\n- projects: lower case too\n- Likes short emails\n- Works on projects at night".utf8).write(to: you)
+        KnowsStore.moveOldFiles(support: folder, to: knows)
+        #expect(AboutYou(url: you).lines == ["Name: Manav", "Likes short emails", "Works on projects at night"])
+        let before = try FileManager.default.attributesOfItem(atPath: you.path)[.modificationDate] as? Date
+        KnowsStore.moveOldFiles(support: folder, to: knows)
+        #expect(try FileManager.default.attributesOfItem(atPath: you.path)[.modificationDate] as? Date == before, "nothing is written when there's no line")
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    @Test func noAboutYouFileIsFine() {
+        KnowsStore.moveOldFiles(support: folder, to: folder.appending(path: "nothing"))
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "nothing/you.md").path))
+    }
+}

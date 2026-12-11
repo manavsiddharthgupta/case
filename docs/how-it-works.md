@@ -182,12 +182,17 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   notes yet, they show what Case can do.
 - **Opening a past chat** shows it as it was. Claude doesn't remember it, so the next question carries the chat
   so far (`ChatLog.context`, newest 16,000 characters).
-- **Notes** shows the last 90 days of notes by day (Today, Yesterday, then dates), with project tabs and search.
+- **Notes** shows the last 90 days of notes by day (Today, Yesterday, then dates), with search and a chip per project
+  to filter by ("All" first; the picked one is amber). Every project has a chip, even one with no notes yet.
+  Double-click a chip to rename it in place: Return saves, Esc cancels, and a name that's already a project merges
+  the two (clicking away saves a plain rename but never merges). Right-click a chip to rename or delete it; deleting
+  keeps its notes and has Undo.
   Each note is its text and a grey line: time · project · site ↗ or file · Reminder ↗, which opens that reminder on
   the Reminders page. A note Case learned from a chat by itself, rather than one the user asked for, has a small
   sparkles mark.
-- **Reminders** shows the Reminders app's not done yet and those done today. Ticking one marks it done in Reminders
-  and strikes it through.
+- **Reminders** shows the Reminders app's not done yet and those done today, grouped by the day each was made
+  (Today, Yesterday, then dates; ones with no made date under Earlier), with the due time on the right. In a day,
+  open ones come first by due time, then done ones. Ticking one marks it done in Reminders and strikes it through.
 - **Memory** has three tabs, each with one box at the bottom. **You**: lines about the user, read before every chat.
   **People**: one list; a person is a name and one short note (a few plain sentences, who they are first, at most
   400 characters), and comes into a chat when the user names them. One opens in place; its trash icon forgets them
@@ -223,8 +228,9 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   them, their work and projects, the people they deal with most, and their apps and languages. It can't be
   skipped or closed; a single question can ("skip that").
 - It has its own Claude (`Onboarding.instructions`, no built-in tools) whose only tools are `save_about_you`,
-  `keep_for_later` and `finish_onboarding`, so nothing said in it reaches the user's apps or files. It checks the
-  Mac's account name and installed apps with the user instead of asking.
+  `save_projects` (which makes them projects for notes, not lines in About you), `keep_for_later` and
+  `finish_onboarding`, so nothing said in it reaches the user's apps or files. It checks the Mac's account name
+  and installed apps with the user instead of asking.
 - What it learns is kept in `knows/you.md` (passwords hidden, at most 2,000 characters) and added to Case's
   instructions at every launch, so Claude always knows it; a misheard name is matched against it.
 - Saved after every answer, so a Case quit halfway carries on from there. It ends when Claude calls
@@ -242,6 +248,13 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   Edits made by hand are picked up on the next read.
 - Claude saves what seems worth keeping (`add_note`, with a `todo` that becomes an Apple reminder linked to the
   note), finds it by words or day (`search_notes`, `day`), and takes it out on request (`remove_note`).
+- **Projects** are one list: the names in `notes/projects.json` (made with `create_project`, even before any notes)
+  plus any project a note already uses. Every message to Claude carries the list. `add_note` only takes a name on it
+  (any case); another name saves nothing and Claude gets the real names back, so a near miss can't quietly become
+  a second project. `move_notes` changes notes' project in place, keeping their dates and to-dos;
+  `rename_project` renames every note in a project, merging when the new name is taken; `delete_project` leaves the
+  notes with no project. The learner after a chat gets the list too, and drops a project that isn't on it. Projects
+  used to be a line in About you; that line is taken out on launch.
 - **"Remember this" on a web page:** Claude reads the page, then saves the note with `from_page`. Case then asks
   Chrome for the tab in its front window and keeps that link with the note, so `open_url` can open the page again.
   Only http and https links are kept, never from incognito windows, and with sign-in details, tokens, one-time

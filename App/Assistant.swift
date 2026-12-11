@@ -83,6 +83,10 @@ final class Assistant {
         model.onSetup = { [weak self] in self?.setupButton($0) }
         model.onRetry = { [weak self] in self?.onboarding.retry() }
         onboarding.onAsked = { [weak self] in self?.onboardingAsked(first: $0) }
+        onboarding.onProjects = { [weak self] names in
+            guard let notes = self?.notes else { return }
+            Task { for name in names { _ = try? await notes.createProject(name) } }
+        }
 
         Task { await prepareSpeech() }
         Task { await followCursor() }
@@ -752,6 +756,7 @@ final class Assistant {
                 }
                 update(exchange.id) { $0.status = .done }
                 record(turn, "answered", answer: answer, steps: steps)
+                refreshNotesPages()
                 if panel.isKeyWindow, model.mode == .conversation { beginInput(.typing) }
                 hideLater(exchange.id)
             } catch AgentError.cancelled {
@@ -834,6 +839,15 @@ final class Assistant {
         Task {
             try? await Task.sleep(for: .seconds(3))
             if model.mode == .hint(text) { model.mode = back }
+        }
+    }
+
+    // Claude may have saved, moved or finished notes and reminders, so pages showing them catch up.
+    private func refreshNotesPages() {
+        switch window.page {
+        case .notes: noteKeeper.refreshNotes()
+        case .reminders: noteKeeper.refreshReminders()
+        default: break
         }
     }
 

@@ -34,6 +34,7 @@ public final class Onboarding {
     private static let doneKey = "onboarding.done"
 
     public var onAsked: (_ first: Bool) -> Void = { _ in }
+    public var onProjects: ([String]) -> Void = { _ in }
     var goodbyeTime = Duration.seconds(3)
 
     private let model: NotchModel
@@ -220,6 +221,7 @@ public final class Onboarding {
         what was saved before.
         - Write it as short lines, one fact each, about "the user": their name and what to call them, then work, people \
         and apps. Names exactly as they spelled them. Leave out anything they skipped.
+        - Their projects don't go in it: call save_projects with each one's short name, as they call it.
         - Don't guess their gender from their name: write "their mom", not "her mom", unless they said.
         - Never save passwords, PINs or codes.
 
@@ -232,8 +234,10 @@ public final class Onboarding {
 
     // MARK: Tools
 
-    private func saveAbout(_ text: String) { about.save(text) }
+    // Projects are kept by save_projects, so a projects line written here anyway is left out.
+    private func saveAbout(_ text: String) { about.save(lines: AboutYou.lines(in: text).filter { !AboutYou.isProjectsLine($0) }) }
     private func keepForLater(_ request: String) { keep(request) }
+    private func saveProjects(_ names: [String]) { onProjects(names) }
     enum Topic: String, CaseIterable {
         case name, work, people, apps
 
@@ -269,6 +273,18 @@ public final class Onboarding {
                     return .error("about is empty.")
                 }
                 await self?.saveAbout(text)
+                return Tool.Result("Saved.")
+            },
+            Tool(
+                name: "save_projects",
+                description: "Keeps the projects the user is on now, each by its short name, like \"CartBook\". Send only new ones; "
+                    + "ones already kept stay.",
+                schema: Self.schema(["names": ["type": "array", "items": ["type": "string"]]])
+            ) { [weak self] input in
+                let names = (input["names"]?.array ?? []).compactMap(\.string).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                guard !names.isEmpty else { return .error("names is empty.") }
+                await self?.saveProjects(names)
                 return Tool.Result("Saved.")
             },
             Tool(

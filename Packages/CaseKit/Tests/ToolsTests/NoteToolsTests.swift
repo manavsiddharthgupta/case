@@ -72,6 +72,7 @@ final class ToDoNoteTests {
             return "R-7"
         })
         let add = try #require(tools.first { $0.name == "add_note" })
+        try await notes.createProject("CartBook")
         let reply = try await add.run(["text": "Send the invoice to Arjun by Friday", "project": "CartBook",
                                        "todo": ["title": "Send the invoice to Arjun", "due": "2099-12-12 18:00"]])
         #expect(reply.text.contains("It's a to-do in Reminders [R-7]."))

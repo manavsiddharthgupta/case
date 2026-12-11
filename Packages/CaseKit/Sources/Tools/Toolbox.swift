@@ -68,6 +68,10 @@ public enum Toolbox {
         case "scroll": scrollLabel(input)
         case "add_note": "Saving a note"
         case "remove_note": "Removing a note"
+        case "create_project": input["name"]?.string.map { "Making the project \($0)" } ?? "Making a project"
+        case "rename_project": input["to"]?.string.map { "Renaming the project to \($0)" } ?? "Renaming a project"
+        case "delete_project": input["name"]?.string.map { "Deleting the project \($0)" } ?? "Deleting a project"
+        case "move_notes": "Moving notes"
         case "search_notes": "Searching your notes"
         case "day": "Reading your notes"
         case "add_reminder": "Setting a reminder"

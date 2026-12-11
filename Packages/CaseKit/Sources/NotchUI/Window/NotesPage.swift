@@ -5,8 +5,14 @@ import SwiftUI
 struct NotesPage: View {
     @Bindable var window: WindowModel
     @State private var search = ""
+    @State private var renaming: String?
+    @State private var draft = ""
 
-    static let tabsShown = 5
+    init(window: WindowModel, renaming: String? = nil, draft: String? = nil) {
+        self.window = window
+        _renaming = State(initialValue: renaming)
+        _draft = State(initialValue: draft ?? renaming ?? "")
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -16,8 +22,16 @@ struct NotesPage: View {
             let days = shown
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    let projects = NoteDay.projects(window.notes)
-                    if !projects.isEmpty { ProjectTabs(projects: projects, selected: $window.notesProject) }
+                    let projects = window.shownProjects.map(\.name)
+                    if !projects.isEmpty {
+                        ProjectChips(projects: projects, selected: $window.notesProject, renaming: $renaming, draft: $draft,
+                                     onRename: window.onRenameProject, onDelete: window.deleteProject)
+                    }
+                    ForEach(window.projects.filter { window.removing[.project($0.name)] != nil }) { project in
+                        RemovedLine(text: "Deleted \(project.name). " + (project.notes == 0 ? "It had no notes." : "Its notes stay.")) {
+                            window.undo(.project(project.name))
+                        }
+                    }
                     if days.isEmpty {
                         Text(empty)
                             .font(WindowStyle.label)
@@ -43,7 +57,9 @@ struct NotesPage: View {
 
     private var empty: String {
         if !search.trimmingCharacters(in: .whitespaces).isEmpty { return "No notes match “\(search)”." }
-        if window.notesProject != nil { return "Nothing here in the last 90 days." }
+        if let name = window.notesProject {
+            return window.projects.first { $0.name == name }?.notes == 0 ? "No notes in \(name) yet." : "Nothing here in the last 90 days."
+        }
         return "Nothing saved yet. Case keeps notes on what you tell it as you talk, and pages you ask it to save."
     }
 
@@ -66,38 +82,6 @@ struct NotesPage: View {
             day.notes = day.notes.filter { words.match([$0.text, $0.project, $0.site, $0.file]) }
             return day.notes.isEmpty ? nil : day
         }
-    }
-}
-
-private struct ProjectTabs: View {
-    var projects: [String]
-    @Binding var selected: String?
-
-    var body: some View {
-        let first = Array(projects.prefix(NotesPage.tabsShown))
-        let rest = Array(projects.dropFirst(NotesPage.tabsShown))
-        HStack(spacing: 22) {
-            tab("All", isOn: selected == nil) { selected = nil }
-            ForEach(first, id: \.self) { name in tab(name, isOn: selected == name) { selected = name } }
-            if !rest.isEmpty {
-                let picked = selected.flatMap { rest.contains($0) ? $0 : nil }
-                Menu {
-                    ForEach(rest, id: \.self) { name in Button(name) { selected = name } }
-                } label: {
-                    TabLabel(title: picked.map { $0 + " ▾" } ?? "More ▾", isOn: picked != nil)
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-            }
-            Spacer(minLength: 0)
-        }
-        .tabsLine()
-    }
-
-    private func tab(_ name: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { TabLabel(title: name, isOn: isOn) }.buttonStyle(.plain)
     }
 }
 

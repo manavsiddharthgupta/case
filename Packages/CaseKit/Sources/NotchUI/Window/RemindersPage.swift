@@ -23,13 +23,11 @@ struct RemindersPage: View {
                                 .font(WindowStyle.label).foregroundStyle(Theme.faint)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
-                            VStack(spacing: 0) {
-                                ForEach(window.reminders) { row in
-                                    ReminderRowView(row: row, isFocused: row.id == window.focusedReminder) { window.onCompleteReminder(row) }
-                                        .id(row.id)
+                            VStack(alignment: .leading, spacing: 26) {
+                                ForEach(window.reminderDays) { day in
+                                    ReminderDaySection(day: day, focused: window.focusedReminder, onDone: window.onCompleteReminder)
                                 }
                             }
-                            .padding(.horizontal, -16)
                         }
                     }
                     .frame(maxWidth: WindowStyle.column + 40, alignment: .leading)
@@ -49,6 +47,26 @@ struct RemindersPage: View {
         Task {
             try? await Task.sleep(for: .seconds(2.5))
             withAnimation(.smooth(duration: 0.6)) { if window.focusedReminder == id { window.focusedReminder = nil } }
+        }
+    }
+}
+
+private struct ReminderDaySection: View {
+    var day: ReminderDay
+    var focused: String?
+    var onDone: (ReminderRow) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            SectionTitle(title: day.title, detail: day.title == day.date ? nil : day.date)
+                .padding(.bottom, 4)
+            VStack(spacing: 0) {
+                ForEach(day.rows) { row in
+                    ReminderRowView(row: row, isFocused: row.id == focused) { onDone(row) }
+                        .id(row.id)
+                }
+            }
+            .padding(.horizontal, -16)
         }
     }
 }

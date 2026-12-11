@@ -463,8 +463,37 @@ struct OnboardingTests {
 
     // MARK: Tools
 
-    @Test func onboardingsClaudeGetsOnlyItsThreeTools() {
-        #expect(world.flow().tools.map(\.name) == ["save_about_you", "keep_for_later", "finish_onboarding"])
+    @Test func onboardingsClaudeGetsOnlyItsFourTools() {
+        #expect(world.flow().tools.map(\.name) == ["save_about_you", "save_projects", "keep_for_later", "finish_onboarding"])
+    }
+
+    @Test func projectsGoToTheProjectListNotAboutYou() async {
+        world.scripts = [[[.say("Name?")],
+                          [save("- Name: Priya\n- Projects: CartBook, Payments\n- Work: engineer"),
+                           .call("save_projects", ["names": ["CartBook", " Payments revamp ", "  "]]), .say("People?")]]]
+        let flow = world.flow()
+        var projects: [[String]] = []
+        flow.onProjects = { projects.append($0) }
+        _ = await started(flow)
+        await answered(flow, "I'm Priya, an engineer on CartBook and the payments revamp")
+        #expect(world.about.lines == ["Name: Priya", "Work: engineer"], "a Projects line written anyway is left out")
+        #expect(projects == [["CartBook", "Payments revamp"]])
+        #expect(world.claude.toolResults["save_projects"]?.isError == false)
+    }
+
+    @Test func savingNoProjectsIsRefused() async {
+        world.scripts = [[[.say("Name?")], [.call("save_projects", ["names": []]), .say("Work?")]]]
+        let flow = world.flow()
+        var projects: [[String]] = []
+        flow.onProjects = { projects.append($0) }
+        _ = await started(flow)
+        await answered(flow, "none")
+        #expect(world.claude.toolResults["save_projects"]?.isError == true)
+        #expect(projects.isEmpty)
+    }
+
+    @Test func theInstructionsSendProjectsToTheirOwnTool() {
+        #expect(Onboarding.instructions.contains("call save_projects"))
     }
 }
 

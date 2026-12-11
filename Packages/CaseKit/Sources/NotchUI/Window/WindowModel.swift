@@ -15,6 +15,7 @@ public final class WindowModel {
     public var notes: [NoteDay] = []
     public var ideas: [String] = []
     public var notesProject: String?
+    public var projects: [ProjectRow] = []
     public var focusedReminder: String?
     public var meetings: [MeetingRow] = []
     public var openMeeting: String?
@@ -31,7 +32,7 @@ public final class WindowModel {
     public var openApp: String?
     public var memoryDraft = ""
     public var memoryState = MemoryState.idle
-    public var reminders: [ReminderRow] = []
+    public var reminderDays: [ReminderDay] = []
     public var remindersAllowed = true
     public var vocabulary: [VocabularyEntry] = []
     public var showsVocabulary = false
@@ -50,6 +51,8 @@ public final class WindowModel {
     public var onForgetPerson: (String) -> Void = { _ in }
     public var onClearApp: (String) -> Void = { _ in }
     public var onCompleteReminder: (ReminderRow) -> Void = { _ in }
+    public var onRenameProject: (String, String) -> Void = { _, _ in }
+    public var onDeleteProject: (String) -> Void = { _ in }
     public var onAllowReminders: () -> Void = {}
     public var onRemindAction: (MeetingRow, MeetingRow.Action) -> Void = { _, _ in }
     public var onChangeMeeting: (MeetingRow, String) -> Void = { _, _ in }
@@ -73,6 +76,21 @@ public final class WindowModel {
     public func clearApp(_ id: String) {
         if openApp == id { openApp = nil }
         afterUndo(.app(id)) { $0.onClearApp(id) }
+    }
+
+    public var reminders: [ReminderRow] { reminderDays.flatMap(\.rows) }
+
+    public func markReminder(_ id: String, done: Bool) {
+        for day in reminderDays.indices {
+            if let row = reminderDays[day].rows.firstIndex(where: { $0.id == id }) { reminderDays[day].rows[row].isDone = done }
+        }
+    }
+
+    public var shownProjects: [ProjectRow] { projects.filter { removing[.project($0.name)] == nil } }
+
+    public func deleteProject(_ name: String) {
+        if notesProject == name { notesProject = nil }
+        afterUndo(.project(name)) { $0.onDeleteProject(name) }
     }
 
     public func undo(_ removal: Removal) {
@@ -104,14 +122,18 @@ public struct NoteDay: Identifiable, Equatable {
         self.notes = notes
     }
 
-    public static func projects(_ days: [NoteDay]) -> [String] {
-        var counts: [String: Int] = [:], order: [String] = []
-        for project in days.flatMap(\.notes).compactMap(\.project) {
-            if counts[project] == nil { order.append(project) }
-            counts[project, default: 0] += 1
-        }
-        return order.enumerated().sorted { (counts[$0.element] ?? 0, -$0.offset) > (counts[$1.element] ?? 0, -$1.offset) }.map(\.element)
+}
+
+public struct ProjectRow: Identifiable, Equatable {
+    public var name: String
+    public var notes: Int
+
+    public init(name: String, notes: Int) {
+        self.name = name
+        self.notes = notes
     }
+
+    public var id: String { name }
 }
 
 public struct NoteRow: Identifiable, Equatable {
@@ -153,6 +175,7 @@ public enum MemoryTab: Hashable {
 public enum Removal: Hashable {
     case person(String)
     case app(String)
+    case project(String)
 }
 
 public enum MemoryEdit: Equatable {
@@ -187,6 +210,20 @@ public enum MemoryState: Equatable {
     case idle, working, updated, unchanged
     case asking(String)
     case failed(String)
+}
+
+public struct ReminderDay: Identifiable, Equatable {
+    public var id: String
+    public var title: String
+    public var date: String
+    public var rows: [ReminderRow]
+
+    public init(id: String, title: String, date: String, rows: [ReminderRow]) {
+        self.id = id
+        self.title = title
+        self.date = date
+        self.rows = rows
+    }
 }
 
 public struct ReminderRow: Identifiable, Equatable {

@@ -21,8 +21,8 @@ public actor NotesStore {
     private static let fewestToCentre = 20
 
     public nonisolated let calendar: Calendar
-    private let folder: URL
-    private let index: NotesIndex
+    let folder: URL
+    let index: NotesIndex
     private let now: @Sendable () -> Date
     private let embedder: (any Embedder)?
     private var isEndingDay = false
@@ -52,9 +52,8 @@ public actor NotesStore {
         let at = min(at ?? now(), now())
         let day = Day(at, in: calendar)
         let link = link.flatMap(LinkPolicy.forNotes)
-        if project != nil { try refresh() }
         let entry = Entry(id: id, at: at, text: try Self.text(text), source: source == .website && link == nil ? .chat : source, link: link,
-                          project: try existing(project), reminder: reminder, isLearned: learned)
+                          project: try knownProject(project), reminder: reminder, isLearned: learned)
         let name = "\(day).md"
         var file = read(name) ?? "# \(day.heading(in: calendar))\n\n"
         if file.last?.isNewline != true { file += "\n" }
@@ -82,7 +81,7 @@ public actor NotesStore {
         entry.at = before.at
         entry.text = try Self.text(entry.text)
         entry.link = entry.link.flatMap(LinkPolicy.forNotes)
-        entry.project = try existing(entry.project, except: id)
+        entry.project = try knownProject(entry.project)
         var changed = lines
         changed[line] = NoteLine.text(of: entry, in: calendar)
         try write(changed.joined(separator: "\n"), to: name)
@@ -299,7 +298,7 @@ public actor NotesStore {
 
     // MARK: Files
 
-    private func read(_ name: String) -> String? {
+    func read(_ name: String) -> String? {
         try? String(contentsOf: folder.appending(path: name), encoding: .utf8)
     }
 
@@ -311,13 +310,13 @@ public actor NotesStore {
         if let day = Self.day(name) { try updateSummary(day) }
     }
 
-    private func write(_ text: String, to name: String) throws {
+    func write(_ text: String, to name: String) throws {
         let url = folder.appending(path: name)
         try Data(text.utf8).write(to: url, options: .atomic)
         try reindex(name, text: text, modified: modified(url) ?? now())
     }
 
-    private func refresh() throws {
+    func refresh() throws {
         let files = try listing()
         let notes = files.filter { Self.isNote($0.key) }
         let indexed = try index.indexed()
@@ -359,7 +358,7 @@ public actor NotesStore {
         return urls.reduce(into: [:]) { files, url in files[url.lastPathComponent] = modified(url) }
     }
 
-    private static func day(_ file: String) -> Day? {
+    static func day(_ file: String) -> Day? {
         file.hasSuffix(".md") ? Day(file.dropLast(3)) : nil
     }
 
@@ -373,18 +372,13 @@ public actor NotesStore {
         return try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
-    private func existing(_ project: String?, except id: String? = nil) throws -> String? {
-        guard let name = project.map(Self.clean).flatMap({ $0.isEmpty ? nil : String($0.prefix(40)) }) else { return nil }
-        return try index.projects(except: id).first { $0.caseInsensitiveCompare(name) == .orderedSame } ?? name
-    }
-
     private static func text(_ text: String) throws -> String {
         let text = clean(text)
         guard !text.isEmpty else { throw NoteError.empty }
         return text
     }
 
-    private static func clean(_ text: String) -> String {
+    static func clean(_ text: String) -> String {
         var text = Redaction.hidingSecrets(in: text).text.split(whereSeparator: \.isNewline).joined(separator: " ")
         while text.contains("<!--") { text = text.replacing("<!--", with: "<!-") }
         return text.trimmingCharacters(in: .whitespaces)
