@@ -229,7 +229,7 @@ struct KnowsStoreTests {
     @Test func whatIsSavedComesBack() {
         let store = KnowsStore(folder: folder)
         let knows = Knows(you: ["Name: Manav"], people: [Person(name: "Priya", note: "Sister")],
-                          apps: [.chrome: "Work profile for GitHub.", .messages: "", .contacts: "", .reminders: ""])
+                          apps: [.chrome: "Work profile for GitHub.", .messages: "", .contacts: "", .reminders: "", .whatsapp: "Short replies, Hinglish with friends."])
         #expect(store.save(knows) == knows)
         #expect(store.load() == knows)
     }

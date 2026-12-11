@@ -36,6 +36,9 @@ public final class WhatsAppConnection: WhatsAppAccess {
 
     public var onEvent: (WhatsAppEvent) -> Void = { _ in }
     public var onStopped: () -> Void = {}
+    // Each new message, for the notch's cards, and the moment WhatsApp is unlinked, when they go.
+    public var onMessage: (WhatsAppMessage) -> Void = { _ in }
+    public var onUnlinked: () -> Void = {}
 
     private(set) var number: String?
     private(set) var connectedSince: Date?
@@ -178,7 +181,9 @@ public final class WhatsAppConnection: WhatsAppAccess {
         case .loggedOut, .notLinked:
             forget()
         case .message(let message):
-            if isConnected { messages.add(message) }
+            guard isConnected else { return }
+            messages.add(message)
+            onMessage(message)
         case .sent(let id):
             finishSend(id, .success(()))
         case .sendFailed(let id, let reason):
@@ -201,11 +206,13 @@ public final class WhatsAppConnection: WhatsAppAccess {
 
     // Unlinked: nothing about this account is kept.
     private func forget() {
+        let wasConnected = isConnected
         number = nil
         connectedSince = nil
         known = nil
         messages.removeAll()
         failEverythingWaiting()
+        if wasConnected { onUnlinked() }
     }
 
     private func finishSend(_ id: String, _ result: Result<Void, any Error>) {

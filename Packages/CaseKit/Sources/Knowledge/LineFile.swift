@@ -85,7 +85,7 @@ public struct AboutYou: Sendable {
 }
 
 public enum KnownApp: String, CaseIterable, Codable, Sendable, Identifiable {
-    case messages, contacts, reminders, chrome
+    case messages, contacts, reminders, chrome, whatsapp
 
     public var id: String { rawValue }
 
@@ -95,6 +95,7 @@ public enum KnownApp: String, CaseIterable, Codable, Sendable, Identifiable {
         case .contacts: "Contacts"
         case .reminders: "Reminders"
         case .chrome: "Chrome"
+        case .whatsapp: "WhatsApp"
         }
     }
 }

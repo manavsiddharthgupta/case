@@ -203,4 +203,19 @@ struct WhatsAppConnectionTests {
         #expect(forgot == 0, "the helper unlinks on the phone first, then deletes it")
         #expect(!whatsApp.isHelperRunning, "and quits")
     }
+
+    @Test func newMessagesAndUnlinkingArePassedOn() async throws {
+        let whatsApp = connection()
+        var messages: [String] = [], unlinked = 0
+        whatsApp.onMessage = { messages.append($0.id) }
+        whatsApp.onUnlinked = { unlinked += 1 }
+        whatsApp.start()
+        await waitUntil { whatsApp.isConnected }
+        try await whatsApp.send("incoming please", to: "c@s.whatsapp.net")
+        await waitUntil { !messages.isEmpty }
+        #expect(messages == ["in1"])
+        whatsApp.logout()
+        whatsApp.logout()
+        #expect(unlinked == 1, "once, and only when it was linked")
+    }
 }

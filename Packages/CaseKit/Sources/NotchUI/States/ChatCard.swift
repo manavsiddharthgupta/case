@@ -261,7 +261,7 @@ private struct Line<Content: View, Trailing: View>: View {
     }
 }
 
-private struct CardIcon: View {
+struct CardIcon: View {
     var name: String
 
     var body: some View {

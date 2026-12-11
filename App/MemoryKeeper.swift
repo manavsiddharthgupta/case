@@ -1,5 +1,6 @@
 import CaseCore
 import Foundation
+import Hands
 import Knowledge
 import Notes
 import Tools
@@ -36,9 +37,14 @@ final class MemoryKeeper {
         window.people = knows.people.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }.map { person in
             PersonRow(id: person.id, name: person.name, note: person.note)
         }
-        window.apps = KnownApp.allCases.map { app in
+        window.apps = KnownApp.allCases.filter { app in Self.isShown(app, knows: knows) }.map { app in
             AppRow(id: app.rawValue, name: app.name, note: knows.note(for: app) ?? "")
         }
+    }
+
+    // WhatsApp has a note once it's connected, or once it has something in it.
+    private static func isShown(_ app: KnownApp, knows: Knows) -> Bool {
+        app != .whatsapp || WhatsAppHelper.hasSession || knows.note(for: app) != nil
     }
 
     // MARK: Learning

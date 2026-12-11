@@ -44,6 +44,12 @@ public final class NotchModel {
     public var onMeetingStop: () -> Void = {}
     public var meetingNotes: MeetingNotesCard?
     public var onOpenMeetingNotes: (String) -> Void = { _ in }
+    public var messageCard: IncomingMessage?
+    public var isMessageCardHidden = false
+    public var replyDraft = ""
+    public var onWriteReply: () -> Void = {}
+    public var onSendWrittenReply: (String) -> Void = { _ in }
+    public var onRetryReply: () -> Void = {}
     public var notchSize = CGSize(width: 180, height: 32)
     public var screenHeight: CGFloat = NSScreen.main?.frame.height ?? 900
     public var hasNotch = true
@@ -59,7 +65,9 @@ public final class NotchModel {
 
     public init() {}
 
+    // A hidden message card is told about first: it's waiting for the user, a chat only for a tap.
     public var hiddenChat: HiddenChat? {
+        if isMessageCardHidden { return .message }
         guard hidden != nil else { return nil }
         return exchanges.last?.status == .working ? .answering : .ready
     }
@@ -83,12 +91,13 @@ public final class NotchModel {
 }
 
 public enum HiddenChat: Equatable {
-    case answering, ready
+    case answering, ready, message
 
     var label: String {
         switch self {
         case .answering: "Case is still answering"
         case .ready: "Case's answer is ready. Tap Option Command to see it."
+        case .message: "A message is waiting. Tap Option Command to see it."
         }
     }
 }

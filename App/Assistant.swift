@@ -37,6 +37,7 @@ final class Assistant {
     private let confirmations = Confirmations()
     private lazy var memory = MemoryKeeper(window: window) { [weak self] in self?.notes }
     private lazy var connect = ConnectKeeper(window: window)
+    private lazy var whatsAppCards = makeWhatsAppCards()
     private let keyboard = Keyboard()
     private let speech = SpeechInput()
     private lazy var panel = NotchPanel(model: model, confirmations: confirmations)
@@ -52,7 +53,7 @@ final class Assistant {
     private lazy var onboarding = Onboarding(model: model, memory: SetupMemory(defaults: .standard), mac: Self.thisMac,
                                              keep: { [setup] in setup.keep($0) }, connect: Self.onboardingClaude)
     private lazy var notices = Notices(model: model) { [unowned self] in
-        model.mode == .resting && model.meetingNotes == nil && confirmations.current == nil
+        model.mode == .resting && model.meetingNotes == nil && confirmations.current == nil && model.messageCard == nil
     } isPointedAt: { [unowned self] in
         panel.frame.contains(NSEvent.mouseLocation)
     }
@@ -107,6 +108,7 @@ final class Assistant {
         noteKeeper.startMeaningSearch()
         startLearning()
         screenshots.start()
+        _ = whatsAppCards
         connect.start()
     }
 
@@ -132,6 +134,30 @@ final class Assistant {
         guard screen.displayID != shownOn else { return false }
         show(on: screen)
         return true
+    }
+
+    // MARK: WhatsApp cards
+
+    // New WhatsApp messages show as cards when the notch is free; Claude writes the reply the user means, and the link sends it.
+    private func makeWhatsAppCards() -> MessageCards {
+        let whatsApp = connect.whatsApp
+        let actions = MessageCards.Actions { meaning, card in
+            let recent = await whatsApp.inbox().messages(in: card.id, last: 10)
+            return try await WhatsAppReplies.compose(meaning, for: card.message, recent: recent, knows: KnowsStore().load())
+        } send: { text, chat in
+            try await whatsApp.send(text, to: chat)
+        }
+        let cards = MessageCards(model: model, actions: actions) { [unowned self] in
+            model.mode == .resting && confirmations.current == nil && model.meetingNotes == nil && model.recording == nil
+                && model.offer == nil && !model.isOnboarding
+        } takeKeyboard: { [unowned self] in
+            panel.takeKeyboard()
+        } releaseKeyboard: { [unowned self] in
+            if model.mode == .resting, confirmations.current == nil { panel.releaseKeyboard() }
+        }
+        whatsApp.onMessage = { [weak cards] in cards?.receive($0) }
+        whatsApp.onUnlinked = { [weak cards] in cards?.removeAll() }
+        return cards
     }
 
     // MARK: Menu
@@ -540,6 +566,7 @@ final class Assistant {
         model.forgetHidden()
         forgetIfQuiet()
         notices.stepAside()
+        whatsAppCards.stepAside()
         modeBeforeInput = NotchModel.Mode.toComeBackTo(from: model.mode, before: modeBeforeInput)
         model.mode = mode
         if !model.isOnboarding, let last = model.exchanges.last, last.status != .working { hideLater(last.id) }
@@ -616,8 +643,11 @@ final class Assistant {
     private var keyState: NotchKeyState {
         NotchKeyState(mode: model.mode, isOnboarding: model.isOnboarding, windowIsKey: window.isKey,
                         isConfirming: confirmations.current != nil, hasChat: !model.exchanges.isEmpty,
-                        isAnswering: model.exchanges.last?.status == .working)
+                        isAnswering: model.exchanges.last?.status == .working, messageCard: whatsAppCards.keys)
     }
+
+    // What's typed in the box the user is in, for ↑: a message card's reply, or the chat's.
+    private var activeDraft: String { model.messageCard == nil ? model.draft : model.replyDraft }
 
     private func escape() -> Bool {
         switch EscapeKey.action(in: keyState) {
@@ -629,13 +659,15 @@ final class Assistant {
         case .stopAnswer: stopAnswering()
         case .dismissChat: dismissChat(because: "esc")
         case .backToConversation: model.mode = .conversation
+        case .dismissMessage: whatsAppCards.dismiss()
+        case .stopWritingReply: whatsAppCards.stopWriting()
         }
         return true
     }
 
     private func claimKeysWhileNeeded() {
         let (escape, upArrow) = withObservationTracking {
-            (EscapeKey.isTaken(in: keyState), UpArrowKey.hides(in: keyState, draft: model.draft))
+            (EscapeKey.isTaken(in: keyState), UpArrowKey.hides(in: keyState, draft: activeDraft))
         } onChange: {
             Task { @MainActor [weak self] in self?.claimKeysWhileNeeded() }
         }
@@ -644,7 +676,8 @@ final class Assistant {
     }
 
     private func hideChat() -> Bool {
-        guard UpArrowKey.hides(in: keyState, draft: model.draft) else { return false }
+        guard UpArrowKey.hides(in: keyState, draft: activeDraft) else { return false }
+        if whatsAppCards.hide() { return true }
         autoHide.cancel()
         model.hide()
         if confirmations.current == nil { panel.releaseKeyboard() }
@@ -664,6 +697,7 @@ final class Assistant {
     }
 
     private func bringBackChat() -> Bool {
+        if whatsAppCards.bringBack() { return true }
         let wasHidden = model.hidden != nil
         forgetIfQuiet()
         guard let shown = model.bringBack() else { return wasHidden }

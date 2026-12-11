@@ -126,7 +126,7 @@ public enum Learner {
         Reply with only a JSON object, leaving out every part that has nothing new:
         {"you": {"add": ["..."], "change": [{"from": "line as it is now", "to": "new line"}]},
          "people": [{"name": "...", "note": "..."}],
-         "apps": {"messages": "...", "reminders": "...", "chrome": "...", "contacts": "..."},
+         "apps": {"messages": "...", "whatsapp": "...", "reminders": "...", "chrome": "...", "contacts": "..."},
          "notes": [{"text": "...", "project": "...", "todo": {"title": "...", "due": "2026-12-12 18:00"}}],
          "done": ["reminder id"]}
         Most chats have nothing worth keeping. Then reply {}.
@@ -147,8 +147,8 @@ public enum Learner {
         sounds alike (b and v, s and sh), is the person in the list, written the list's way. "(number 1)" and the like \
         stand for phone numbers: keep them as they are, with the fact they belong to.
         apps: an app's whole note after adding how the user wants it used, when they said so or corrected Case, keeping \
-        everything it already says: messages is how they text (and with whom how), reminders what times or words mean to \
-        them, chrome which profile for what, contacts how people are saved. A few short sentences, related things together.
+        everything it already says: messages is how they text (and with whom how), whatsapp the same for WhatsApp, \
+        reminders what times or words mean to them, chrome which profile for what, contacts how people are saved. A few short sentences, related things together.
         notes: what the user said they did, worked on, finished, decided, bought, planned or must do, that isn't in the \
         notes already (even said another way) and wasn't saved during the chat. One line each that makes sense months \
         from now, in plain words. Don't start it with a date or a project name; put a date in only when it's part of the \

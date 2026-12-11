@@ -1,9 +1,12 @@
 import SwiftUI
 
+// A message that arrived in another app, shown in the notch: the user says what to reply, and Case writes and sends it.
 public struct IncomingMessage: Equatable, Identifiable {
     public enum Reply: Equatable {
         case choosing
-        case sending(String, secondsLeft: Int)
+        case writing
+        case composing
+        case sending(String)
         case sent(String)
         case failed(String)
     }
@@ -14,19 +17,17 @@ public struct IncomingMessage: Equatable, Identifiable {
     public var group: String?
     public var text: String
     public var time: String
-    public var replies: [String]
     public var reply: Reply
     public var waiting: Int
 
-    public init(id: String, app: String, sender: String, group: String? = nil, text: String, time: String, replies: [String] = [],
-                reply: Reply = .choosing, waiting: Int = 0) {
+    public init(id: String, app: String, sender: String, group: String? = nil, text: String, time: String, reply: Reply = .choosing,
+                waiting: Int = 0) {
         self.id = id
         self.app = app
         self.sender = sender
         self.group = group
         self.text = text
         self.time = time
-        self.replies = replies
         self.reply = reply
         self.waiting = waiting
     }
@@ -39,9 +40,9 @@ public struct IncomingMessage: Equatable, Identifiable {
 
 struct MessageCard: View {
     var message: IncomingMessage
-    var onReply: (String) -> Void = { _ in }
+    @Binding var draft: String
     var onWrite: () -> Void = {}
-    var onUndo: () -> Void = {}
+    var onSendWritten: (String) -> Void = { _ in }
     var onTryAgain: () -> Void = {}
 
     var body: some View {
@@ -67,31 +68,17 @@ struct MessageCard: View {
 
     @ViewBuilder private var footer: some View {
         switch message.reply {
-        case .choosing where message.replies.isEmpty:
-            HStack(spacing: 8) {
-                StatusDot(color: Theme.muted, pulsing: true)
-                Text("Thinking of replies…").font(WindowStyle.small).foregroundStyle(Theme.faint)
-                Spacer(minLength: 8)
-                writeLink
-            }
         case .choosing:
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    replyButtons.fixedSize()
-                    Spacer(minLength: 8)
-                    writeLink
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    VStack(alignment: .leading, spacing: 6) { replyButtons }
-                    writeLink.padding(.top, 2)
-                }
-            }
-        case .sending(let reply, let secondsLeft):
-            HStack(spacing: 10) {
-                Text("Sending \u{201C}\(reply)\u{201D} in \(secondsLeft)s").font(WindowStyle.small).foregroundStyle(Theme.muted).lineLimit(1)
-                LinkText(title: "Undo", color: Theme.accent, action: onUndo).font(WindowStyle.small)
+            HStack {
+                Button("Write a reply", action: onWrite).buttonStyle(.ghost)
                 Spacer(minLength: 0)
             }
+        case .writing:
+            ReplyField(draft: $draft, onSend: onSendWritten)
+        case .composing:
+            working("Writing it…")
+        case .sending(let reply):
+            working("Sending \u{201C}\(reply)\u{201D}")
         case .sent(let reply):
             Label("Sent \u{201C}\(reply)\u{201D}", systemImage: "checkmark").font(WindowStyle.small).foregroundStyle(Theme.muted).lineLimit(1)
         case .failed(let reason):
@@ -103,13 +90,48 @@ struct MessageCard: View {
         }
     }
 
-    private var replyButtons: some View {
-        ForEach(message.replies.prefix(3), id: \.self) { reply in
-            Button(reply) { onReply(reply) }.buttonStyle(.ghost).multilineTextAlignment(.leading)
+    private func working(_ words: String) -> some View {
+        HStack(spacing: 8) {
+            StatusDot(color: Theme.muted, pulsing: true)
+            Text(words).font(WindowStyle.small).foregroundStyle(Theme.muted).lineLimit(1)
+            Spacer(minLength: 0)
         }
     }
 
-    private var writeLink: some View {
-        LinkText(title: "Write a reply", action: onWrite).font(WindowStyle.small).fixedSize()
+}
+
+// Where the user says what they mean; Case writes it in their words and sends it.
+private struct ReplyField: View {
+    @Binding var draft: String
+    var onSend: (String) -> Void
+    @FocusState private var focused: Bool
+
+    private var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                TextField("", text: $draft, prompt: Text("What should it say?").foregroundStyle(Theme.faint), axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(Theme.reading)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1...4)
+                    .focused($focused)
+                    .onSubmit { if canSend { onSend(draft) } }
+                    .onAppear { focused = true }
+                CardIcon(name: "return")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.accent.opacity(0.6)))
+            HStack(spacing: 5) {
+                Text("Case writes it your way and sends it ·")
+                Kbd("esc")
+                Text("to go back")
+            }
+            .font(Theme.detail)
+            .foregroundStyle(Theme.faint)
+        }
     }
 }

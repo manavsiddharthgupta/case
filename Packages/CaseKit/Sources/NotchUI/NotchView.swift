@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct NotchView: View {
-    let model: NotchModel
+    @Bindable var model: NotchModel
     let confirmations: Confirmations
     var onSize: (CGSize) -> Void
 
@@ -16,13 +16,13 @@ struct NotchView: View {
     @State private var leaving: Task<Void, Never>?
 
     private var isResting: Bool {
-        model.mode == .resting && confirmations.current == nil && model.meetingNotes == nil
+        model.mode == .resting && confirmations.current == nil && model.meetingNotes == nil && model.messageCard == nil
     }
     private var showsWings: Bool { isResting && model.recording != nil && !pointing }
     private var showsOffer: Bool { isResting && model.offer != nil && model.recording == nil }
     private var opensRecording: Bool { isResting && model.recording != nil && pointing }
-    private var showsHiddenChat: Bool { isResting && model.hidden != nil && model.recording == nil && model.offer == nil }
-    private var isHidden: Bool { isResting && model.recording == nil && model.offer == nil && model.hidden == nil && !model.hasNotch }
+    private var showsHiddenChat: Bool { isResting && model.hiddenChat != nil && model.recording == nil && model.offer == nil }
+    private var isHidden: Bool { isResting && model.recording == nil && model.offer == nil && model.hiddenChat == nil && !model.hasNotch }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -68,6 +68,8 @@ struct NotchView: View {
         .animation(Theme.motion, value: model.offer)
         .animation(Theme.motion, value: model.meetingNotes)
         .animation(Theme.motion, value: model.hidden)
+        .animation(Theme.motion, value: model.messageCard?.id)
+        .animation(Theme.motion, value: model.isMessageCardHidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
     }
@@ -95,6 +97,11 @@ struct NotchView: View {
             } else if let offer = model.offer {
                 OfferRow(offer: offer, onTake: model.onOfferTake, onDismiss: model.onOfferDismiss)
                 Divider().overlay(Theme.line)
+            }
+            if let message = model.messageCard {
+                MessageCard(message: message, draft: $model.replyDraft, onWrite: model.onWriteReply, onSendWritten: model.onSendWrittenReply,
+                            onTryAgain: model.onRetryReply)
+                if model.mode != .resting || confirmations.current != nil || model.meetingNotes != nil { Divider().overlay(Theme.line) }
             }
             if let card = model.meetingNotes {
                 MeetingNotesCardView(card: card, onOpen: model.onOpenMeetingNotes)
@@ -137,7 +144,7 @@ struct HiddenChatDot: View {
     var chat: HiddenChat
 
     var body: some View {
-        StatusDot(color: chat == .answering ? Theme.muted : Theme.accent, pulsing: chat == .answering)
+        StatusDot(color: chat == .answering ? Theme.muted : Theme.accent, pulsing: chat != .ready)
     }
 }
 

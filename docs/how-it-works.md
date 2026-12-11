@@ -229,6 +229,17 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   own contact list (the phone's address book, synced) and group names; a name that fits several is listed back so
   Claude asks which. A number without a country code takes the user's own. The activity log keeps who a WhatsApp
   tool was used for, but never the messages it read or the text it sent.
+- **WhatsApp cards in the notch:** a new message gets a card (`MessageCards`, the queue in `WhatsAppCards`) when it's
+  from a person, or from a group that mentions the user or replies to them; not from muted chats, the user's own
+  messages, or anything older than 5 minutes (what WhatsApp hands over on reconnecting). One card per chat, the
+  oldest first, with "N more" for the others. It waits while the notch is busy (a chat, a recording, an approval,
+  meeting notes) and stays until Esc; ↑ tucks it behind an amber dot that ⌥⌘ brings back, before a hidden chat.
+  "Write a reply" takes what the user means; Haiku writes it their way, from the chat's last 10 messages, what Case
+  knows about the person and the WhatsApp note (`WhatsAppReplies`), and it's sent at once. A sent card closes after
+  2 seconds, or shows a message that came in the same chat while the user was replying. Try again sends the same
+  words, or writes the user's words up again if Claude couldn't, with no retyping. Answering on the phone closes the
+  card; Esc while Claude is writing stops it being sent; the card's "now" turns into minutes while it shows. Nothing on a card is
+  logged or learned from, and unlinking clears them all. Memory → Apps has a WhatsApp note once it's connected.
 - **Nothing learned meanwhile is lost.** Claude rewrites a person's or app's whole note, so before saving, Case
   checks that note hasn't changed since Claude read it (`KnowsStore.change`). If the learner changed it meanwhile,
   Case asks Claude again with the new note, up to three times, then says to try again. The learner does the same

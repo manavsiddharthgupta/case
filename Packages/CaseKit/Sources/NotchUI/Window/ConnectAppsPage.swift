@@ -43,7 +43,7 @@ struct ConnectAppsPage: View {
 
     private var whatsAppLine: String {
         if case .connected(let number) = window.whatsApp { return "Connected · \(number)" }
-        return "New messages show in the notch, with replies you send in one click"
+        return "New messages show in the notch, and Case writes the reply you mean"
     }
 
     @ViewBuilder private var whatsAppAction: some View {

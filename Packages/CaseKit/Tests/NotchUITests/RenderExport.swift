@@ -522,10 +522,10 @@ struct RenderExport {
     }
 
     @Test func messageCardDesigns() throws {
-        func card(_ message: IncomingMessage) -> some View {
+        func card(_ message: IncomingMessage, draft: String = "") -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 32)
-                MessageCard(message: message)
+                MessageCard(message: message, draft: .constant(draft))
                     .padding([.horizontal, .bottom], Theme.padding)
                     .padding(.top, Theme.contentTop)
             }
@@ -535,41 +535,44 @@ struct RenderExport {
             .padding(.bottom, 40)
             .background(Color(white: 0.85))
         }
-        let replies = ["On my way, 20 min", "Just reached!", "Will call you in 5"]
         let priya = IncomingMessage(id: "1", app: "WhatsApp", sender: "Priya Sharma", text: "Reached? Mom is asking when you'll be home",
-                                    time: "now", replies: replies)
-        try save(card(priya), "1 a message with replies")
+                                    time: "now")
+        try save(card(priya), "1 a message")
         var group = priya
         group.sender = "Rahul Verma"
         group.group = "Hampi trip"
         group.text = "@Manav can you book the hotel tonight? Prices go up tomorrow"
-        group.replies = ["Booking it now", "Send me the link", "Can we do it tomorrow?"]
         try save(card(group), "2 mentioned in a group")
         var long = priya
         long.text = (1...8).map { "Line \($0) of a long message about the plan for the weekend, the train times and who is bringing what." }
             .joined(separator: " ")
-        long.replies = ["Sounds good, I'll bring the snacks and the speaker", "Can we leave an hour later?", "Let me check and get back"]
-        try save(card(long), "3 a long message and long replies")
-        var thinking = priya
-        thinking.replies = []
-        try save(card(thinking), "4 thinking of replies")
-        var sending = priya
-        sending.reply = .sending("On my way, 20 min", secondsLeft: 3)
-        try save(card(sending), "5 sending, with undo")
-        var sent = priya
-        sent.reply = .sent("On my way, 20 min")
-        try save(card(sent), "6 sent")
-        var failed = priya
-        failed.reply = .failed("Couldn't send: WhatsApp isn't connected on your phone.")
-        try save(card(failed), "7 couldn't send")
+        try save(card(long), "3 a long message")
         var more = priya
         more.waiting = 2
-        try save(card(more), "8 more messages waiting")
-        var hinglish = priya
-        hinglish.sender = "Mummy"
-        hinglish.text = "Beta khana kha liya? Kal subah 8 baje ki train hai, yaad hai na?"
-        hinglish.replies = ["Haan, kha liya", "Yes, 8 baje yaad hai", "Call karta hoon"]
-        try save(card(hinglish), "9 Hinglish")
+        try save(card(more), "4 more messages waiting")
+        var photo = priya
+        photo.text = "Photo · Look at this view!"
+        try save(card(photo), "5 a photo")
+        var writing = priya
+        writing.reply = .writing
+        try saveDrawn(card(writing), "6 write a reply, empty")
+        try saveDrawn(card(writing, draft: "tell her I'm stuck in traffic, 20 min"), "7 write a reply, typed")
+        var composing = priya
+        composing.reply = .composing
+        try save(card(composing), "8 Case writing it")
+        var going = priya
+        going.reply = .sending("Traffic mein phasa hoon, 20 min 🙏")
+        try save(card(going), "9 sending")
+        var sent = priya
+        sent.reply = .sent("Traffic mein phasa hoon, 20 min 🙏")
+        try save(card(sent), "10 sent")
+        var failed = priya
+        failed.reply = .failed("WhatsApp didn't send it.")
+        try save(card(failed), "11 couldn't send")
+        let model = NotchModel()
+        model.isMessageCardHidden = true
+        try save(NotchView(model: model, confirmations: Confirmations()) { _ in }.frame(width: 680, height: 90).background(Color(white: 0.85)),
+                 "12 hidden behind the dot")
     }
 
     @Test func vocabularyDesigns() throws {
