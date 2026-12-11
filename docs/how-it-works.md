@@ -202,6 +202,33 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   (Sonnet, for care) makes only that change (`LinesChange` for You, `PeopleChange`, `AppsChange`). A misspelled or
   misheard name is matched to the person it means; when it could be more than one, Case asks ("Did you mean A or
   B?") and changes nothing. "A is B" merges two people. Claude gets it with the next chat.
+- **Connect apps** lists the apps Case uses. Messages, Contacts, Reminders and Chrome are built in (`BuiltInApp`):
+  each shows On, or Allow ↗ when a macOS permission it needs is off or refused; "can't tell", like Chrome being
+  closed, counts as on, and Case asks when it needs it. WhatsApp shows Connect, which opens a QR code with the steps
+  to link Case as a device, then Connected with the number and Disconnect. What Case knows about each app stays in
+  Memory → Apps.
+- **WhatsApp** links the way wacli does: `Helpers/WhatsApp` is a small Go program using whatsmeow, built and signed
+  into `Case.app/Contents/Helpers/case-whatsapp` by the "Build the WhatsApp helper" phase (`build.sh`, needs Go).
+  Case runs it only after Connect, or at launch when a session is saved in `Case Next/whatsapp/` (folder 0700, files
+  0600, a lock so only one helper opens it). The session file exists only while WhatsApp is linked: a code that's
+  cancelled, runs out or is left by leaving the page removes it, so Case never reconnects to nothing. They talk in JSON lines: commands `link`, `cancel`, `logout`, `send` on
+  its input; events `notLinked`, `qr`, `connected`, `linkFailed`, `loggedOut`, `disconnected`, `message`, `sent`,
+  `sendFailed`, `error` on its output (`WhatsAppEvent`, `WhatsAppCommand`). Each new code replaces the last on the
+  page; a code that runs out shows Try again. It shows up on the phone as "Case". Disconnect unlinks it on the phone
+  and deletes the session (Case deletes it itself if the helper can't start); removing it on the phone does the
+  same. The helper quits when Case closes its input,
+  logs only its own errors, and never writes a code or a message anywhere; Case logs only "connected", "unlinked"
+  and "link failed". Run by hand with `--verbose`, it also prints whatsmeow's warnings and the kind of each event
+  (never what a message says), for looking into a problem. If it quits while linked, Case starts it again, up to 3 times (the count starts over after
+  10 minutes of running fine), run by `WhatsAppConnection`.
+- **WhatsApp in a chat:** Claude has `read_whatsapp` (the latest chats; a person's or group's chat; or messages with
+  some words) and `send_whatsapp` (to a name, group or number, sent right away), shaped like the iMessage tools, and
+  is told to use them instead of opening the WhatsApp app. Messages are only the ones that arrived since Case
+  connected, kept in memory (`WhatsAppInbox`: the newest 200 per chat, 10,000 in all) and gone when Case quits or
+  WhatsApp is disconnected; nothing is saved on disk, and older messages aren't in Case. Names come from WhatsApp's
+  own contact list (the phone's address book, synced) and group names; a name that fits several is listed back so
+  Claude asks which. A number without a country code takes the user's own. The activity log keeps who a WhatsApp
+  tool was used for, but never the messages it read or the text it sent.
 - **Nothing learned meanwhile is lost.** Claude rewrites a person's or app's whole note, so before saving, Case
   checks that note hasn't changed since Claude read it (`KnowsStore.change`). If the learner changed it meanwhile,
   Case asks Claude again with the new note, up to three times, then says to try again. The learner does the same

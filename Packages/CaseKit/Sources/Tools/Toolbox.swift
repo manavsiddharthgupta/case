@@ -7,10 +7,10 @@ import Notes
 import Safety
 
 public enum Toolbox {
-    public static func tools(notes: NotesStore?, meetings: MeetingStore? = nil,
+    public static func tools(notes: NotesStore?, meetings: MeetingStore? = nil, whatsApp: (any WhatsAppAccess)? = nil,
                              confirm: @escaping Confirm) -> [Tool] {
         let tools = AppTools.all + FileTools.all + BrowserTools.all + ControlTools.all(confirm: confirm) + MessageTools.all(confirm: confirm)
-            + PageTools.all + CaptureTools.all
+            + (whatsApp.map(WhatsAppTools.all) ?? []) + PageTools.all + CaptureTools.all
         let memory = (notes.map { NoteTools.all(notes: $0) } ?? []) + ReminderTools.all
             + (meetings.map(MeetingTools.all) ?? [])
         return (tools + memory).map(recorded)
@@ -20,15 +20,29 @@ public enum Toolbox {
         var recorded = tool
         recorded.run = { input in
             let result = await tool.run(input)
-            var details: [String: JSON] = [
-                "name": .string(tool.name), "input": hidingSecrets(in: input),
-                "reply": .string(Redaction.hidingAll(in: result.text)), "failed": .bool(result.isError),
-            ]
-            if let image = result.image { details["picture"] = .string("\(image.type), \(image.data.count) bytes, not kept") }
-            ActivityLog.recordInCurrentTurn("tool", details)
+            ActivityLog.recordInCurrentTurn("tool", logged(tool.name, input: input, result: result))
             return result
         }
         return recorded
+    }
+
+    // What the activity log keeps of a tool call. WhatsApp's messages are never written down, so what those tools
+    // read and send stays out.
+    static func logged(_ name: String, input: JSON, result: Tool.Result) -> [String: JSON] {
+        let isPrivate = WhatsAppTools.names.contains(name)
+        var details: [String: JSON] = [
+            "name": .string(name), "input": isPrivate ? withoutMessages(input) : hidingSecrets(in: input),
+            "reply": .string(isPrivate && !result.isError ? "(WhatsApp, not kept)" : Redaction.hidingAll(in: result.text)),
+            "failed": .bool(result.isError),
+        ]
+        if let image = result.image { details["picture"] = .string("\(image.type), \(image.data.count) bytes, not kept") }
+        return details
+    }
+
+    static func withoutMessages(_ input: JSON) -> JSON {
+        guard case .object(var fields) = input else { return hidingSecrets(in: input) }
+        if fields["text"] != nil { fields["text"] = "(not kept)" }
+        return hidingSecrets(in: .object(fields))
     }
 
     static func hidingSecrets(in value: JSON) -> JSON {
@@ -39,6 +53,9 @@ public enum Toolbox {
         default: value
         }
     }
+
+    // Disconnecting WhatsApp forgets the chat names its tools learned.
+    public static func forgetWhatsAppNames() { WhatsAppNames.forget() }
 
     public static func label(for name: String, input: JSON) -> String {
         let app = input["name"]?.string ?? "the app"
@@ -56,6 +73,9 @@ public enum Toolbox {
         case "browser_tabs": tabsLabel(input)
         case "read_messages": input["person"]?.string.map { "Reading messages with \($0)" } ?? "Reading your messages"
         case "send_message": "Sending to \(input["to"]?.string ?? "them")"
+        case "read_whatsapp":
+            input["person"]?.string.map { "Reading WhatsApp with \(WhatsAppNames.shown($0))" } ?? "Reading your WhatsApp"
+        case "send_whatsapp": "Sending on WhatsApp to \(input["to"]?.string.map(WhatsAppNames.shown) ?? "them")"
         case "list_controls": input["app"]?.string.map { "Looking at \($0)" } ?? "Looking at your screen"
         case "look": input["app"]?.string.map { "Seeing \($0)" } ?? "Seeing your screen"
         case "screenshot": "Taking a screenshot of " + CaptureTools.label(input)

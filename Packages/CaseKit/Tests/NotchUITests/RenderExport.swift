@@ -493,6 +493,85 @@ struct RenderExport {
         ]), "7 reminders by the day they were made")
     }
 
+    @Test func connectAppsDesigns() throws {
+        let builtIn = [
+            BuiltInAppRow(id: "messages", name: "Messages", use: "Reads and sends your iMessages and texts", isAllowed: true),
+            BuiltInAppRow(id: "contacts", name: "Contacts", use: "Finds people's numbers and emails", isAllowed: true),
+            BuiltInAppRow(id: "reminders", name: "Reminders", use: "Adds, lists and finishes your reminders", isAllowed: true),
+            BuiltInAppRow(id: "chrome", name: "Chrome", use: "Lists, shows and closes your tabs", isAllowed: true),
+        ]
+        func window(width: CGFloat = 1180, _ setup: (WindowModel) -> Void) -> some View {
+            let model = NotchModel(), window = WindowModel()
+            window.page = .connect
+            window.claude = ClaudeStatus(state: .ready, version: "2.1.4")
+            window.builtInApps = builtIn
+            setup(window)
+            return CaseWindowView(model: model, window: window).frame(width: width, height: 760)
+                .clipShape(RoundedRectangle(cornerRadius: 12)).padding(30).background(Color(white: 0.16))
+        }
+        let code = "2@Pz8xQ2tIbAJkZXZpY2UtbGlua2luZy1jb2RlLWZvci1jYXNl,ZmFrZS1ub2lzZS1rZXk=,c2VjcmV0LWlkZW50aXR5LWtleQ==,YWR2LXNlY3JldA=="
+        try saveDrawn(window { _ in }, "1 not connected")
+        try saveDrawn(window { $0.builtInApps[3].isAllowed = false; $0.builtInApps[0].isAllowed = false }, "2 two apps need allowing")
+        try saveDrawn(window { $0.whatsApp = .linking(code: nil) }, "3 getting a code")
+        try saveDrawn(window { $0.whatsApp = .linking(code: code) }, "4 scan the code")
+        try saveDrawn(window { $0.whatsApp = .failed("The code ran out before it was scanned.") }, "5 linking failed")
+        try saveDrawn(window { $0.whatsApp = .connected(number: "+91 98450 12345") }, "6 connected")
+        try saveDrawn(window(width: 860) { $0.whatsApp = .connected(number: "+1 (415) 555-0132") }, "7 connected, smallest window")
+        try saveDrawn(window(width: 860) { $0.whatsApp = .linking(code: code) }, "8 scan the code, smallest window")
+        try saveDrawn(window { $0.builtInApps = [] }, "9 before the apps are checked")
+    }
+
+    @Test func messageCardDesigns() throws {
+        func card(_ message: IncomingMessage) -> some View {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: 32)
+                MessageCard(message: message)
+                    .padding([.horizontal, .bottom], Theme.padding)
+                    .padding(.top, Theme.contentTop)
+            }
+            .frame(width: Theme.width)
+            .background(Theme.surface, in: UnevenRoundedRectangle(bottomLeadingRadius: Theme.corner, bottomTrailingRadius: Theme.corner))
+            .frame(width: 680, alignment: .top)
+            .padding(.bottom, 40)
+            .background(Color(white: 0.85))
+        }
+        let replies = ["On my way, 20 min", "Just reached!", "Will call you in 5"]
+        let priya = IncomingMessage(id: "1", app: "WhatsApp", sender: "Priya Sharma", text: "Reached? Mom is asking when you'll be home",
+                                    time: "now", replies: replies)
+        try save(card(priya), "1 a message with replies")
+        var group = priya
+        group.sender = "Rahul Verma"
+        group.group = "Hampi trip"
+        group.text = "@Manav can you book the hotel tonight? Prices go up tomorrow"
+        group.replies = ["Booking it now", "Send me the link", "Can we do it tomorrow?"]
+        try save(card(group), "2 mentioned in a group")
+        var long = priya
+        long.text = (1...8).map { "Line \($0) of a long message about the plan for the weekend, the train times and who is bringing what." }
+            .joined(separator: " ")
+        long.replies = ["Sounds good, I'll bring the snacks and the speaker", "Can we leave an hour later?", "Let me check and get back"]
+        try save(card(long), "3 a long message and long replies")
+        var thinking = priya
+        thinking.replies = []
+        try save(card(thinking), "4 thinking of replies")
+        var sending = priya
+        sending.reply = .sending("On my way, 20 min", secondsLeft: 3)
+        try save(card(sending), "5 sending, with undo")
+        var sent = priya
+        sent.reply = .sent("On my way, 20 min")
+        try save(card(sent), "6 sent")
+        var failed = priya
+        failed.reply = .failed("Couldn't send: WhatsApp isn't connected on your phone.")
+        try save(card(failed), "7 couldn't send")
+        var more = priya
+        more.waiting = 2
+        try save(card(more), "8 more messages waiting")
+        var hinglish = priya
+        hinglish.sender = "Mummy"
+        hinglish.text = "Beta khana kha liya? Kal subah 8 baje ki train hai, yaad hai na?"
+        hinglish.replies = ["Haan, kha liya", "Yes, 8 baje yaad hai", "Call karta hoon"]
+        try save(card(hinglish), "9 Hinglish")
+    }
+
     @Test func vocabularyDesigns() throws {
         func window(_ setup: (WindowModel) -> Void) -> some View {
             let model = NotchModel(), window = WindowModel()

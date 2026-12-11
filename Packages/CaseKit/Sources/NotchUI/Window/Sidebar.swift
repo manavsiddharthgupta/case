@@ -43,6 +43,7 @@ struct Sidebar: View {
                     window.openPerson = nil
                     window.openApp = nil
                 }
+                NavRow(icon: "link", title: "Connect apps", isOn: window.page == .connect) { window.page = .connect }
             }
             .padding(.horizontal, 10)
 

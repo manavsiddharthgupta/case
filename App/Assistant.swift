@@ -36,6 +36,7 @@ final class Assistant {
     private var notes: NotesStore? { noteKeeper.store }
     private let confirmations = Confirmations()
     private lazy var memory = MemoryKeeper(window: window) { [weak self] in self?.notes }
+    private lazy var connect = ConnectKeeper(window: window)
     private let keyboard = Keyboard()
     private let speech = SpeechInput()
     private lazy var panel = NotchPanel(model: model, confirmations: confirmations)
@@ -106,6 +107,7 @@ final class Assistant {
         noteKeeper.startMeaningSearch()
         startLearning()
         screenshots.start()
+        connect.start()
     }
 
     func placePanel() {
@@ -303,12 +305,15 @@ final class Assistant {
         refreshChats()
         noteKeeper.refreshReminders()
         refreshClaude()
-        switch page ?? window.page {
+        let page = page ?? window.page
+        if page != .connect { connect.leftPage() }
+        switch page {
         case .chat: noteKeeper.refreshIdeas()
         case .notes: noteKeeper.refreshNotes()
         case .meetings: refreshMeetings()
         case .reminders: break
         case .memory: memory.refresh()
+        case .connect: connect.refresh()
         }
     }
 
@@ -461,7 +466,9 @@ final class Assistant {
     }
 
     private func startAgent() async {
-        let tools = Toolbox.tools(notes: notes, meetings: meetings.store) { [weak self] confirmation in await self?.confirm(confirmation) ?? false }
+        let tools = Toolbox.tools(notes: notes, meetings: meetings.store, whatsApp: connect.whatsApp) { [weak self] confirmation in
+            await self?.confirm(confirmation) ?? false
+        }
         let server = try? ToolServer(tools: tools)
         let config = try? await server?.start()
         toolServer = server

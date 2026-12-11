@@ -5,7 +5,7 @@ import Observation
 @Observable
 public final class WindowModel {
     public enum Page: Hashable {
-        case chat, notes, reminders, meetings, memory
+        case chat, notes, reminders, meetings, memory, connect
     }
 
     public var page = Page.chat
@@ -32,6 +32,8 @@ public final class WindowModel {
     public var openApp: String?
     public var memoryDraft = ""
     public var memoryState = MemoryState.idle
+    public var builtInApps: [BuiltInAppRow] = []
+    public var whatsApp = WhatsAppLink.notConnected
     public var reminderDays: [ReminderDay] = []
     public var remindersAllowed = true
     public var vocabulary: [VocabularyEntry] = []
@@ -62,6 +64,10 @@ public final class WindowModel {
     public var onShow: (Page) -> Void = { _ in }
     public var onChangeVocabulary: ([VocabularyEntry]) -> Void = { _ in }
     public var onRetrySpeechModel: () -> Void = {}
+    public var onAllowApp: (String) -> Void = { _ in }
+    public var onConnectWhatsApp: () -> Void = {}
+    public var onCancelWhatsApp: () -> Void = {}
+    public var onDisconnectWhatsApp: () -> Void = {}
 
     public private(set) var removing: [Removal: UUID] = [:]
     var undoFor: Duration = .seconds(6)
@@ -203,6 +209,20 @@ public struct AppRow: Identifiable, Equatable {
         self.id = id
         self.name = name
         self.note = note
+    }
+}
+
+public struct BuiltInAppRow: Identifiable, Equatable {
+    public var id: String
+    public var name: String
+    public var use: String
+    public var isAllowed: Bool
+
+    public init(id: String, name: String, use: String, isAllowed: Bool) {
+        self.id = id
+        self.name = name
+        self.use = use
+        self.isAllowed = isAllowed
     }
 }
 

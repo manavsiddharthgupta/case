@@ -24,6 +24,7 @@ public struct CaseWindowView: View {
                 case .meetings: MeetingsPage(window: window)
                 case .memory:
                     if window.showsVocabulary { VocabularyPage(window: window) } else { MemoryPage(window: window) }
+                case .connect: ConnectAppsPage(window: window)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

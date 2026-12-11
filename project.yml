@@ -53,9 +53,18 @@ targets:
         com.apple.security.device.audio-input: true
         com.apple.security.personal-information.addressbook: true
         com.apple.security.personal-information.calendars: true
+    postBuildScripts:
+      - name: Build the WhatsApp helper
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/case-whatsapp
+        script: |
+          set -euo pipefail
+          "$SRCROOT/Helpers/WhatsApp/build.sh" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers/case-whatsapp"
     settings:
       base:
         PRODUCT_NAME: Case
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         PRODUCT_BUNDLE_IDENTIFIER: com.manav.case.next
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor

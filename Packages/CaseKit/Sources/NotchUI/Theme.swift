@@ -77,11 +77,11 @@ struct CaseButtonStyle: ButtonStyle {
             .foregroundStyle(foreground)
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(kind == .primary ? Theme.accent : .clear, in: Capsule())
+            .background(kind == .primary ? Theme.accent : .clear, in: Capsule(style: .circular))
             .overlay {
-                if kind != .primary { Capsule().strokeBorder(kind == .danger ? Theme.danger : Theme.line) }
+                if kind != .primary { Capsule(style: .circular).strokeBorder(kind == .danger ? Theme.danger : Theme.line) }
             }
-            .contentShape(Capsule())
+            .contentShape(Capsule(style: .circular))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 
