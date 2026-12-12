@@ -914,5 +914,17 @@ struct RenderExport {
                                                                 picture: picture))
         try render("5 during a meeting", height: 240, shown) { $0.recording = .sample }
         try render("6 a recording", Notice(.recorded, title: "saved", detail: "0:12 · On your Desktop", picture: picture))
+        func screen(_ width: CGFloat, _ height: CGFloat) throws -> NSImage {
+            try #require(ImageRenderer(content: VStack(alignment: .leading, spacing: 10) {
+                Text("Build failed").font(.system(size: 24, weight: .semibold)).foregroundStyle(.black)
+                RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.9)).frame(height: 60)
+            }.padding(24).frame(width: width, height: height, alignment: .topLeading).background(.white)).nsImage)
+        }
+        let tall = try screen(300, 600)
+        let wide = try screen(1600, 300)
+        try render("7 a tall screenshot, whole", Notice(.copied, title: "copied to your clipboard", detail: "Paste it anywhere with ⌘V",
+                                                         picture: tall))
+        try render("8 a very wide screenshot, whole", Notice(.copied, title: "copied to your clipboard", detail: "Paste it anywhere with ⌘V",
+                                                              picture: wide))
     }
 }

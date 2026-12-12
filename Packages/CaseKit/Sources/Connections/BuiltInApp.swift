@@ -1,3 +1,5 @@
+import Hands
+
 public struct BuiltInApp: Sendable, Equatable, Identifiable {
     public let id: String
     public let name: String

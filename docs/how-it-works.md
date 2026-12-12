@@ -26,7 +26,7 @@ so it never mixes with the old Case's permissions or data.
 | `Embeddings` | Qwen3-Embedding-0.6B on the Mac, through MLX |
 | `Capture` | Watches for new screenshots so they can be copied to the clipboard |
 | `Knowledge` | Memory: what Case knows about you, the people in your life and how you use your apps |
-| `Connections` | Gmail, Git, GitHub |
+| `Connections` | Apps Case connects to: the built-in ones it uses (Messages, Contacts, Reminders, Chrome) and linking WhatsApp, with its helper, its messages in memory and sending |
 | `Meetings` | Recording, transcription, speakers, notes |
 | `Hands` | Apps, files, browser, screen, iMessage, and checking and asking for permissions |
 | `Tools` | Turns features into tools Claude can call |

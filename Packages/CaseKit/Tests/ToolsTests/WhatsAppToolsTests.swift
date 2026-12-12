@@ -1,7 +1,7 @@
 import Brain
 import CaseCore
+import Connections
 import Foundation
-import Hands
 @testable import Tools
 import Testing
 

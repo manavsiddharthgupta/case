@@ -1,6 +1,6 @@
 import CaseCore
+import Connections
 import Foundation
-import Hands
 
 // Finds who the user means on WhatsApp: a person or group by name, a number, or a chat id.
 enum WhatsAppRecipients {

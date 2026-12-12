@@ -2,6 +2,7 @@ import AppKit
 import Brain
 import CaseCore
 import Cleanup
+import Connections
 import Hands
 import Input
 import Knowledge

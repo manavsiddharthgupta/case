@@ -1,7 +1,7 @@
 import Brain
 import CaseCore
+import Connections
 import Foundation
-import Hands
 
 // Reads and sends WhatsApp through Case's own link, never the WhatsApp app. Case only has messages that arrived
 // since it connected, kept in memory.

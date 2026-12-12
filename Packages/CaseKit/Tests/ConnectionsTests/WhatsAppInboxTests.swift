@@ -1,6 +1,6 @@
 import CaseCore
 import Foundation
-@testable import Hands
+@testable import Connections
 import Testing
 
 struct WhatsAppInboxTests {

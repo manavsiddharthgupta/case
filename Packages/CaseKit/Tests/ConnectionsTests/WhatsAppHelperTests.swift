@@ -1,6 +1,6 @@
 import CaseCore
 import Foundation
-@testable import Hands
+@testable import Connections
 import Testing
 
 // A stand-in for the real helper, so no test ever touches WhatsApp.

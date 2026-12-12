@@ -103,16 +103,18 @@ struct ChatCard: View {
                 HStack(spacing: 5) {
                     if last.status == .working {
                         Kbd("esc")
-                        Text("to stop")
+                        Text("to stop ·")
                     } else {
-                        Text("Tap")
+                        Text("Tap or hold")
                         Kbd("⌥⌘")
-                        Text("to follow up · hold to talk")
+                        Text("to follow up ·")
                     }
+                    Kbd("↑")
+                    Text("to hide")
                 }
                 .font(Theme.detail)
                 .foregroundStyle(Theme.faint)
-                    .padding(.leading, Theme.dot + 10)
+                .padding(.leading, Theme.dot + 10)
             }
         }
     }

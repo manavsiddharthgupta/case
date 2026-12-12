@@ -9,7 +9,7 @@ let package = Package(
     products: [
         .library(name: "CaseKit", targets: [
             "CaseCore", "Safety", "Brain", "Notes", "Embeddings", "Capture",
-            "Meetings", "Hands", "Tools", "Input", "NotchUI", "Setup", "Cleanup", "Knowledge",
+            "Meetings", "Hands", "Connections", "Tools", "Input", "NotchUI", "Setup", "Cleanup", "Knowledge",
         ]),
     ],
     dependencies: [
@@ -35,8 +35,9 @@ let package = Package(
         .target(name: "Knowledge", dependencies: ["CaseCore", "Safety", "Brain"]),
         .target(name: "Cleanup", dependencies: ["CaseCore"]),
         .target(name: "Hands", dependencies: ["CaseCore", "Safety"]),
+        .target(name: "Connections", dependencies: ["CaseCore", "Hands"]),
         .target(name: "Tools", dependencies: [
-            "CaseCore", "Brain", "Notes", "Meetings", "Hands", "Safety", "Knowledge",
+            "CaseCore", "Brain", "Notes", "Meetings", "Hands", "Connections", "Safety", "Knowledge",
         ]),
         .target(name: "Input", dependencies: ["CaseCore", "Cleanup", .product(name: "TranscribeCpp", package: "TranscribeCpp")], swiftSettings: mainActor),
         .target(name: "NotchUI", dependencies: ["CaseCore"], swiftSettings: mainActor),
@@ -47,12 +48,13 @@ let package = Package(
         .testTarget(name: "BrainTests", dependencies: ["Brain"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SafetyTests", dependencies: ["Safety"]),
         .testTarget(name: "HandsTests", dependencies: ["Hands", "CaseCore"]),
+        .testTarget(name: "ConnectionsTests", dependencies: ["Connections", "Hands", "CaseCore"]),
         .testTarget(name: "InputTests", dependencies: ["Input"]),
         .testTarget(name: "CleanupTests", dependencies: ["Cleanup"], resources: [.copy("Fixtures")]),
         .testTarget(name: "NotesTests", dependencies: ["Notes", "CaseCore"]),
         .testTarget(name: "EmbeddingsTests", dependencies: ["Embeddings", "CaseCore", "Notes"]),
         .testTarget(name: "CaptureTests", dependencies: ["Capture", "Hands"]),
-        .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands", "Notes", "Meetings", "Knowledge"]),
+        .testTarget(name: "ToolsTests", dependencies: ["Tools", "Brain", "CaseCore", "Hands", "Connections", "Notes", "Meetings", "Knowledge"]),
         .testTarget(name: "KnowledgeTests", dependencies: ["Knowledge", "CaseCore"]),
         .testTarget(name: "NotchUITests", dependencies: ["NotchUI"], swiftSettings: mainActor),
         .testTarget(name: "SetupTests", dependencies: ["Setup", "Brain", "CaseCore", "Hands", "NotchUI", "Knowledge"], swiftSettings: mainActor),

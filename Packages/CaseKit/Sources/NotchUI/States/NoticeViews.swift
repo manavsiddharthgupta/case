@@ -27,18 +27,24 @@ struct NoticeView: View {
     }
 }
 
+// The whole picture, never cropped: it keeps its own shape inside the box, framed by a border just outside it so the
+// border shows on light and dark pictures alike.
 private struct Thumbnail: View {
     var picture: NSImage
     var isVideo: Bool
 
+    private static let box = CGSize(width: 76, height: 48)
+    private static let gap: CGFloat = 2
+
     var body: some View {
         Image(nsImage: picture)
             .resizable()
-            .aspectRatio(contentMode: .fill)
-            .frame(width: 64, height: 40)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line))
+            .aspectRatio(contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
             .overlay { if isVideo { playMark } }
+            .padding(Self.gap)
+            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Theme.muted.opacity(0.7), lineWidth: 1))
+            .frame(maxWidth: Self.box.width, maxHeight: Self.box.height)
     }
 
     private var playMark: some View {

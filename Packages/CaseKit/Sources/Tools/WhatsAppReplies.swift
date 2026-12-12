@@ -1,7 +1,6 @@
 import Brain
 import CaseCore
 import Foundation
-import Hands
 import Knowledge
 
 // Writes the WhatsApp message the user means, from what they say in their own words on a card. Claude reads the

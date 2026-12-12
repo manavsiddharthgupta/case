@@ -1,6 +1,6 @@
 import CaseCore
 import Foundation
-@testable import Hands
+@testable import Connections
 import Testing
 
 // A fake helper that acts like the real one: it links at once, sends unless the text says "fail", answers contacts,

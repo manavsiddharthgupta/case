@@ -1,5 +1,6 @@
 import Brain
 import CaseCore
+import Connections
 import Foundation
 import Hands
 import Meetings

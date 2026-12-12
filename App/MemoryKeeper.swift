@@ -1,4 +1,5 @@
 import CaseCore
+import Connections
 import Foundation
 import Hands
 import Knowledge

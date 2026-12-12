@@ -125,10 +125,15 @@ private struct ReplyField: View {
             .padding(.vertical, 8)
             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.accent.opacity(0.6)))
+            // ↑ only hides the card while the box is empty; once something's typed it moves the cursor.
             HStack(spacing: 5) {
-                Text("Case writes it your way and sends it ·")
-                Kbd("esc")
-                Text("to go back")
+                Text("Case writes it your way and sends it" + (draft.isEmpty ? " ·" : ""))
+                Group {
+                    Kbd("↑")
+                    Text("to hide")
+                }
+                .opacity(draft.isEmpty ? 1 : 0)
+                .accessibilityHidden(!draft.isEmpty)
             }
             .font(Theme.detail)
             .foregroundStyle(Theme.faint)
