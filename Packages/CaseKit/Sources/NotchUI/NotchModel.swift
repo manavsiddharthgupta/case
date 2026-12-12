@@ -59,6 +59,8 @@ public final class NotchModel {
     public var onOpenMeetingNotes: (String) -> Void = { _ in }
     public var messageCard: IncomingMessage?
     public var isMessageCardHidden = false
+    // A message that came in while the notch is open on a chat, shown under the answer instead of as a card.
+    public var messageInChat: IncomingMessage?
     // The message on the card the user was looking at when they started talking or typing: what they say next may be
     // their reply to it. It's shown as a quote above what they say, and handed to the chat once.
     public var replyingTo: WhatsAppMessage?

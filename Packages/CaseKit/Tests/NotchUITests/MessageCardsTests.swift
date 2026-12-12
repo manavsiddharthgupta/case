@@ -7,6 +7,7 @@ import Testing
 final class MessageCardsWorld {
     let model = NotchModel()
     var free = true
+    var fits = false
     var now = Date(timeIntervalSince1970: 1_765_500_000)
 
     lazy var cards: MessageCards = {
@@ -14,11 +15,27 @@ final class MessageCardsWorld {
         timing.checkFreeEvery = .milliseconds(20)
         timing.retellAgeEvery = .milliseconds(30)
         let start = now
-        return MessageCards(model: model, timing: timing, now: { [weak self] in self?.now ?? start }) { [weak self] in self?.free ?? false }
+        return MessageCards(model: model, timing: timing, now: { [weak self] in self?.now ?? start }) { [weak self] in
+            self?.free ?? false
+        } fitsInChat: { [weak self] in
+            self?.fits ?? false
+        }
     }()
 
     func message(_ id: String, chat: String = "priya@s.whatsapp.net", text: String = "Reached?", mine: Bool = false) -> WhatsAppMessage {
         WhatsAppMessage(id: id, chat: chat, chatName: "Priya", sender: chat, senderName: "Priya", fromMe: mine, text: text, time: now - 5)
+    }
+
+    // The notch is open on a finished answer: not free for a card, but room for a line under the chat.
+    func chatOpen() {
+        free = false
+        fits = true
+    }
+
+    // The user is typing, or Case is answering: neither a card nor a line.
+    func busy() {
+        free = false
+        fits = false
     }
 
     func until(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
@@ -123,14 +140,14 @@ struct MessageCardsTests {
         world.cards.receive(world.message("2", chat: "b"))
         world.free = false
         world.cards.stepAside()
-        world.cards.replied(in: "nope")
-        world.cards.replied(in: "a")
+        world.cards.replied(in: "nope", upTo: world.now)
+        world.cards.replied(in: "a", upTo: world.now)
         world.free = true
         await world.until { card?.id == "2" }
         #expect(card?.waiting == 0, "only b is left")
-        world.cards.replied(in: "b")
+        world.cards.replied(in: "b", upTo: world.now)
         #expect(card == nil)
-        world.cards.replied(in: "b")
+        world.cards.replied(in: "b", upTo: world.now)
     }
 
     @Test func aHiddenOrWaitingCardIsntHandedToTheChat() {
@@ -149,6 +166,129 @@ struct MessageCardsTests {
         _ = world.cards.hide()
         world.cards.removeAll()
         #expect(card == nil && !world.model.isMessageCardHidden && world.model.hiddenChat == nil)
+    }
+
+    // MARK: A message while the chat is open
+
+    private var line: IncomingMessage? { world.model.messageInChat }
+
+    @Test func aMessageWhileTheChatIsOpenShowsUnderIt() {
+        world.chatOpen()
+        world.cards.receive(world.message("1", text: "ok where are you"))
+        #expect(line?.sender == "Priya" && line?.text == "ok where are you" && card == nil)
+        #expect(!world.cards.isShown, "Esc closes the chat, not the line")
+    }
+
+    @Test func replyingBackAndForthFromTheOpenChat() throws {
+        world.cards.receive(world.message("1", text: "Reached?"))
+        world.busy()
+        let first = try #require(world.cards.stepAside())
+        #expect(first.id == "1")
+        world.cards.replied(in: first.chat, upTo: first.time)
+        world.chatOpen()
+        world.now += 30
+        world.cards.receive(world.message("2", text: "ok where are you"))
+        #expect(line?.id == "2", "her answer shows under the chat, not behind it")
+        world.busy()
+        let second = try #require(world.cards.stepAside())
+        #expect(second.id == "2" && line == nil, "⌥⌘ quotes the line like it quotes a card")
+        world.cards.replied(in: second.chat, upTo: second.time)
+        world.chatOpen()
+        world.now += 30
+        world.cards.receive(world.message("3", text: "ok"))
+        #expect(world.cards.stepAside()?.id == "3", "and again")
+    }
+
+    @Test func aLineWaitsWhileCaseAnswersOrTheUserTypes() async {
+        world.busy()
+        world.cards.receive(world.message("1"))
+        #expect(line == nil && card == nil)
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(line == nil && card == nil, "nothing jumps in mid-answer")
+        world.fits = true
+        await world.until { line?.id == "1" }
+        world.fits = false
+        await world.until { line == nil }
+        #expect(card == nil)
+    }
+
+    @Test func aLineNotRepliedToComesBackAfterAnUnrelatedQuestion() async {
+        world.chatOpen()
+        world.cards.receive(world.message("1"))
+        world.busy()
+        #expect(world.cards.stepAside()?.id == "1")
+        try? await Task.sleep(for: .milliseconds(60))
+        #expect(line == nil)
+        world.fits = true
+        await world.until { line?.id == "1" }
+    }
+
+    @Test func closingTheChatTurnsTheLineIntoACard() async {
+        world.chatOpen()
+        world.cards.receive(world.message("1"))
+        #expect(line != nil)
+        world.fits = false
+        world.free = true
+        await world.until { card?.id == "1" }
+        #expect(line == nil, "never both")
+    }
+
+    @Test func aLineHiddenWithTheChatComesBackUnderIt() {
+        world.chatOpen()
+        world.cards.receive(world.message("1"))
+        #expect(!world.cards.hide())
+        #expect(world.cards.bringBack(), "the chat came back first, so the line goes under it")
+        #expect(line?.id == "1" && card == nil)
+    }
+
+    @Test func upTucksTheLineAwayWithTheChat() async {
+        world.chatOpen()
+        world.cards.receive(world.message("1"))
+        #expect(!world.cards.hide(), "↑ still hides the chat too")
+        #expect(line == nil && world.model.isMessageCardHidden && world.model.hiddenChat == .message)
+        world.fits = false
+        world.free = true
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(card == nil, "it doesn't pop back out once the chat is hidden")
+        #expect(world.cards.bringBack())
+        #expect(card?.id == "1")
+    }
+
+    @Test func aMessageThatCameWhileReplyingIsntSwallowedByTheReply() async throws {
+        world.cards.receive(world.message("1", text: "Reached?"))
+        world.busy()
+        let quoted = try #require(world.cards.stepAside())
+        world.now += 20
+        world.cards.receive(world.message("2", text: "Also bring milk"))
+        world.cards.replied(in: quoted.chat, upTo: quoted.time)
+        world.chatOpen()
+        await world.until { line?.id == "2" }
+    }
+
+    @Test func otherChatsWaitingShowOnTheLine() {
+        world.chatOpen()
+        world.cards.receive(world.message("1", chat: "a"))
+        world.cards.receive(world.message("2", chat: "b"))
+        #expect(line?.id == "1" && line?.waiting == 1 && line?.context.hasSuffix("1 more") == true)
+        world.cards.replied(in: "a", upTo: world.now)
+        #expect(line?.id == "2" && line?.waiting == 0)
+    }
+
+    @Test func aReplyFromThePhoneOrUnlinkingClearsTheLine() {
+        world.chatOpen()
+        world.cards.receive(world.message("1"))
+        world.cards.receive(world.message("2", text: "coming", mine: true))
+        #expect(line == nil)
+        world.cards.receive(world.message("3", chat: "a"))
+        world.cards.removeAll()
+        #expect(line == nil && card == nil)
+    }
+
+    @Test func theLinesTimeMovesOnToo() async {
+        world.chatOpen()
+        world.cards.receive(world.message("1"))
+        world.now += 3 * 60
+        await world.until { line?.time == "3 min" }
     }
 
     @Test func noCardMeansNoKeys() {

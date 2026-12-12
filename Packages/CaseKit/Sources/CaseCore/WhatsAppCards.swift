@@ -23,16 +23,17 @@ public struct WhatsAppCards: Sendable, Equatable {
     public var current: Card? { cards.first }
     public var waitingBehind: Int { max(cards.count - 1, 0) }
 
+    // Every chat and group the user hasn't muted, as their phone shows them.
     public static func wantsCard(_ message: WhatsAppMessage, at now: Date) -> Bool {
-        guard !message.fromMe, !message.muted, now.timeIntervalSince(message.time) <= freshFor else { return false }
-        return !message.isGroup || message.mentionsMe || message.repliesToMe
+        !message.fromMe && !message.muted && now.timeIntervalSince(message.time) <= freshFor
     }
 
-    // What changed for the user. A message they sent themselves, from Case or any device, closes that chat's card.
+    // What changed for the user. A message they sent from another device closes that chat's card, unless the card's
+    // message came after it.
     @discardableResult
     public mutating func receive(_ message: WhatsAppMessage, at now: Date) -> Bool {
         if message.fromMe {
-            guard let index = index(of: message.chat) else { return false }
+            guard let index = index(of: message.chat), cards[index].message.time <= message.time else { return false }
             cards.remove(at: index)
             return true
         }
@@ -48,6 +49,14 @@ public struct WhatsAppCards: Sendable, Equatable {
 
     public mutating func dismiss(_ chat: String) {
         if let index = index(of: chat) { cards.remove(at: index) }
+    }
+
+    // A reply went to the chat: its card goes, unless its message is newer than what the user was answering.
+    @discardableResult
+    public mutating func answered(_ chat: String, upTo time: Date) -> Bool {
+        guard let index = index(of: chat), cards[index].message.time <= time else { return false }
+        cards.remove(at: index)
+        return true
     }
 
     public mutating func removeAll() {

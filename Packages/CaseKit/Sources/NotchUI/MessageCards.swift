@@ -1,9 +1,10 @@
 import CaseCore
 import Foundation
 
-// Shows new messages as a heads-up card in the notch, one at a time, when the notch is free. The user replies from the
-// chat: tapping or holding ⌥⌘ while a card shows hands its message to the chat. A card stays until the user dismisses it
-// (Esc) or replies; ↑ tucks it behind a dot until ⌥⌘ is tapped.
+// Shows new messages one at a time: as a heads-up card when the notch is free, or as a line under the chat when the notch is
+// open on a finished answer. The user replies from the chat: tapping or holding ⌥⌘ while either shows hands its message to
+// the chat. A message stays until the user dismisses it (Esc on the card) or replies; ↑ tucks the card behind a dot until
+// ⌥⌘ is tapped. When the chat closes, a line not replied to becomes a card.
 @MainActor
 public final class MessageCards {
     public struct Timing {
@@ -16,17 +17,20 @@ public final class MessageCards {
     private let model: NotchModel
     private let timing: Timing
     private let isFree: () -> Bool
+    private let fitsInChat: () -> Bool
     private let now: () -> Date
     private(set) var cards = WhatsAppCards()
     private var isHidden = false
     private var waiting: Task<Void, Never>?
     private var ageing: Task<Void, Never>?
 
-    public init(model: NotchModel, timing: Timing = Timing(), now: @escaping () -> Date = { .now }, isFree: @escaping () -> Bool) {
+    public init(model: NotchModel, timing: Timing = Timing(), now: @escaping () -> Date = { .now }, isFree: @escaping () -> Bool,
+                fitsInChat: @escaping () -> Bool = { false }) {
         self.model = model
         self.timing = timing
         self.now = now
         self.isFree = isFree
+        self.fitsInChat = fitsInChat
     }
 
     // MARK: Messages
@@ -46,6 +50,7 @@ public final class MessageCards {
     // MARK: Keys
 
     public var isShown: Bool { model.messageCard != nil }
+    var isInChat: Bool { model.messageInChat != nil }
 
     public func dismiss() {
         guard let card = cards.current else { return }
@@ -53,12 +58,13 @@ public final class MessageCards {
         refresh()
     }
 
-    // ↑: the card waits behind a dot.
+    // ↑: the message waits behind a dot. Returns whether that's all ↑ does: a line under the chat goes with the chat.
     public func hide() -> Bool {
-        guard isShown else { return false }
+        guard isShown || isInChat else { return false }
+        let wasCard = isShown
         isHidden = true
         refresh()
-        return true
+        return wasCard
     }
 
     // ⌥⌘ tap: a hidden card comes back first.
@@ -69,55 +75,68 @@ public final class MessageCards {
         return true
     }
 
-    // The user started a chat: the card makes way, and comes back once the notch is free again unless they replied.
-    // Returns the message the user was looking at, so the chat knows what a reply is to.
+    // The user started talking or typing: the message they were looking at makes way, and comes back once the notch is
+    // free again unless they replied. Returns it, so the chat knows what a reply is to.
     @discardableResult
     public func stepAside() -> WhatsAppMessage? {
-        guard isShown, let card = cards.current else { return nil }
-        model.messageCard = nil
-        waitForFreeNotch()
+        guard isShown || isInChat, let card = cards.current else { return nil }
+        show(nil)
+        watch()
         return card.message
     }
 
-    // Case sent a reply in that chat from the chat: its card is answered.
-    public func replied(in chat: String) {
-        cards.dismiss(chat)
+    // Case sent a reply in that chat: its message is answered, unless a newer one came in meanwhile.
+    public func replied(in chat: String, upTo time: Date) {
+        guard cards.answered(chat, upTo: time) else { return }
         refresh()
     }
 
     // MARK: Showing
 
+    private enum Place: Equatable {
+        case card, chat
+    }
+
     private func refresh() {
         if cards.current == nil { isHidden = false }
         model.isMessageCardHidden = isHidden
-        guard let card = cards.current, !isHidden else {
-            model.messageCard = nil
-            return
-        }
-        guard isShown || isFree() else { return waitForFreeNotch() }
-        model.messageCard = IncomingMessage(card, waiting: cards.waitingBehind, now: now())
-        retellAgeWhileShown()
+        guard let card = cards.current, !isHidden else { return show(nil) }
+        let place: Place? = isShown || isFree() ? .card : fitsInChat() ? .chat : nil
+        let message = IncomingMessage(card, waiting: cards.waitingBehind, now: now())
+        show(place.map { ($0, message) })
+        if place != .card { watch() }
+        if place != nil { retellAgeWhileShown() }
     }
 
-    // "now" becomes "5 min" on a card left showing.
+    private func show(_ shown: (place: Place, message: IncomingMessage)?) {
+        let card = shown?.place == .card ? shown?.message : nil
+        let line = shown?.place == .chat ? shown?.message : nil
+        if model.messageCard != card { model.messageCard = card }
+        if model.messageInChat != line { model.messageInChat = line }
+    }
+
+    // "now" becomes "5 min" on a message left showing.
     private func retellAgeWhileShown() {
         guard ageing == nil else { return }
         ageing = Task { [weak self, timing] in
-            while let self, !Task.isCancelled, self.isShown {
+            while let self, !Task.isCancelled, self.isShown || self.isInChat {
                 try? await Task.sleep(for: timing.retellAgeEvery)
-                guard let card = self.cards.current, let shown = self.model.messageCard, shown.id == card.message.id else { continue }
-                self.model.messageCard?.time = IncomingMessage.age(of: card.message.time, now: self.now())
+                guard let card = self.cards.current else { continue }
+                let time = IncomingMessage.age(of: card.message.time, now: self.now())
+                if self.model.messageCard?.id == card.message.id { self.model.messageCard?.time = time }
+                if self.model.messageInChat?.id == card.message.id { self.model.messageInChat?.time = time }
             }
             self?.ageing = nil
         }
     }
 
-    private func waitForFreeNotch() {
+    // A message not on a card keeps checking for its place: a card once the notch is free, a line while the chat has room.
+    private func watch() {
         guard waiting == nil else { return }
         waiting = Task { [weak self, timing] in
             while let self, !Task.isCancelled, !self.isShown, self.cards.current != nil, !self.isHidden {
                 try? await Task.sleep(for: timing.checkFreeEvery)
-                if self.isFree() { self.refresh() }
+                if self.isFree() || self.fitsInChat() != self.isInChat { self.refresh() }
             }
             self?.waiting = nil
         }

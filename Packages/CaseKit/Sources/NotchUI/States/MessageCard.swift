@@ -45,21 +45,56 @@ struct MessageCard: View {
                     .lineSpacing(3)
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 5) {
-                    Text("Tap or hold")
-                    Kbd("⌥⌘")
-                    Text("to reply ·")
-                    Kbd("↑")
-                    Text("to hide")
-                }
-                .font(Theme.detail)
-                .foregroundStyle(Theme.faint)
-                .lineLimit(1)
+                ReplyKeys()
             }
             .padding(.leading, Theme.dot + 10)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(message.app) message from \(message.sender)")
+    }
+}
+
+// A message that came in while the chat is open, under the answer in place of the chat's keys.
+struct MessageInChat: View {
+    var message: IncomingMessage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider().overlay(Theme.line).padding(.bottom, 2)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                StatusDot(color: Theme.accent)
+                Text(message.sender).font(Theme.reading).foregroundStyle(Theme.ink).lineLimit(1)
+                Spacer(minLength: 12)
+                Text(message.context).font(Theme.detail).foregroundStyle(Theme.faint).lineLimit(1)
+            }
+            Text(message.text)
+                .font(Theme.reading)
+                .foregroundStyle(Theme.readingInk)
+                .lineSpacing(3)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, Theme.dot + 10)
+            ReplyKeys()
+                .padding(.leading, Theme.dot + 10)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(message.app) message from \(message.sender)")
+    }
+}
+
+// How to answer a message that's showing.
+private struct ReplyKeys: View {
+    var body: some View {
+        HStack(spacing: 5) {
+            Text("Tap or hold")
+            Kbd("⌥⌘")
+            Text("to reply ·")
+            Kbd("↑")
+            Text("to hide")
+        }
+        .font(Theme.detail)
+        .foregroundStyle(Theme.faint)
+        .lineLimit(1)
     }
 }
 

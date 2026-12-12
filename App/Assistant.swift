@@ -28,6 +28,8 @@ final class Assistant {
     private var continuing: ChatLog.Chat?
     // The answer being written now, so approvals and what came of its steps show in it and are logged in its turn.
     private var beingAnswered: (exchange: String, turn: ActivityLog.Turn)?
+    // What the latest question could be a reply to: the quoted message, or else whatever came before it was asked.
+    private var replyReach: (quoted: WhatsAppMessage?, askedAt: Date) = (nil, .distantPast)
     private let chats = ChatStore()
     private var memoryChanged = false
     private var installingParakeet = false
@@ -148,12 +150,16 @@ final class Assistant {
 
     // MARK: WhatsApp cards
 
-    // New WhatsApp messages show as heads-up cards when the notch is free; the user replies from the chat.
+    // New WhatsApp messages show as heads-up cards when the notch is free, or under a finished answer while the chat is
+    // open; the user replies from the chat.
     private func makeWhatsAppCards() -> MessageCards {
         let whatsApp = connect.whatsApp
         let cards = MessageCards(model: model) { [unowned self] in
             model.mode == .resting && confirmations.current == nil && model.meetingNotes == nil && model.recording == nil
                 && model.offer == nil && !model.isOnboarding
+        } fitsInChat: { [unowned self] in
+            model.mode == .conversation && !model.isOnboarding && confirmations.current == nil && model.chatHint == nil
+                && model.exchanges.last.map { $0.status != .working } == true
         }
         whatsApp.onMessage = { [weak cards] in cards?.receive($0) }
         whatsApp.onUnlinked = { [weak cards] in cards?.removeAll() }
@@ -327,9 +333,13 @@ final class Assistant {
         return await asking()
     }
 
-    // What came of a step shows on it, like "WhatsApp · sent to Mom". A reply sent answers that chat's card.
+    // What came of a step shows on it, like "WhatsApp · sent to Mom". A reply sent answers that chat's card, but not a
+    // message that came in after what the user was replying to.
     private func show(_ outcome: StepOutcome, on step: String?) {
-        if let chat = outcome.answeredChat { whatsAppCards.replied(in: chat) }
+        if let chat = outcome.answeredChat {
+            let quoted = replyReach.quoted.flatMap { $0.chat == chat ? $0.time : nil }
+            whatsAppCards.replied(in: chat, upTo: quoted ?? replyReach.askedAt)
+        }
         guard let answer = beingAnswered else { return }
         update(answer.exchange) { $0.record(outcome, on: step) }
         saveChat()
@@ -748,11 +758,13 @@ final class Assistant {
         }
     }
 
+    // A hidden card comes back first; a message hidden together with the chat comes back with it, under the answer.
     private func bringBackChat() -> Bool {
-        if whatsAppCards.bringBack() { return true }
         let wasHidden = model.hidden != nil
+        if !wasHidden, whatsAppCards.bringBack() { return true }
         forgetIfQuiet()
-        guard let shown = model.bringBack() else { return wasHidden }
+        guard let shown = model.bringBack() else { return whatsAppCards.bringBack() || wasHidden }
+        _ = whatsAppCards.bringBack()
         lastActive = .now
         if shown == .typing { panel.takeKeyboard() }
         if let last = model.exchanges.last, last.status != .working { hideLater(last.id) }
@@ -798,6 +810,7 @@ final class Assistant {
         Control.resume()
         let replyingTo = inNotch ? model.replyingTo : nil
         model.replyingTo = nil
+        replyReach = (replyingTo, .now)
         var asked = Exchange(question: question)
         asked.source = source
         asked.repliesTo = replyingTo.map(QuotedMessage.init)

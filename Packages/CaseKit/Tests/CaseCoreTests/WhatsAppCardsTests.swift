@@ -11,14 +11,20 @@ struct WhatsAppCardsTests {
                         repliesToMe: replies, text: text, time: now - secondsAgo, muted: muted)
     }
 
-    @Test func directMessagesMakeACardButNotEverything() {
+    @Test func everyChatAndGroupMakesACardButNotEverything() {
         #expect(WhatsAppCards.wantsCard(message("1"), at: now))
+        #expect(WhatsAppCards.wantsCard(message("1", group: true), at: now), "any group message, like the phone shows")
+        #expect(WhatsAppCards.wantsCard(message("1", group: true, mentions: true), at: now))
         #expect(!WhatsAppCards.wantsCard(message("1", mine: true), at: now), "the user's own")
+        #expect(!WhatsAppCards.wantsCard(message("1", group: true, mine: true), at: now), "the user's own in a group")
         #expect(!WhatsAppCards.wantsCard(message("1", muted: true), at: now), "muted chats")
-        #expect(!WhatsAppCards.wantsCard(message("1", group: true), at: now), "group chatter")
-        #expect(WhatsAppCards.wantsCard(message("1", group: true, mentions: true), at: now), "unless they're mentioned")
-        #expect(WhatsAppCards.wantsCard(message("1", group: true, replies: true), at: now), "or someone replied to them")
-        #expect(!WhatsAppCards.wantsCard(message("1", group: true, mentions: true, muted: true), at: now), "a muted group even then")
+        #expect(!WhatsAppCards.wantsCard(message("1", group: true, mentions: true, muted: true), at: now), "a muted group even when mentioned")
+    }
+
+    @Test func aBusyGroupKeepsOneCard() {
+        var cards = WhatsAppCards()
+        for i in 0..<50 { cards.receive(message("\(i)", chat: "family@g.us", text: "line \(i)", secondsAgo: Double(100 - i), group: true), at: now) }
+        #expect(cards.cards.count == 1 && cards.current?.message.text == "line 49", "the newest line, not fifty cards")
     }
 
     @Test func oldMessagesFromAReconnectDontMakeCards() {
@@ -56,12 +62,33 @@ struct WhatsAppCardsTests {
         #expect(!changedNothing, "a reply in a chat with no card changes nothing")
     }
 
-    // A reply Case sent from the chat comes back from WhatsApp as the user's own, and closes the card like any other.
-    @Test func aReplySentFromTheChatClosesItsCard() {
+    @Test func aReplyFromAnotherDeviceClosesItsCard() {
         var cards = WhatsAppCards()
         cards.receive(message("1"), at: now)
         let changed = cards.receive(message("echo", text: "On my way", mine: true), at: now)
-        #expect(changed && cards.current == nil)
+        #expect(changed && cards.current == nil, "sent the same second still counts")
+    }
+
+    @Test func anOlderReplyArrivingLateLeavesANewerMessage() {
+        var cards = WhatsAppCards()
+        cards.receive(message("2", text: "Also bring milk", secondsAgo: 5), at: now)
+        let changed = cards.receive(message("echo", text: "On my way", secondsAgo: 20, mine: true), at: now)
+        #expect(!changed && cards.current?.message.id == "2", "the user hasn't answered the milk yet")
+    }
+
+    @Test func aReplyFromCaseAnswersOnlyWhatCameBeforeIt() {
+        var cards = WhatsAppCards()
+        cards.receive(message("1", chat: "a", secondsAgo: 30), at: now)
+        cards.receive(message("2", chat: "b", secondsAgo: 30), at: now)
+        let answeredA = cards.answered("a", upTo: now - 30)
+        #expect(answeredA, "the message the user replied to")
+        #expect(cards.cards.map(\.id) == ["b"])
+        cards.receive(message("3", chat: "b", text: "Wait, which one?", secondsAgo: 5), at: now)
+        let answeredB = cards.answered("b", upTo: now - 30)
+        #expect(!answeredB, "it came in while the user was replying")
+        #expect(cards.current?.message.id == "3")
+        let answeredNothing = cards.answered("nope", upTo: now)
+        #expect(!answeredNothing)
     }
 
     @Test func dismissingAndForgetting() {

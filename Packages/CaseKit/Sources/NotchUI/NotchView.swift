@@ -79,6 +79,7 @@ struct NotchView: View {
         .animation(Theme.motion, value: model.hidden)
         .animation(Theme.motion, value: model.messageCard?.id)
         .animation(Theme.motion, value: model.isMessageCardHidden)
+        .animation(Theme.motion, value: model.messageInChat?.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
     }

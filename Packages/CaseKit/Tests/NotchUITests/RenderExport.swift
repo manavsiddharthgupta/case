@@ -225,6 +225,30 @@ struct RenderExport {
         group.mode = .typing
         group.draft = "check hotel prices in Hampi for Saturday and tell him"
         try saveDrawn(notch(group, height: 180), "11 a long group message, cut to one line")
+        func replied(_ line: IncomingMessage) -> NotchModel {
+            let model = chat("say I'm on my way") {
+                $0.repliesTo = QuotedMessage(mom)
+                sent("t1", to: "Mom")(&$0)
+                $0.append("Done, told her you're on your way.")
+                $0.status = .done
+            }
+            model.messageInChat = line
+            return model
+        }
+        try saveDrawn(notch(replied(IncomingMessage(id: "2", app: "WhatsApp", sender: "Mom", text: "ok where are you", time: "now")), height: 320),
+                      "12 her answer comes in while the chat is open")
+        try saveDrawn(notch(replied(IncomingMessage(id: "3", app: "WhatsApp", sender: "Rahul Verma", group: "Hampi trip",
+                                                    text: "Okay so for Saturday: the train is at 6:40 from Yeshwantpur, so leave home by 5:45. "
+                                                        + "Rahul is bringing the tent and the stove, Priya has the snacks",
+                                                    time: "2 min", waiting: 1)), height: 340),
+                      "12b a long group message with another waiting")
+        let again = NotchModel()
+        again.exchanges = replied(IncomingMessage(id: "2", app: "WhatsApp", sender: "Mom", text: "", time: "now")).exchanges
+        again.replyingTo = WhatsAppMessage(id: "m2", chat: "mom@s.whatsapp.net", chatName: "Mom", sender: "mom@s.whatsapp.net", senderName: "Mom",
+                                           text: "ok where are you", time: .now)
+        again.mode = .typing
+        again.draft = "say 10 min away, near the metro"
+        try saveDrawn(notch(again, height: 320), "12c ⌥⌘ quotes it, reply again")
         // A chat saved and opened again in the window, through the same file the app writes.
         let folder = FileManager.default.temporaryDirectory.appending(path: "chats-\(UUID().uuidString)", directoryHint: .isDirectory)
         let reopened = chat("say I'm on my way") {

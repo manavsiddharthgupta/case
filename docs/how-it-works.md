@@ -238,11 +238,15 @@ Claude finds files with `files_find` (Spotlight, names only, at most 10), then o
   Claude asks which. A number without a country code takes the user's own. The activity log keeps who a WhatsApp
   tool was used for, but never the messages it read or the text it sent.
 - **WhatsApp cards in the notch:** a new message gets a heads-up card (`MessageCards`, the queue in `WhatsAppCards`)
-  when it's from a person, or from a group that mentions the user or replies to them; not from muted chats, the
-  user's own messages, or anything older than 5 minutes (what WhatsApp hands over on reconnecting). One card per
-  chat, the oldest first, with "N more" for the others. It waits while the notch is busy (a chat, a recording, an
-  approval, meeting notes) and stays until Esc; ↑ tucks it behind an amber dot that ⌥⌘ brings back, before a hidden
-  chat. The card has no box of its own: its line says "Tap or hold ⌥⌘ to reply · ↑ to hide" (no suggestion, so a
+  for any chat or group, like the phone shows; not from muted chats, the user's own messages, or anything older
+  than 5 minutes (what WhatsApp hands over on reconnecting). One card per chat, so a busy group keeps one card with
+  its newest line, the oldest chat first, with "N more" for the others. It waits while the notch is busy (a
+  recording, an approval, meeting notes) and stays until Esc; ↑ tucks it behind an amber dot that ⌥⌘ brings back,
+  before a hidden chat. While the notch is open on a finished answer, the message shows under it instead, in place of
+  the chat's keys (`MessageInChat`, `NotchModel.messageInChat`): sender, "WhatsApp · now", up to two lines, and
+  "Tap or hold ⌥⌘ to reply · ↑ to hide". So the user can reply, see the answer, and reply again without closing the
+  chat. It waits while Case answers, the user types, or a hint or approval shows; closing the chat turns it into a
+  card, and ↑ hides it behind the dot with the chat. The card has no box of its own: its line says "Tap or hold ⌥⌘ to reply · ↑ to hide" (no suggestion, so a
   message goes to Claude only when the user replies). Tapping or holding ⌥⌘ while it shows hands its message to the
   chat (`NotchModel.replyingTo`, then `WhatsAppTools.replyContext` with the chat's id), once, so Claude knows what
   "tell her I'm stuck in traffic" is a reply to and sends it with `whatsapp_send`, and only if what the user said is
@@ -251,7 +255,8 @@ Claude finds files with `files_find` (Spotlight, names only, at most 10), then o
   chat). A card hidden with ↑ or still waiting isn't handed over; Esc, saying nothing, or closing the chat drops it.
   What came of a send shows as a quiet step line, "✓ WhatsApp · sent to Mom", or a red "× WhatsApp · couldn't send
   to Priya" (`StepLine`), with Claude's own words under it. A reply sent from the chat, or from the phone, closes
-  that chat's card; the card's "now" turns into minutes while it shows.
+  that chat's card, but not a message that came in after what the user was replying to (`WhatsAppCards.answered`:
+  up to the quoted message, or up to when the question was asked); the card's "now" turns into minutes while it shows.
   Nothing on a card is logged or learned from, and unlinking clears them all. Memory → Apps has a WhatsApp note once
   it's connected.
 - **Hints in the chat:** a short line like "Didn't catch that. Hold ⌥⌘ while you speak." shows in place of the chat's
