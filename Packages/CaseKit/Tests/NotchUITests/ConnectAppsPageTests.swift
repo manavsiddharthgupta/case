@@ -83,7 +83,7 @@ struct QRCodeTests {
     }
 
     @Test func tooMuchTextMakesNoCode() {
-        #expect(QRCode.image(String(repeating: "x", count: 5_000)) == nil, "the page then keeps showing Getting a code…")
+        #expect(QRCode.image(String(repeating: "x", count: 5_000)) == nil, "the page then keeps showing Getting a code")
     }
 }
 

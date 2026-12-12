@@ -76,6 +76,8 @@ public final class NotchModel {
     public var onSetup: (SetupButton) -> Void = { _ in }
     public var lookUpFile: (String) -> FileLookup = { _ in .notAFile }
     public var onOpenFile: (URL) -> Void = { _ in }
+    // A page of the window, like Reminders, from a card in an answer.
+    public var onOpenPage: (WindowModel.Page) -> Void = { _ in }
 
     public init() {}
 
@@ -177,12 +179,16 @@ public struct Exchange: Equatable, Identifiable {
             known.app = step.app
             known.label = step.label
             known.input = step.input
+            known.summary = step.summary
+            known.count = step.count
+            known.card = step.card
         }) else { return parts.append(.step(step)) }
     }
 
-    public mutating func finish(_ id: String, failed: Bool) {
+    public mutating func finish(_ id: String, failed: Bool, sites: [String] = []) {
         change(id) { step in
             if step.state == .running { step.state = failed ? .failed : .done }
+            if !sites.isEmpty { step.sites = sites }
         }
     }
 
@@ -203,12 +209,24 @@ public struct Exchange: Equatable, Identifiable {
         }
     }
 
-    public mutating func record(_ outcome: StepOutcome, on id: String) {
+    // What a tool said came of its step. Without an id it's the step running that hasn't said yet: a tool says it from
+    // inside its own call.
+    public mutating func record(_ outcome: StepOutcome, on id: String?) {
+        let id = id ?? parts.steps.last(where: { $0.state == .running && $0.outcome == nil })?.id ?? "outcome-" + UUID().uuidString
         if !change(id, { step in
             step.outcome = outcome.words
             if outcome.failed { step.state = .failed }
         }) {
             parts.append(.step(Step(id: id, name: "", label: outcome.words, state: outcome.failed ? .failed : .done, outcome: outcome.words)))
+        }
+    }
+
+    // The answer stopped or failed: steps that never heard back didn't finish.
+    public mutating func stopSteps() {
+        parts = parts.map { part in
+            guard case .step(var step) = part, step.state == .running else { return part }
+            step.state = .failed
+            return .step(step)
         }
     }
 
@@ -230,11 +248,11 @@ extension Exchange {
         repliesTo = turn.repliesTo
         // A saved turn is never live: nothing in it is still running or waiting for an answer.
         parts = turn.parts.map { part in
-            guard case .step(var step) = part else { return part }
-            if step.state == .running { step.state = .failed }
-            if step.approval?.decision == .waiting { step.approval?.decision = .cancelled }
+            guard case .step(var step) = part, step.approval?.decision == .waiting else { return part }
+            step.approval?.decision = .cancelled
             return .step(step)
         }
+        stopSteps()
         used = turn.used
         status = switch turn.status {
         case .done: .done

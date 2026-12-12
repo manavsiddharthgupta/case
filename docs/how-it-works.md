@@ -280,6 +280,20 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   (`QuotedMessage`) and the notes and people Case used. The notch and the window draw these same parts, live or
   reopened, so they look alike. Approvals and outcomes find their step by the id Claude Code sends with each tool
   call (`ToolCallContext`), never by guessing. An answer cut short by a new chat is still saved, as stopped.
+- **Steps read by app** (`AnswerItem`, `StepGroup`, `StepLine`): every step line has one shape, "✓ Web · searched
+  “Mysuru train”", and only its mark changes: an amber pulse while it runs, ✓ once done, a red × when it didn't work.
+  The words stay the same apart from the tense ("searching “Mysuru train”" while it runs, `Toolbox.label`; "searched"
+  once done, `Toolbox.summary`), and long words wrap to two lines. Steps next to each other in the same app share a
+  line: one step says what it did and has nothing to open; several are counted ("Web · 2 searches ›", "WhatsApp · sent
+  1 message, 1 didn't send", from `Toolbox.count`) and open on a click to show each one in its own words. Steps
+  counted with the same words are counted together ("2 steps"). Words between steps split them, and a step on the
+  screen is in the app it acted in, or "Your Mac". Groups never open by themselves. Only one thing pulses at a time:
+  the question's dot stays grey, and "● Thinking", or the step running now, carries the pulse.
+- No "…" after anything that's working ("Thinking", "Listening", "Starting", "Writing notes"…); only text cut short
+  to fit ends in one.
+- **Some steps have a look of their own:** a web search shows the sites its results came from as chips under its line
+  (site names only, the first three and "+3" for the rest; kept up to six, from `ClaudeOutput.sites`); a reminder or note Case made shows as a small card with its day and
+  time or project, and Open goes to that page of the window (`Toolbox.card`).
 - WhatsApp text (what was sent, and the quote) is kept only in the chat file, never in the activity log, and the
   memory learner reads only the user's questions and Case's words, never steps or quotes.
 - Chats from before this, kept only in the activity log, were brought over once (`ChatLog.fromDiary`, marked by

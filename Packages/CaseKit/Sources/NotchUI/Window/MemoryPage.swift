@@ -125,7 +125,7 @@ private struct MemoryBox: View {
         case .working:
             HStack(spacing: 8) {
                 StatusDot(color: Theme.accent, pulsing: true)
-                Text("Updating Case's memory…").font(WindowStyle.small).foregroundStyle(Theme.muted)
+                Text("Updating Case's memory").font(WindowStyle.small).foregroundStyle(Theme.muted)
             }
         case .updated:
             Label("Done · Case uses it from your next chat", systemImage: "checkmark").font(WindowStyle.small).foregroundStyle(Theme.muted)

@@ -14,12 +14,15 @@ struct ClaudeOutputTests {
         let items = try read("websearch")
         let text = items.compactMap { if case .event(.text(let text)) = $0 { text } else { nil } }.joined()
         let tools = items.compactMap { if case .event(.tool(let id, let name, let input)) = $0 { (id, name, input) } else { nil } }
-        let finished = items.compactMap { if case .event(.toolFinished(let id, _)) = $0 { id } else { nil } }
+        let finished = items.compactMap { if case .event(.toolFinished(let id, _, let sites)) = $0 { (id, sites) } else { nil } }
 
         #expect(tools.map(\.1) == ["WebSearch", "WebSearch"])
         #expect(tools[0].2["query"]?.string?.isEmpty == false)
         #expect(tools.allSatisfy { !$0.0.isEmpty } && Set(tools.map(\.0)).count == 2, "each step has its own id")
-        #expect(finished == tools.map(\.0), "each step finishes, in order")
+        #expect(finished.map(\.0) == tools.map(\.0), "each step finishes, in order")
+        #expect(finished.allSatisfy { !$0.1.isEmpty && $0.1.count <= 6 && $0.1.allSatisfy { !$0.hasPrefix("www.") && !$0.contains("/") } },
+                "each search names the sites it found")
+        #expect(finished.first?.1.first == "aljazeera.com")
         #expect(text.contains("F1") || text.contains("Grand Prix"))
         #expect(!text.hasPrefix("\n"))
         #expect(items.last == .finished(error: nil))
@@ -37,6 +40,22 @@ struct ClaudeOutputTests {
         let events = lines.flatMap { output.read(Data($0.utf8)) }.compactMap { if case .event(let event) = $0 { event } else { nil } }
         #expect(events == [.tool(id: "toolu_1", name: "send_whatsapp", input: ["to": "Mom"]), .toolFinished(id: "toolu_1", failed: true),
                            .tool(id: "toolu_2", name: "WebSearch", input: [:]), .toolFinished(id: "toolu_2", failed: false)])
+    }
+
+    @Test func onlyAWebSearchThatWorkedNamesSites() {
+        var output = ClaudeOutput()
+        let lines = [
+            #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"WebSearch","input":{}}]}}"#,
+            #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","is_error":true,"content":"https://x.com"}]}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"mcp__case__read_page","input":{}}]}}"#,
+            #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b","content":"see https://bank.example.com/account"}]}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c","name":"WebSearch","input":{}}]}}"#,
+            #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":[{"type":"text","text":"https://WWW.Zomato.com/a https://zomato.com/b http://reddit.com"}]}]}}"#,
+        ]
+        let sites = lines.flatMap { output.read(Data($0.utf8)) }.compactMap { item -> [String]? in
+            if case .event(.toolFinished(_, _, let sites)) = item { sites } else { nil }
+        }
+        #expect(sites == [[], [], ["zomato.com", "reddit.com"]], "not a failed search, not a page Case read, each site once")
     }
 
     @Test func interruptedTurnEndsWithError() throws {

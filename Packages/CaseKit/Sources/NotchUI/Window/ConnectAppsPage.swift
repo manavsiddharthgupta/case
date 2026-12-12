@@ -122,7 +122,7 @@ private struct LinkWhatsApp: View {
                     if case .linking = window.whatsApp {
                         VStack(spacing: 10) {
                             ProgressView().controlSize(.small)
-                            Text("Getting a code…").font(WindowStyle.small).foregroundStyle(Theme.faint)
+                            Text("Getting a code").font(WindowStyle.small).foregroundStyle(Theme.faint)
                         }
                     }
                 }
@@ -143,7 +143,7 @@ private struct LinkWhatsApp: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     StatusDot(color: Theme.muted, pulsing: true)
-                    Text("Waiting for your phone…").font(WindowStyle.label).foregroundStyle(Theme.muted)
+                    Text("Waiting for your phone").font(WindowStyle.label).foregroundStyle(Theme.muted)
                 }
                 Text("A new code every 20 seconds").font(Theme.detail).foregroundStyle(Theme.faint)
             }

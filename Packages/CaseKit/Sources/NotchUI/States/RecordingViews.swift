@@ -210,7 +210,7 @@ struct MeetingWritingView: View {
     var body: some View {
         HStack(spacing: 10) {
             StatusDot(color: Theme.accent, pulsing: true)
-            Text("Writing notes from your transcript…").font(Theme.title).foregroundStyle(Theme.ink)
+            Text("Writing notes from your transcript").font(Theme.title).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
             Text("\(minutes) min").font(Theme.detail).foregroundStyle(Theme.faint)
         }

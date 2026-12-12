@@ -57,7 +57,7 @@ struct SetupChecklist: View {
             case .waiting(let action, let sends, let isWatched):
                 VStack(alignment: .trailing, spacing: 4) {
                     Button(action) { onButton(sends) }.buttonStyle(.ghost).fixedSize()
-                    if isWatched { Text("Waiting…").font(Theme.detail).foregroundStyle(Theme.accent) }
+                    if isWatched { Text("Waiting").font(Theme.detail).foregroundStyle(Theme.accent) }
                 }
             case .done(let label): Text(label).font(Theme.detail).foregroundStyle(Theme.muted)
             case .later: EmptyView()

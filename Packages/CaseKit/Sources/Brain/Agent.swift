@@ -11,7 +11,8 @@ public enum AgentEvent: Sendable, Equatable {
     case text(String)
     // id is Claude's id for the call, the same one Case's tool server is given with it.
     case tool(id: String, name: String, input: JSON)
-    case toolFinished(id: String, failed: Bool)
+    // sites are the sites a web search found, by name only.
+    case toolFinished(id: String, failed: Bool, sites: [String] = [])
 }
 
 public enum AgentError: LocalizedError, Equatable {

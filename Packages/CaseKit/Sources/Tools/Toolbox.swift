@@ -62,26 +62,11 @@ public enum Toolbox {
     // Disconnecting WhatsApp forgets the chat names its tools learned.
     public static func forgetWhatsAppNames() { WhatsAppNames.forget() }
 
-    // The app a tool works in, for its step's line, like "WhatsApp · sent to Mom".
-    public static func app(for name: String) -> String? {
-        switch name {
-        case "WebSearch": "Web"
-        case "read_whatsapp", "send_whatsapp": "WhatsApp"
-        case "read_messages", "send_message": "Messages"
-        case "browser_tabs", "open_url": "Chrome"
-        case "search_notes", "add_note", "remove_note", "move_notes", "day", "create_project", "rename_project", "delete_project": "Notes"
-        case "add_reminder", "list_reminders", "finish_reminder": "Reminders"
-        case "find_meetings", "read_meeting": "Meetings"
-        case "find_files", "open_file", "read_file": "Files"
-        default: nil
-        }
-    }
-
     public static func label(for name: String, input: JSON) -> String {
         let app = input["name"]?.string ?? "the app"
         let file = input["path"]?.string.map { URL(filePath: $0).lastPathComponent } ?? "the file"
         return switch name {
-        case "WebSearch": "Searching the web"
+        case "WebSearch": input["query"]?.string.map { "Searching \u{201C}\($0)\u{201D}" } ?? "Searching the web"
         case "system_info": "Checking your Mac"
         case "open_app": "Opening \(app)"
         case "close_app": "Quitting \(app)"
@@ -123,7 +108,7 @@ public enum Toolbox {
         }
     }
 
-    private static func searchLabel(_ input: JSON) -> String {
+    static func searchLabel(_ input: JSON) -> String {
         if let words = input["words"]?.string?.trimmingCharacters(in: .whitespaces), !words.isEmpty {
             return "Searching for \u{201C}\(words)\u{201D}"
         }
@@ -131,17 +116,17 @@ public enum Toolbox {
         return "Searching your files"
     }
 
-    private static func controlLabel(_ input: JSON) -> String? {
+    static func controlLabel(_ input: JSON) -> String? {
         let label = input["number"]?.int.flatMap(Control.label(of:)) ?? input["name"]?.string
         return label.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    private static func menuLabel(_ input: JSON) -> String {
+    static func menuLabel(_ input: JSON) -> String {
         let path = ControlTools.menuPath(input["path"]?.string ?? "")
         return path.isEmpty ? "Looking at the menus" : "Using " + Control.written(path)
     }
 
-    private static func scrollLabel(_ input: JSON) -> String {
+    static func scrollLabel(_ input: JSON) -> String {
         switch input["direction"]?.string.flatMap(Control.ScrollDirection.init) {
         case .top: "Scrolling to the top"
         case .bottom: "Scrolling to the bottom"
@@ -150,7 +135,7 @@ public enum Toolbox {
         }
     }
 
-    private static func fillLabel(_ input: JSON) -> String {
+    static func fillLabel(_ input: JSON) -> String {
         let label = controlLabel(input)
         return switch input["number"]?.int.flatMap(Control.kind(of:)) {
         case .dropdown: "Choosing " + (input["value"]?.string ?? label ?? "an option")
@@ -159,7 +144,7 @@ public enum Toolbox {
         }
     }
 
-    private static func tabsLabel(_ input: JSON) -> String {
+    static func tabsLabel(_ input: JSON) -> String {
         let count = input["tabs"]?.array?.count ?? 0
         return switch input["action"]?.string {
         case "show": "Switching tabs"

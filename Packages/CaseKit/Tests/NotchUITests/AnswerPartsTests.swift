@@ -58,6 +58,29 @@ struct AnswerPartsTests {
         #expect(exchange.parts.steps[1].outcome == "sent to Mom" && exchange.parts.steps[1].app == "WhatsApp")
     }
 
+    // A tool says what came of its step from inside its call, so without an id it's the step running that hasn't said.
+    @Test func anOutcomeWithoutAnIDGoesOnTheStepRunning() {
+        var exchange = Exchange(question: "send it")
+        exchange.start(Step(id: "t1", name: "send_whatsapp", app: "WhatsApp", label: "Sending on WhatsApp to Rahul"))
+        exchange.record(StepOutcome("sent to Rahul"), on: nil)
+        exchange.start(Step(id: "t2", name: "send_whatsapp", app: "WhatsApp", label: "Sending on WhatsApp to Priya"))
+        exchange.record(StepOutcome("sent to Priya"), on: nil)
+        #expect(exchange.parts.steps.map(\.outcome) == ["sent to Rahul", "sent to Priya"], "no extra line for either")
+        exchange.finish("t1", failed: false)
+        exchange.finish("t2", failed: false)
+        exchange.record(StepOutcome("sent to Mom"), on: nil)
+        #expect(exchange.parts.steps.count == 3 && exchange.parts.steps.last?.name == "", "nothing running: it gets its own line")
+    }
+
+    @Test func aStoppedAnswersUnfinishedStepsDidntFinish() {
+        var exchange = Exchange(question: "order it")
+        exchange.start(step("t1"))
+        exchange.finish("t1", failed: false)
+        exchange.start(step("t2"))
+        exchange.stopSteps()
+        #expect(exchange.parts.steps.map(\.state) == [.done, .failed])
+    }
+
     @Test func anApprovalWithoutAnIDGoesOnTheStepRunningOrItsOwn() {
         var exchange = Exchange(question: "order it")
         exchange.start(step("t1"))

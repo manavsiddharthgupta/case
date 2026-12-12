@@ -8,6 +8,7 @@ struct ClaudeOutput {
         case finished(error: String?)
     }
 
+    private var toolNames: [String: String] = [:]
     private var turnHasText = false
     private var breakPending = false
     private var endingBreaks = 0
@@ -29,6 +30,7 @@ struct ClaudeOutput {
             let blocks = json["message"]?["content"]?.array ?? []
             return blocks.compactMap { block in
                 guard block["type"]?.string == "tool_use", let id = block["id"]?.string, let name = block["name"]?.string else { return nil }
+                toolNames[id] = Self.shortName(name)
                 return .event(.tool(id: id, name: Self.shortName(name), input: block["input"] ?? [:]))
             }
 
@@ -36,7 +38,9 @@ struct ClaudeOutput {
             let blocks = json["message"]?["content"]?.array ?? []
             return blocks.compactMap { block in
                 guard block["type"]?.string == "tool_result", let id = block["tool_use_id"]?.string else { return nil }
-                return .event(.toolFinished(id: id, failed: block["is_error"]?.bool ?? false))
+                let failed = block["is_error"]?.bool ?? false
+                let sites = toolNames.removeValue(forKey: id) == "WebSearch" && !failed ? Self.sites(in: block["content"] ?? .null) : []
+                return .event(.toolFinished(id: id, failed: failed, sites: sites))
             }
 
         case "result":
@@ -73,6 +77,23 @@ struct ClaudeOutput {
         default:
             return []
         }
+    }
+
+    // The sites a web search's results link to, by name, without "www.", each once, at most six.
+    static func sites(in content: JSON) -> [String] {
+        let text = switch content {
+        case .string(let text): text
+        case .array(let blocks): blocks.compactMap { $0["text"]?.string }.joined(separator: "\n")
+        default: ""
+        }
+        var seen: [String] = []
+        for match in text.matches(of: /https?:\/\/([A-Za-z0-9.-]+)/) {
+            var host = String(match.output.1).lowercased()
+            if host.hasPrefix("www.") { host.removeFirst(4) }
+            if !host.isEmpty, !seen.contains(host) { seen.append(host) }
+            if seen.count == 6 { break }
+        }
+        return seen
     }
 
     static func shortName(_ name: String) -> String {

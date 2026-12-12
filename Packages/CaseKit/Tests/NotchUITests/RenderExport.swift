@@ -253,6 +253,62 @@ struct RenderExport {
         waiting.cancel()
     }
 
+    // Steps as the real chat draws them: one line shape, a count on a line of several, one thing pulsing at a time.
+    @Test func stepsByApp() throws {
+        func notch(_ question: String, working: Bool = false, height: CGFloat = 270, _ change: (inout Exchange) -> Void) throws -> some View {
+            let model = NotchModel()
+            var exchange = Exchange(question: question)
+            change(&exchange)
+            exchange.status = working ? .working : .done
+            model.exchanges = [exchange]
+            model.mode = .conversation
+            return NotchView(model: model, confirmations: Confirmations()) { _ in }.frame(width: 680, height: height).background(Color(white: 0.85))
+        }
+        let searchCount = Step.Count(one: "%d search", many: "%d searches")
+        let sendCount = Step.Count(one: "sent %d message", many: "sent %d messages", failed: "%d didn't send")
+        func search(_ id: String, _ query: String, sites: [String], state: Step.State = .done) -> Step {
+            Step(id: id, name: "WebSearch", app: "Web", label: "Searching “\(query)”", state: state, summary: "Searched “\(query)”",
+                 count: searchCount, sites: state == .done ? sites : nil)
+        }
+        func send(_ id: String, to name: String, failed: Bool = false) -> Step {
+            Step(id: id, name: "send_whatsapp", app: "WhatsApp", label: "Sending on WhatsApp to \(name)", state: failed ? .failed : .done,
+                 outcome: failed ? "couldn't send to \(name)" : "sent to \(name)", summary: "Sent to \(name)", count: sendCount)
+        }
+        let long = "Delhi to Mysuru trains Sunday overnight sleeper class fares"
+        let first = search("s1", "Delhi to Mysuru trains Sunday", sites: ["en.wikipedia.org", "railyatri.in", "indianrail.gov.in", "trainman.in", "erail.in"])
+        let second = search("s2", long, sites: ["trainman.in", "erail.in"])
+        try saveDrawn(try notch("delhi to mysuru trains on sunday?", working: true, height: 200) { _ in }, "1 working, before anything happens")
+        try saveDrawn(try notch("delhi to mysuru trains on sunday?", working: true) {
+            $0.parts = [.step(first), .step(search("s2", long, sites: [], state: .running))]
+        }, "2 a step running, the same words as when it's done")
+        try saveDrawn(try notch("delhi to mysuru trains on sunday?") {
+            $0.parts = [.step(search("s1", long, sites: ["en.wikipedia.org", "railyatri.in", "indianrail.gov.in", "trainman.in", "erail.in",
+                                                        "irctc.co.in"]))]
+            $0.append("The **Karnataka Express** leaves New Delhi at 8:15 PM Sunday and reaches Bengaluru Tuesday morning; change there for Mysuru.")
+        }, "3 one step, no arrow, long words wrap")
+        try saveDrawn(try notch("delhi to mysuru trains on sunday? tell mom") {
+            $0.parts = [.step(first), .step(second), .step(send("w1", to: "Mom"))]
+            $0.append("The Karnataka Express leaves at 8:15 PM Sunday. I told her.")
+        }, "4 several in one app, a count")
+        try saveDrawn(VStack(alignment: .leading, spacing: 8) {
+            StepGroupLine(group: StepGroup(steps: [first, second]), isOpen: true)
+            StepGroupLine(group: StepGroup(steps: [send("w1", to: "Mom")]))
+        }.padding(24).frame(width: 600, alignment: .leading).background(Theme.surface), "5 several opened, each one, with its own sites")
+        try saveDrawn(VStack(alignment: .leading, spacing: 8) {
+            StepGroupLine(group: StepGroup(steps: [send("w1", to: "Rahul"), send("w2", to: "Priya", failed: true)]), isOpen: true)
+        }.padding(24).frame(width: 600, alignment: .leading).background(Theme.surface), "6 several with one failed")
+        try saveDrawn(try notch("remind me to call the CA on Friday at 10") {
+            $0.parts = [.step(Step(id: "r1", name: "add_reminder", app: "Reminders", label: "Setting a reminder", state: .done,
+                                   summary: "Set a reminder", card: Step.Card(.reminder, title: "Call the CA", detail: "Fri, 19 Dec, 10:00 AM")))]
+            $0.append("Done. I'll remind you Friday at 10.")
+        }, "7 Reminders, the reminder it set")
+        try saveDrawn(try notch("note that the Goa flight is booked for 12 Jan") {
+            $0.parts = [.step(Step(id: "n1", name: "add_note", app: "Notes", label: "Saving a note", state: .done, summary: "Saved a note",
+                                   card: Step.Card(.note, title: "Booked the Goa flight for 12 Jan", detail: "Goa trip")))]
+            $0.append("Saved it to Goa trip.")
+        }, "8 Notes, the note it saved")
+    }
+
     @Test func answerSpacing() throws {
         func notch(_ question: String, _ answer: String, step: String? = nil) -> some View {
             let model = NotchModel()

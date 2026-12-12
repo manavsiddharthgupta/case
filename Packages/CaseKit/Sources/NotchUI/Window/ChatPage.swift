@@ -92,7 +92,7 @@ private struct TurnView: View {
                 ReplyQuote(quote: quote)
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                StatusDot(color: exchange.status == .working ? Theme.accent : Theme.muted, pulsing: exchange.status == .working)
+                StatusDot(color: Theme.muted)
                 Text(exchange.question)
                     .font(Theme.reading)
                     .tracking(Theme.readingTracking)
@@ -100,7 +100,8 @@ private struct TurnView: View {
                     .textSelection(.enabled)
             }
             VStack(alignment: .leading, spacing: 10) {
-                AnswerView(exchange: exchange, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile, approvalPrompt: approvalPrompt)
+                AnswerView(exchange: exchange, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile, onOpenPage: model.onOpenPage,
+                           approvalPrompt: approvalPrompt)
                     .textSelection(.enabled)
                 if !exchange.used.isEmpty, exchange.status != .working { UsedLine(used: exchange.used) }
             }
@@ -162,7 +163,7 @@ private struct Composer: View {
     private var isWorking: Bool { model.exchanges.last?.status == .working }
 
     var body: some View {
-        ChatBox(text: $window.draft, placeholder: model.isOnboarding ? "Case is getting to know you in the notch…" : placeholder,
+        ChatBox(text: $window.draft, placeholder: model.isOnboarding ? "Case is getting to know you in the notch" : placeholder,
                 hint: "Return to ask · ⇧ Return for a new line", sendHelp: "Ask (Return)", isDisabled: model.isOnboarding,
                 isWorking: isWorking, showsTalk: true, onStop: window.onStop, onSend: send)
     }
@@ -194,7 +195,7 @@ private struct HomeScreen: View {
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.muted)
                 }
-                Composer(model: model, window: window, placeholder: "Ask Case, or tell it what to do…")
+                Composer(model: model, window: window, placeholder: "Ask Case, or tell it what to do")
                     .padding(.top, 30)
                 IdeaRow(spacing: 8) {
                     ForEach(model.isOnboarding ? [] : window.ideas, id: \.self) { idea in

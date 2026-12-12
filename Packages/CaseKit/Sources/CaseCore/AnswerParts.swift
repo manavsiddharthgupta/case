@@ -49,11 +49,53 @@ public struct Step: Codable, Equatable, Sendable, Identifiable {
     public var input: JSON
     public var state: State
     public var approval: Approval?
-    // What came of it, in a few words, like "sent to Mom"; steps that say nothing have no line once the answer is done.
+    // What came of it, in a few words, like "sent to Mom", said by the tool itself.
     public var outcome: String?
+    // How it reads once done, like "Searched “Mysuru train”", and how several alike are counted on one line.
+    public var summary: String?
+    public var count: Count?
+    // Sites a web search found, by name only.
+    public var sites: [String]?
+    // Something it made that's worth seeing in the answer, like the reminder it set.
+    public var card: Card?
+
+    // How steps of one kind are counted, like "1 search" and "2 searches", and those that didn't work, like "1 didn't send".
+    // The counts hold %d.
+    public struct Count: Codable, Equatable, Sendable {
+        public var one: String
+        public var many: String
+        public var failed: String
+
+        public init(one: String, many: String, failed: String = "%d didn't work") {
+            self.one = one
+            self.many = many
+            self.failed = failed
+        }
+
+        public func said(_ number: Int) -> String { String(format: number == 1 ? one : many, number) }
+        public func saidFailed(_ number: Int) -> String { String(format: failed, number) }
+    }
+
+    // A reminder or note a step made, shown as a small card that opens it.
+    public struct Card: Codable, Equatable, Sendable {
+        public enum Kind: String, Codable, Sendable {
+            case reminder, note
+        }
+
+        public var kind: Kind
+        public var title: String
+        public var detail: String
+
+        public init(_ kind: Kind, title: String, detail: String) {
+            self.kind = kind
+            self.title = title
+            self.detail = detail
+        }
+    }
 
     public init(id: String, name: String, app: String? = nil, label: String, input: JSON = .object([:]), state: State = .running,
-                approval: Approval? = nil, outcome: String? = nil) {
+                approval: Approval? = nil, outcome: String? = nil, summary: String? = nil, count: Count? = nil,
+                sites: [String]? = nil, card: Card? = nil) {
         self.id = id
         self.name = name
         self.app = app
@@ -62,6 +104,10 @@ public struct Step: Codable, Equatable, Sendable, Identifiable {
         self.state = state
         self.approval = approval
         self.outcome = outcome
+        self.summary = summary
+        self.count = count
+        self.sites = sites
+        self.card = card
     }
 }
 

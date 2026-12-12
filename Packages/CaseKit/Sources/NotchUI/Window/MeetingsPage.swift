@@ -153,7 +153,7 @@ private struct MeetingListRow: View {
                     .font(WindowStyle.small).foregroundStyle(Theme.accent)
             }
         case .writing:
-            Text("Writing notes…").font(WindowStyle.small).foregroundStyle(Theme.accent.opacity(0.85))
+            Text("Writing notes").font(WindowStyle.small).foregroundStyle(Theme.accent.opacity(0.85))
         case .failed:
             Text(([meeting.app ?? Recording.inPerson, meeting.duration, "Notes couldn't be written"]).joined(separator: " · "))
                 .font(WindowStyle.small)
@@ -279,7 +279,7 @@ private struct OpenMeeting: View {
         case .working:
             HStack(spacing: 8) {
                 StatusDot(color: Theme.accent, pulsing: true)
-                Text("Updating the notes…").font(WindowStyle.small).foregroundStyle(Theme.muted)
+                Text("Updating the notes").font(WindowStyle.small).foregroundStyle(Theme.muted)
             }
         case .changed(let said):
             Label(said, systemImage: "checkmark").font(WindowStyle.small).foregroundStyle(Theme.accent)
@@ -380,7 +380,7 @@ private struct OpenMeeting: View {
         case .writing:
             HStack(spacing: 10) {
                 StatusDot(color: Theme.accent, pulsing: true)
-                Text("Writing the notes…").font(Theme.reading).foregroundStyle(Theme.muted)
+                Text("Writing the notes").font(Theme.reading).foregroundStyle(Theme.muted)
             }
         case .failed:
             VStack(alignment: .leading, spacing: 14) {

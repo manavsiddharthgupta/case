@@ -72,6 +72,10 @@ final class Assistant {
         KnowsStore.moveOldFiles()
         placePanel()
         model.onSubmit = { [weak self] in self?.ask($0) }
+        model.onOpenPage = { [weak self] page in
+            self?.show(page)
+            self?.openWindow?()
+        }
         model.onClose = { [weak self] in self?.dismissChat(because: "closed") }
         startWindow()
         model.lookUpFile = Self.lookUpFile
@@ -161,9 +165,9 @@ final class Assistant {
     var status: String {
         if model.isOnboarding { return "Getting to know you" }
         switch menu.phase {
-        case .starting: return "Case is starting…"
+        case .starting: return "Case is starting"
         case .settingUp: return "Finishing setup"
-        case .ready: return model.exchanges.last?.status == .working ? "Case is answering…" : "Case is ready"
+        case .ready: return model.exchanges.last?.status == .working ? "Case is answering" : "Case is ready"
         }
     }
 
@@ -327,7 +331,7 @@ final class Assistant {
     private func show(_ outcome: StepOutcome, on step: String?) {
         if let chat = outcome.answeredChat { whatsAppCards.replied(in: chat) }
         guard let answer = beingAnswered else { return }
-        update(answer.exchange) { $0.record(outcome, on: step ?? "outcome-" + UUID().uuidString) }
+        update(answer.exchange) { $0.record(outcome, on: step) }
         saveChat()
     }
 
@@ -411,7 +415,7 @@ final class Assistant {
         endChat(because: "opened another chat")
         chatID = chat.id
         continuing = chat
-        model.exchanges = chat.turns.map(Exchange.init)
+        model.exchanges = chat.turns.map(Exchange.init).map(Self.filled)
         window.currentChatID = chat.id
         lastActive = .now
     }
@@ -840,12 +844,15 @@ final class Assistant {
                     case .text(let piece):
                         update(exchange.id) { $0.append(piece) }
                     case .tool(let id, let name, let input):
-                        let step = Step(id: id, name: name, app: Toolbox.app(for: name), label: Toolbox.label(for: name, input: input),
-                                        input: Toolbox.kept(input))
+                        let front = NSWorkspace.shared.frontmostApplication?.localizedName
+                        let step = Step(id: id, name: name, app: Toolbox.app(for: name, input: input, frontApp: front),
+                                        label: Toolbox.label(for: name, input: input),
+                                        input: Toolbox.kept(input), summary: Toolbox.summary(for: name, input: input),
+                                        count: Toolbox.count(for: name), card: Toolbox.card(for: name, input: input))
                         update(exchange.id) { $0.start(step) }
                         saveChat()
-                    case .toolFinished(let id, let failed):
-                        update(exchange.id) { $0.finish(id, failed: failed) }
+                    case .toolFinished(let id, let failed, let sites):
+                        update(exchange.id) { $0.finish(id, failed: failed, sites: sites) }
                         saveChat()
                     }
                 }
@@ -917,6 +924,7 @@ final class Assistant {
     // The answer is done, one way or another: it's saved with the chat, and the diary notes how it went.
     private func end(_ id: String, _ status: Exchange.Status, _ turn: ActivityLog.Turn, _ event: String, error: String? = nil) {
         update(id) {
+            if status != .done { $0.stopSteps() }
             $0.status = status
             $0.ended = .now
         }
@@ -926,6 +934,16 @@ final class Assistant {
                                        "steps": .array(exchange.parts.steps.map { .string($0.label) })]
         if let error { details["error"] = .string(error) }
         ActivityLog.record(event, details, in: turn)
+    }
+
+    // Steps from older chats get the words and app they were saved without.
+    private static func filled(_ exchange: Exchange) -> Exchange {
+        var exchange = exchange
+        exchange.parts = exchange.parts.map { part in
+            guard case .step(let step) = part else { return part }
+            return .step(Toolbox.filled(step))
+        }
+        return exchange
     }
 
     private func update(_ id: String, _ change: (inout Exchange) -> Void) {

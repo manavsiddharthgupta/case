@@ -216,7 +216,7 @@ private struct ClaudeLine: View {
         switch status.state {
         case .signedOut: "Signed out"
         case .notInstalled: "Not installed"
-        case .starting: "Starting…"
+        case .starting: "Starting"
         case .settingUp: "Finishing setup"
         case .ready: status.version.map { "v\($0) · on your plan" } ?? "On your plan"
         }

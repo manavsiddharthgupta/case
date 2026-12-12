@@ -50,7 +50,8 @@ struct ChatCard: View {
                 ReplyQuote(quote: quote)
             }
             if !latest.question.isEmpty {
-                Line(dot: working && !model.isOnboarding ? Theme.accent : Theme.muted, pulsing: working && !model.isOnboarding) {
+                // The question's dot stays grey: what's happening now pulses in the answer instead.
+                Line(dot: Theme.muted) {
                     Text(latest.question)
                         .font(Theme.reading)
                         .tracking(Theme.readingTracking)
@@ -94,7 +95,7 @@ struct ChatCard: View {
         case .listening:
             Line(dot: Theme.danger, pulsing: true) {
                 if model.heard.isEmpty, model.heardDraft.isEmpty {
-                    NewestLines(text: "Listening…", limit: 4)
+                    NewestLines(text: "Listening", limit: 4)
                         .foregroundStyle(Theme.muted)
                 } else {
                     NewestLines(text: model.heard, draft: model.heardDraft, limit: 4)
@@ -175,21 +176,37 @@ struct AnswerView: View {
     var exchange: Exchange
     var lookUpFile: (String) -> FileLookup
     var onOpenFile: (URL) -> Void
+    var onOpenPage: (WindowModel.Page) -> Void = { _ in }
     var approvalPrompt: ApprovalPrompt?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Parts are only ever added at the end or changed in place, so their place is their identity.
-            ForEach(Array(exchange.parts.enumerated()), id: \.offset) { _, part in
-                switch part {
-                case .text(let text): AnswerWords(text: text, lookUpFile: lookUpFile, onOpenFile: onOpenFile)
-                case .step(let step): StepView(step: step, prompt: Self.prompt(approvalPrompt, for: step, in: exchange))
+            ForEach(AnswerItem.items(of: exchange.parts, working: exchange.status == .working)) { item in
+                switch item {
+                case .words(let text, _): AnswerWords(text: text, lookUpFile: lookUpFile, onOpenFile: onOpenFile)
+                case .group(let group): StepGroupLine(group: group)
+                case .working(let step): WorkingLine(step: step)
+                case .approval(let step): approval(step)
+                case .card(let step): if let card = step.card { StepCardView(card: card) { onOpenPage(card.kind == .reminder ? .reminders : .notes) } }
                 }
             }
             status
         }
         .animation(.easeOut(duration: 0.25), value: exchange.step)
         .animation(Theme.motion, value: exchange.parts.steps)
+    }
+
+    @ViewBuilder private func approval(_ step: Step) -> some View {
+        if let approval = step.approval {
+            switch approval.decision {
+            case .waiting:
+                if let prompt = Self.prompt(approvalPrompt, for: step, in: exchange) {
+                    ApprovalCard(confirmation: approval.confirmation, onAnswer: prompt.onAnswer)
+                }
+            case .allowed, .cancelled:
+                ApprovalLine(confirmation: approval.confirmation, allowed: approval.decision == .allowed)
+            }
+        }
     }
 
     // Approvals are answered in the order they were asked, so only the first one waiting has buttons.
@@ -199,13 +216,8 @@ struct AnswerView: View {
 
     @ViewBuilder private var status: some View {
         switch exchange.status {
-        case .working where exchange.waitingApproval == nil && (exchange.answer.isEmpty || exchange.step != nil):
-            Text(exchange.step ?? "Thinking…")
-                .lineLimit(1)
-                .font(Theme.detail)
-                .tracking(Theme.detailTracking)
-                .foregroundStyle(Theme.muted)
-                .id(exchange.step)
+        case .working where exchange.waitingApproval == nil && exchange.step == nil && exchange.answer.isEmpty:
+            StepLine(mark: .running, app: nil, words: "Thinking")
                 .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .identity))
         case .stopped:
             Text("Stopped").font(Theme.detail).foregroundStyle(Theme.muted)
@@ -260,7 +272,8 @@ private struct AnswerScroll: View {
 
     var body: some View {
         ScrollView {
-            AnswerView(exchange: exchange, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile, approvalPrompt: approvalPrompt)
+            AnswerView(exchange: exchange, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile, onOpenPage: model.onOpenPage,
+                       approvalPrompt: approvalPrompt)
                 .padding(.leading, Theme.dot + 10)
                 .padding(.trailing, 18)
                 .padding(.vertical, hidden.scrolls ? EdgeFade.inset : 0)

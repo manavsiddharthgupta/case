@@ -20,7 +20,7 @@ struct ProjectChips: View {
                     } else {
                         ProjectChip(title: name, isOn: selected == name) { selected = name } onDoubleClick: { startRenaming(name) }
                             .contextMenu {
-                                Button("Rename…") { startRenaming(name) }
+                                Button("Rename") { startRenaming(name) }
                                 Button("Delete project") { onDelete(name) }
                             }
                     }
