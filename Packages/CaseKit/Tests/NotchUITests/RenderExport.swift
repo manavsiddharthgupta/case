@@ -309,6 +309,71 @@ struct RenderExport {
         }, "8 Notes, the note it saved")
     }
 
+    // Helpers as the real chat draws them: one line while working, counted when done, opened to show every step.
+    @Test func helpers() async throws {
+        func notch(_ question: String, working: Bool = false, confirmations: Confirmations = Confirmations(), height: CGFloat = 280,
+                   _ change: (inout Exchange) -> Void) throws -> some View {
+            let model = NotchModel()
+            var exchange = Exchange(question: question)
+            change(&exchange)
+            exchange.status = working ? .working : .done
+            model.exchanges = [exchange]
+            model.mode = .conversation
+            return NotchView(model: model, confirmations: confirmations) { _ in }.frame(width: 680, height: height).background(Color(white: 0.85))
+        }
+        let searchCount = Step.Count(one: "%d search", many: "%d searches")
+        let readCount = Step.Count(one: "read %d page", many: "read %d pages")
+        func search(_ id: String, _ query: String, _ sites: [String]) -> Step {
+            Step(id: id, name: "WebSearch", app: "Web", label: "Searching “\(query)”", state: .done, summary: "Searched “\(query)”",
+                 count: searchCount, sites: sites)
+        }
+        func read(_ id: String, _ site: String, state: Step.State = .done) -> Step {
+            Step(id: id, name: "WebFetch", app: "Web", label: "Reading \(site)", state: state, summary: "Read \(site)", count: readCount,
+                 sites: [site])
+        }
+        let research = [search("s1", "best dosa Indiranagar", ["zomato.com", "lbb.in"]), read("f1", "zomato.com"), read("f2", "timesofindia.com"),
+                        search("s2", "Rameshwaram Cafe timings", ["reddit.com"]), read("f3", "reddit.com"), read("f4", "tripadvisor.in")]
+        let answer = "**Rameshwaram Cafe** is the busiest, best for ghee podi dosa. **Benne Dose** is quieter and open late."
+        try saveDrawn(try notch("find me the best dosa place near Indiranagar", working: true, height: 200) {
+            $0.parts = [.step(Step(id: "h", name: "Agent", app: "Research", label: "Find dosa places in Indiranagar",
+                                   inner: Array(research.prefix(2)) + [read("f2", "timesofindia.com", state: .running)]))]
+        }, "1 research, working on its own")
+        let done = Step(id: "h", name: "Agent", app: "Research", label: "Find dosa places in Indiranagar", state: .done, inner: research)
+        try saveDrawn(try notch("find me the best dosa place near Indiranagar") {
+            $0.parts = [.step(done)]
+            $0.append(answer)
+        }, "2 research done, one line")
+        try saveDrawn(VStack(alignment: .leading, spacing: 8) {
+            HelperLine(step: done, working: false, isOpen: true)
+        }.padding(24).frame(width: 600, alignment: .leading).background(Theme.surface), "3 research opened, every step it took")
+        let confirmations = Confirmations(returnDelay: .zero)
+        let pay = CaseCore.Confirmation(title: "Pay ₹1,499", detail: "Chrome · Amazon checkout")
+        let waiting = Task { await confirmations.ask(pay) }
+        for _ in 0..<5 { await Task.yield() }
+        let clicks = Step.Count(one: "%d click", many: "%d clicks")
+        let opened = Step(id: "c1", name: "open_url", app: "Chrome", label: "Opening amazon.in", state: .done, summary: "Opened amazon.in",
+                          count: Step.Count(one: "opened %d page", many: "opened %d pages"))
+        try saveDrawn(try notch("order the phone case in my Amazon cart", working: true, confirmations: confirmations, height: 260) {
+            $0.parts = [.step(Step(id: "h", name: "Agent", app: "Computer", label: "Order the phone case in the Amazon cart", inner: [
+                opened, Step(id: "c2", name: "click", app: "Chrome", label: "Clicking Place your order", approval: .init(pay), count: clicks),
+            ]))]
+        }, "4 Computer, asking before it pays")
+        waiting.cancel()
+        var paid = Step(id: "c4", name: "click", app: "Chrome", label: "Clicking Place your order", state: .done,
+                        summary: "Clicked Place your order", count: clicks)
+        paid.approval = .init(pay, decision: .allowed)
+        let steps = [opened,
+                     Step(id: "c2", name: "click", app: "Chrome", label: "Clicking Proceed to Buy", state: .done, summary: "Clicked Proceed to Buy",
+                          count: clicks),
+                     Step(id: "c3", name: "fill", app: "Chrome", label: "Typing in UPI ID", state: .done, summary: "Typed in UPI ID",
+                          count: Step.Count(one: "typed in %d place", many: "typed in %d places")),
+                     paid]
+        try saveDrawn(try notch("order the phone case in my Amazon cart") {
+            $0.parts = [.step(Step(id: "h", name: "Agent", app: "Computer", label: "Order the phone case", state: .done, inner: steps))]
+            $0.append("Ordered. It arrives Tuesday, and the receipt is in your email.")
+        }, "5 Computer done")
+    }
+
     @Test func answerSpacing() throws {
         func notch(_ question: String, _ answer: String, step: String? = nil) -> some View {
             let model = NotchModel()

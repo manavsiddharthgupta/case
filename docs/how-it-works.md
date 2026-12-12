@@ -291,6 +291,16 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   the question's dot stays grey, and "● Thinking", or the step running now, carries the pulse.
 - No "…" after anything that's working ("Thinking", "Listening", "Starting", "Writing notes"…); only text cut short
   to fit ends in one.
+- **Helpers** (`Toolbox.research`, `Toolbox.computer`, given to Claude Code with `--agents`): heavy jobs go to a helper
+  that works on its own with only its tools and reports back to Case. Research searches the web and reads pages
+  (WebSearch, WebFetch), at most 3 searches and 3 pages, so a research question takes about a minute; one quick fact
+  stays a single WebSearch Case does itself, which is faster and keeps the facts exact. Computer clicks, types,
+  chooses menu items and scrolls in apps; Case no longer does that itself. A helper's tools must be allowed for Claude
+  too (Claude Code checks one list), so Case keeps to its side by its instructions. A helper's steps arrive tagged with
+  its step (`parent_tool_use_id`) and nest inside it (`Step.inner`); its own words never stream into the answer. On
+  screen a helper is one line however much it does (`HelperLine`): "● Research · reading zomato.com" while it works,
+  then "✓ Research · 2 searches, read 4 pages ›" with its sites, opening to show every step; an approval it asks for
+  shows under its line, never hidden in it.
 - **Some steps have a look of their own:** a web search shows the sites its results came from as chips under its line
   (site names only, the first three and "+3" for the rest; kept up to six, from `ClaudeOutput.sites`); a reminder or note Case made shows as a small card with its day and
   time or project, and Open goes to that page of the window (`Toolbox.card`).

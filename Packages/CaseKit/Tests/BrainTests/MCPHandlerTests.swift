@@ -82,3 +82,14 @@ struct HTTPRequestTests {
         #expect(request?.body == Data("abcd".utf8))
     }
 }
+
+struct HelperSetupTests {
+    @Test func helpersAreGivenToClaudeWithTheirTools() throws {
+        let research = ClaudeAgent.Helper(name: "research", description: "Researches.", instructions: "Search.", tools: ["WebSearch", "WebFetch"])
+        let json = try JSON(data: Data(ClaudeAgent.helpersJSON([research]).utf8))
+        #expect(json["research"]?["prompt"] == "Search." && json["research"]?["tools"] == ["WebSearch", "WebFetch"])
+        #expect(json["research"]?["description"] == "Researches.")
+        let twice = try JSON(data: Data(ClaudeAgent.helpersJSON([research, research]).utf8))
+        #expect(twice["research"]?["prompt"] == "Search.", "the same name twice is one helper, not a crash")
+    }
+}

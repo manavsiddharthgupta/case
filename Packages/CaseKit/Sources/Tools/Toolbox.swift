@@ -67,6 +67,8 @@ public enum Toolbox {
         let file = input["path"]?.string.map { URL(filePath: $0).lastPathComponent } ?? "the file"
         return switch name {
         case "WebSearch": input["query"]?.string.map { "Searching \u{201C}\($0)\u{201D}" } ?? "Searching the web"
+        case "WebFetch": "Reading " + (sites(for: name, input: input)?.first ?? "a page")
+        case "Agent": input["description"]?.string ?? "Working on it"
         case "system_info": "Checking your Mac"
         case "open_app": "Opening \(app)"
         case "close_app": "Quitting \(app)"

@@ -13,7 +13,7 @@ struct ClaudeOutputTests {
     @Test func webSearchTurn() throws {
         let items = try read("websearch")
         let text = items.compactMap { if case .event(.text(let text)) = $0 { text } else { nil } }.joined()
-        let tools = items.compactMap { if case .event(.tool(let id, let name, let input)) = $0 { (id, name, input) } else { nil } }
+        let tools = items.compactMap { if case .event(.tool(let id, let name, let input, _)) = $0 { (id, name, input) } else { nil } }
         let finished = items.compactMap { if case .event(.toolFinished(let id, _, let sites)) = $0 { (id, sites) } else { nil } }
 
         #expect(tools.map(\.1) == ["WebSearch", "WebSearch"])
@@ -56,6 +56,25 @@ struct ClaudeOutputTests {
             if case .event(.toolFinished(_, _, let sites)) = item { sites } else { nil }
         }
         #expect(sites == [[], [], ["zomato.com", "reddit.com"]], "not a failed search, not a page Case read, each site once")
+    }
+
+    // A helper's steps say which helper they're for, and its own words never stream into the answer.
+    @Test func aHelpersStepsAreTiedToItAndItsWordsStayOut() {
+        var output = ClaudeOutput()
+        let lines = [
+            #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"h","name":"Agent","input":{"subagent_type":"research"}}]}}"#,
+            #"{"type":"assistant","parent_tool_use_id":"h","message":{"content":[{"type":"tool_use","id":"s","name":"WebSearch","input":{}}]}}"#,
+            #"{"type":"stream_event","parent_tool_use_id":"h","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"helper notes"}}}"#,
+            #"{"type":"user","parent_tool_use_id":"h","message":{"content":[{"type":"tool_result","tool_use_id":"s","content":"https://zomato.com"}]}}"#,
+            #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"h","content":"Rameshwaram Cafe"}]}}"#,
+            #"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Try Rameshwaram."}}}"#,
+        ]
+        let events = lines.flatMap { output.read(Data($0.utf8)) }.compactMap { if case .event(let event) = $0 { event } else { nil } }
+        #expect(events == [.tool(id: "h", name: "Agent", input: ["subagent_type": "research"]),
+                           .tool(id: "s", name: "WebSearch", input: [:], parent: "h"),
+                           .toolFinished(id: "s", failed: false, sites: ["zomato.com"]),
+                           .toolFinished(id: "h", failed: false),
+                           .text("Try Rameshwaram.")])
     }
 
     @Test func interruptedTurnEndsWithError() throws {

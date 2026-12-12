@@ -155,13 +155,16 @@ public struct Exchange: Equatable, Identifiable {
     // Case's words, without its steps.
     public var answer: String { parts.text }
 
-    // What Case is doing now, shown under the answer while it works.
+    // What Case is doing now, shown under the answer while it works: a helper's step running, or the step itself.
     public var step: String? {
         guard case .step(let step)? = parts.last, step.state == .running else { return nil }
-        return step.label
+        return step.inner?.last(where: { $0.state == .running })?.label ?? step.label
     }
 
-    public var waitingApproval: Step? { parts.steps.first { $0.approval?.decision == .waiting } }
+    // Every step, helpers' steps after their helper's, in order.
+    public var allSteps: [Step] { parts.steps.flatMap(\.withInner) }
+
+    public var waitingApproval: Step? { allSteps.first { $0.approval?.decision == .waiting } }
 
     public mutating func append(_ text: String) {
         guard !text.isEmpty else { return }
@@ -172,9 +175,10 @@ public struct Exchange: Equatable, Identifiable {
         }
     }
 
-    // A step starts. It may be there already, when its approval or outcome got here before Claude's word of it.
-    public mutating func start(_ step: Step) {
-        guard change(step.id, { known in
+    // A step starts, in the answer or, with a parent, among that helper's steps. It may be there already, when its
+    // approval or outcome got here before Claude's word of it.
+    public mutating func start(_ step: Step, in parent: String? = nil) {
+        let merge = { (known: inout Step) in
             known.name = step.name
             known.app = step.app
             known.label = step.label
@@ -182,7 +186,12 @@ public struct Exchange: Equatable, Identifiable {
             known.summary = step.summary
             known.count = step.count
             known.card = step.card
-        }) else { return parts.append(.step(step)) }
+            known.sites = known.sites ?? step.sites
+            known.inner = known.inner ?? step.inner
+        }
+        guard !change(step.id, merge) else { return }
+        if let parent, change(parent, { $0.inner = ($0.inner ?? []) + [step] }) { return }
+        parts.append(.step(step))
     }
 
     public mutating func finish(_ id: String, failed: Bool, sites: [String] = []) {
@@ -195,7 +204,7 @@ public struct Exchange: Equatable, Identifiable {
     // Case stopped to ask before a step; the step that's running when there's no id for it, or one made for it.
     @discardableResult
     public mutating func ask(_ confirmation: Confirmation, on id: String?) -> String {
-        let id = id ?? parts.steps.last(where: { $0.state == .running && $0.approval == nil })?.id ?? "approval-" + UUID().uuidString
+        let id = id ?? allSteps.last(where: { $0.state == .running && $0.approval == nil && !$0.isHelper })?.id ?? "approval-" + UUID().uuidString
         if !change(id, { $0.approval = .init(confirmation) }) {
             parts.append(.step(Step(id: id, name: "approval", label: confirmation.title, approval: .init(confirmation))))
         }
@@ -212,7 +221,7 @@ public struct Exchange: Equatable, Identifiable {
     // What a tool said came of its step. Without an id it's the step running that hasn't said yet: a tool says it from
     // inside its own call.
     public mutating func record(_ outcome: StepOutcome, on id: String?) {
-        let id = id ?? parts.steps.last(where: { $0.state == .running && $0.outcome == nil })?.id ?? "outcome-" + UUID().uuidString
+        let id = id ?? allSteps.last(where: { $0.state == .running && $0.outcome == nil && !$0.isHelper })?.id ?? "outcome-" + UUID().uuidString
         if !change(id, { step in
             step.outcome = outcome.words
             if outcome.failed { step.state = .failed }
@@ -221,22 +230,42 @@ public struct Exchange: Equatable, Identifiable {
         }
     }
 
-    // The answer stopped or failed: steps that never heard back didn't finish.
+    // The answer stopped or failed: steps that never heard back didn't finish, a helper's included.
     public mutating func stopSteps() {
+        func stopped(_ step: Step) -> Step {
+            var step = step
+            if step.state == .running { step.state = .failed }
+            step.inner = step.inner?.map(stopped)
+            return step
+        }
         parts = parts.map { part in
-            guard case .step(var step) = part, step.state == .running else { return part }
-            step.state = .failed
-            return .step(step)
+            guard case .step(let step) = part else { return part }
+            return .step(stopped(step))
         }
     }
 
+    // Changes the step with this id, wherever it is: in the answer or among a helper's steps.
     @discardableResult
     private mutating func change(_ id: String, _ update: (inout Step) -> Void) -> Bool {
-        guard let index = parts.firstIndex(where: { if case .step(let step) = $0 { step.id == id } else { false } }),
-              case .step(var step) = parts[index] else { return false }
-        update(&step)
-        parts[index] = .step(step)
-        return true
+        for index in parts.indices {
+            guard case .step(var step) = parts[index], Self.change(id, in: &step, update) else { continue }
+            parts[index] = .step(step)
+            return true
+        }
+        return false
+    }
+
+    private static func change(_ id: String, in step: inout Step, _ update: (inout Step) -> Void) -> Bool {
+        if step.id == id {
+            update(&step)
+            return true
+        }
+        guard var inner = step.inner else { return false }
+        for index in inner.indices where change(id, in: &inner[index], update) {
+            step.inner = inner
+            return true
+        }
+        return false
     }
 }
 
@@ -247,10 +276,15 @@ extension Exchange {
         ended = turn.ended
         repliesTo = turn.repliesTo
         // A saved turn is never live: nothing in it is still running or waiting for an answer.
+        func settled(_ step: Step) -> Step {
+            var step = step
+            if step.approval?.decision == .waiting { step.approval?.decision = .cancelled }
+            step.inner = step.inner?.map(settled)
+            return step
+        }
         parts = turn.parts.map { part in
-            guard case .step(var step) = part, step.approval?.decision == .waiting else { return part }
-            step.approval?.decision = .cancelled
-            return .step(step)
+            guard case .step(let step) = part else { return part }
+            return .step(settled(step))
         }
         stopSteps()
         used = turn.used

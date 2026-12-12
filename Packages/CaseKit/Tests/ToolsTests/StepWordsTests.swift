@@ -96,3 +96,34 @@ struct StepWordsTests {
         #expect(Toolbox.card(for: "add_note", input: ["text": "  "]) == nil && Toolbox.card(for: "click", input: ["text": "x"]) == nil)
     }
 }
+
+struct HelpersTests {
+    @Test func eachHelperHasOnlyItsOwnTools() {
+        #expect(Toolbox.research.tools == ["WebSearch", "WebFetch"])
+        #expect(Toolbox.computer.tools.allSatisfy { $0.hasPrefix("mcp__case__") })
+        #expect(Toolbox.computer.tools.contains("mcp__case__click") && !Toolbox.computer.tools.contains("mcp__case__send_whatsapp"))
+        let names = Set(Toolbox.tools(notes: nil) { _ in false }.map(\.name))
+        #expect(Toolbox.computer.tools.allSatisfy { names.contains(String($0.dropFirst("mcp__case__".count))) }, "every tool it lists is real")
+    }
+
+    @Test func aHelpersStepIsNamedForIt() {
+        #expect(Toolbox.app(for: "Agent", input: ["subagent_type": "research"]) == "Research")
+        #expect(Toolbox.app(for: "Agent", input: ["subagent_type": "computer"]) == "Computer")
+        #expect(Toolbox.label(for: "Agent", input: ["description": "Find dosa places"]) == "Find dosa places")
+    }
+
+    @Test func readingAPageSaysWhichSite() {
+        #expect(Toolbox.label(for: "WebFetch", input: ["url": "https://www.zomato.com/bangalore"]) == "Reading zomato.com")
+        #expect(Toolbox.summary(for: "WebFetch", input: ["url": "https://lbb.in/x"]) == "Read lbb.in")
+        #expect(Toolbox.sites(for: "WebFetch", input: ["url": "https://www.zomato.com/a"]) == ["zomato.com"])
+        #expect(Toolbox.sites(for: "WebFetch", input: [:]) == nil && Toolbox.sites(for: "WebSearch", input: ["url": "x"]) == nil)
+        #expect(Toolbox.app(for: "WebFetch") == "Web")
+    }
+
+    @Test func aHelpersStepsAreFilledInToo() {
+        let old = Step(id: "h", name: "Agent", label: "Find dosa", input: ["subagent_type": "research"], state: .done,
+                       inner: [Step(id: "s", name: "WebSearch", label: "Searching the web", input: ["query": "dosa"], state: .done)])
+        let filled = Toolbox.filled(old)
+        #expect(filled.app == "Research" && filled.inner?.first?.summary == "Searched “dosa”")
+    }
+}

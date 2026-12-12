@@ -131,6 +131,66 @@ struct AnswerPartsTests {
     }
 }
 
+struct HelperStepsTests {
+    private let pay = Confirmation(title: "Pay ₹1,499")
+
+    private func helping() -> Exchange {
+        var exchange = Exchange(question: "order the phone case")
+        exchange.start(Step(id: "h", name: "Agent", app: "Computer", label: "Order it", inner: []))
+        return exchange
+    }
+
+    @Test func aHelpersStepsGoInsideIt() {
+        var exchange = helping()
+        exchange.start(Step(id: "i1", name: "open_url", label: "Opening amazon.in"), in: "h")
+        exchange.start(Step(id: "i2", name: "click", label: "Clicking Pay"), in: "h")
+        #expect(exchange.parts.count == 1 && exchange.parts.steps.first?.inner?.map(\.id) == ["i1", "i2"])
+        #expect(exchange.step == "Clicking Pay", "what Case is doing is the helper's step running")
+        exchange.finish("i2", failed: false)
+        exchange.finish("i1", failed: true)
+        #expect(exchange.parts.steps.first?.inner?.map(\.state) == [.failed, .done])
+        exchange.start(Step(id: "x", name: "click", label: "Clicking"), in: "no-such-helper")
+        #expect(exchange.parts.count == 2, "with no such helper, the step is the answer's own")
+    }
+
+    @Test func anApprovalOrOutcomeFindsAHelpersStep() {
+        var exchange = helping()
+        exchange.start(Step(id: "i1", name: "click", label: "Clicking Place your order"), in: "h")
+        #expect(exchange.ask(pay, on: "i1") == "i1")
+        #expect(exchange.waitingApproval?.id == "i1")
+        exchange.decide("i1", allowed: true)
+        #expect(exchange.allSteps.first { $0.id == "i1" }?.approval?.decision == .allowed)
+        exchange.start(Step(id: "i2", name: "send_whatsapp", label: "Sending"), in: "h")
+        exchange.record(StepOutcome("sent to Mom"), on: nil)
+        #expect(exchange.allSteps.first { $0.id == "i2" }?.outcome == "sent to Mom", "the helper's step running, not the helper")
+        exchange.ask(Confirmation(title: "Delete"), on: nil)
+        #expect(exchange.allSteps.first { $0.id == "i2" }?.approval?.confirmation.title == "Delete")
+    }
+
+    @Test func aStepAheadOfItsHelperIsJoinedWhenItComes() {
+        var exchange = helping()
+        exchange.ask(pay, on: "i1")
+        exchange.start(Step(id: "i1", name: "click", label: "Clicking Pay"), in: "h")
+        #expect(exchange.allSteps.filter { $0.id == "i1" }.count == 1, "the approval's step isn't made twice")
+    }
+
+    @Test func stoppingStopsAHelpersStepsToo() {
+        var exchange = helping()
+        exchange.start(Step(id: "i1", name: "click", label: "Clicking"), in: "h")
+        exchange.stopSteps()
+        #expect(exchange.allSteps.map(\.state) == [.failed, .failed])
+    }
+
+    @Test func aSavedHelperComesBackSettled() {
+        var exchange = helping()
+        exchange.start(Step(id: "i1", name: "click", label: "Clicking Pay"), in: "h")
+        exchange.ask(pay, on: "i1")
+        let opened = Exchange(ChatLog.Turn(exchange))
+        #expect(opened.waitingApproval == nil && opened.allSteps.allSatisfy { $0.state != .running })
+        #expect(opened.allSteps.first { $0.id == "i1" }?.approval?.decision == .cancelled)
+    }
+}
+
 @MainActor
 struct ApprovalInAnswerTests {
     private let model = NotchModel()

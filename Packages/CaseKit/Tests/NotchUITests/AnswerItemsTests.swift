@@ -23,6 +23,7 @@ struct AnswerItemsTests {
             case .words(let text, _): "words: \(text)"
             case .group(let group): "\(group.app ?? "-"): " + group.phrases.map { ($0.failed ? "!" : "") + $0.text }.joined(separator: ", ")
                 + (group.opens ? " ›" : "")
+            case .helper(let step): "helper \(step.app ?? "-"): \((step.inner ?? []).count) steps"
             case .working(let step): "working: \(step.label)"
             case .approval(let step): "approval: \(step.approval?.confirmation.title ?? "")"
             case .card(let step): "card: \(step.card?.title ?? "")"
@@ -107,5 +108,27 @@ struct AnswerItemsTests {
         let parts: [AnswerPart] = (0..<40).flatMap { index -> [AnswerPart] in [.step(search("s\(index)", "q\(index)")), .text("t\(index)")] }
         let items = AnswerItem.items(of: parts, working: false)
         #expect(Set(items.map(\.id)).count == items.count && items.count == 80)
+    }
+
+    // A helper is one line however many steps it takes; an approval it asked for shows under it, not inside it.
+    @Test func aHelperIsOneLineWithItsApprovalsUnderIt() {
+        var click = step("i2", "click", app: "Chrome", count: Step.Count(one: "%d click", many: "%d clicks"))
+        click.approval = .init(Confirmation(title: "Pay ₹1,499"), decision: .waiting)
+        let helper = Step(id: "h", name: "Agent", app: "Computer", label: "Order the phone case", state: .running,
+                          inner: [step("i1", "open_url", app: "Chrome", summary: "Opened amazon.in"), click])
+        let parts: [AnswerPart] = [.text("On it."), .step(helper), .text("Ordered.")]
+        #expect(shape(AnswerItem.items(of: parts, working: true)) == [
+            "words: On it.", "helper Computer: 2 steps", "approval: Pay ₹1,499", "words: Ordered.",
+        ])
+    }
+
+    @Test func aHelpersStepsAreAlwaysCounted() {
+        let one = StepGroup(steps: [search("s1", "dosa")], counted: true)
+        #expect(one.phrases.map(\.text) == ["1 search"], "a helper's single search still reads as a count")
+        let reads = Step.Count(one: "read %d page", many: "read %d pages")
+        let mixed = StepGroup(steps: [search("s1", "dosa"), search("s2", "timings"),
+                                      step("f1", "WebFetch", app: "Web", summary: "Read zomato.com", count: reads),
+                                      step("f2", "WebFetch", app: "Web", summary: "Read lbb.in", count: reads)], counted: true)
+        #expect(mixed.phrases.map(\.text) == ["2 searches", "read 2 pages"])
     }
 }

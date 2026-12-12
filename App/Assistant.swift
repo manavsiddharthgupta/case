@@ -543,7 +543,7 @@ final class Assistant {
         let config = try? await server?.start()
         toolServer = server
         toolConfig = config
-        let agent = ClaudeAgent(.init(instructions: Self.instructions, toolServer: config))
+        let agent = ClaudeAgent(Self.setup(toolServer: config))
         self.agent = agent
         try? await agent.start()
     }
@@ -843,13 +843,14 @@ final class Assistant {
                     switch event {
                     case .text(let piece):
                         update(exchange.id) { $0.append(piece) }
-                    case .tool(let id, let name, let input):
+                    case .tool(let id, let name, let input, let parent):
                         let front = NSWorkspace.shared.frontmostApplication?.localizedName
                         let step = Step(id: id, name: name, app: Toolbox.app(for: name, input: input, frontApp: front),
                                         label: Toolbox.label(for: name, input: input),
                                         input: Toolbox.kept(input), summary: Toolbox.summary(for: name, input: input),
-                                        count: Toolbox.count(for: name), card: Toolbox.card(for: name, input: input))
-                        update(exchange.id) { $0.start(step) }
+                                        count: Toolbox.count(for: name), sites: Toolbox.sites(for: name, input: input),
+                                        card: Toolbox.card(for: name, input: input), inner: name == "Agent" ? [] : nil)
+                        update(exchange.id) { $0.start(step, in: parent) }
                         saveChat()
                     case .toolFinished(let id, let failed, let sites):
                         update(exchange.id) { $0.finish(id, failed: failed, sites: sites) }
@@ -1033,13 +1034,18 @@ final class Assistant {
             return
         }
         memoryChanged = false
-        let fresh = ClaudeAgent(.init(instructions: Self.instructions, toolServer: toolConfig))
+        let fresh = ClaudeAgent(Self.setup(toolServer: toolConfig))
         agent = fresh
         await old.shutDown()
         try? await fresh.start()
     }
 
     private static var instructions: String { Instructions.main + Instructions.knowing(KnowsStore().load()) }
+
+    // Case's Claude, with the helpers it hands research and work in apps to, and the built-in tools they use.
+    private static func setup(toolServer: String?) -> ClaudeAgent.Setup {
+        ClaudeAgent.Setup(instructions: instructions, builtInTools: ["WebSearch", "WebFetch"], toolServer: toolServer, helpers: Toolbox.helpers)
+    }
 
     private func hideLater(_ id: String) {
         autoHide.start { [weak self] in

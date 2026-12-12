@@ -23,7 +23,8 @@ struct ClaudeOutput {
             }
             return [.started(model: json["model"]?.string ?? "", servers: servers)]
 
-        case "stream_event":
+        // Only Case's own words stream into the answer; a helper's words go to Case, not to the user.
+        case "stream_event" where json["parent_tool_use_id"]?.string == nil:
             return streamEvent(json["event"] ?? .null)
 
         case "assistant":
@@ -31,7 +32,7 @@ struct ClaudeOutput {
             return blocks.compactMap { block in
                 guard block["type"]?.string == "tool_use", let id = block["id"]?.string, let name = block["name"]?.string else { return nil }
                 toolNames[id] = Self.shortName(name)
-                return .event(.tool(id: id, name: Self.shortName(name), input: block["input"] ?? [:]))
+                return .event(.tool(id: id, name: Self.shortName(name), input: block["input"] ?? [:], parent: json["parent_tool_use_id"]?.string))
             }
 
         case "user":

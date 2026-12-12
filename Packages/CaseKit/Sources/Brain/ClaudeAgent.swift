@@ -8,12 +8,31 @@ public actor ClaudeAgent: Agent {
         public var instructions: String
         public var builtInTools: [String]
         public var toolServer: String?
+        public var helpers: [Helper]
 
-        public init(model: String = "sonnet", instructions: String, builtInTools: [String] = ["WebSearch"], toolServer: String? = nil) {
+        public init(model: String = "sonnet", instructions: String, builtInTools: [String] = ["WebSearch"], toolServer: String? = nil,
+                    helpers: [Helper] = []) {
             self.model = model
             self.instructions = instructions
             self.builtInTools = builtInTools
             self.toolServer = toolServer
+            self.helpers = helpers
+        }
+    }
+
+    // A helper Claude can hand a whole job to, with its own instructions and only the tools it needs. Its tools must be
+    // allowed for Claude too: Claude Code checks one list for both.
+    public struct Helper: Sendable, Equatable {
+        public var name: String
+        public var description: String
+        public var instructions: String
+        public var tools: [String]
+
+        public init(name: String, description: String, instructions: String, tools: [String]) {
+            self.name = name
+            self.description = description
+            self.instructions = instructions
+            self.tools = tools
         }
     }
 
@@ -105,7 +124,7 @@ public actor ClaudeAgent: Agent {
             "--disable-slash-commands",
             "--strict-mcp-config",
             "--no-session-persistence",
-            "--tools", setup.builtInTools.joined(separator: ","),
+            "--tools", (setup.builtInTools + (setup.helpers.isEmpty ? [] : ["Agent"])).joined(separator: ","),
             "--system-prompt", setup.instructions,
         ]
         var allowed = setup.builtInTools
@@ -113,7 +132,20 @@ public actor ClaudeAgent: Agent {
             arguments += ["--mcp-config", server]
             allowed.append("mcp__case")
         }
-        return arguments + ["--allowedTools", allowed.joined(separator: ",")]
+        if !setup.helpers.isEmpty {
+            arguments += ["--agents", Self.helpersJSON(setup.helpers)]
+            allowed += ["Agent"] + setup.helpers.flatMap(\.tools).filter { !$0.hasPrefix("mcp__case") }
+        }
+        let once = allowed.reduce(into: [String]()) { kept, tool in if !kept.contains(tool) { kept.append(tool) } }
+        return arguments + ["--allowedTools", once.joined(separator: ",")]
+    }
+
+    static func helpersJSON(_ helpers: [Helper]) -> String {
+        let json = JSON.object(Dictionary(helpers.map { helper in
+            (helper.name, JSON.object(["description": .string(helper.description), "prompt": .string(helper.instructions),
+                                       "tools": .array(helper.tools.map(JSON.string))]))
+        }, uniquingKeysWith: { first, _ in first }))
+        return (try? json.data()).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
 
     private func launch() async throws {

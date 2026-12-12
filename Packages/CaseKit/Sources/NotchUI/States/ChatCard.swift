@@ -185,6 +185,7 @@ struct AnswerView: View {
                 switch item {
                 case .words(let text, _): AnswerWords(text: text, lookUpFile: lookUpFile, onOpenFile: onOpenFile)
                 case .group(let group): StepGroupLine(group: group)
+                case .helper(let step): HelperLine(step: step, working: exchange.status == .working)
                 case .working(let step): WorkingLine(step: step)
                 case .approval(let step): approval(step)
                 case .card(let step): if let card = step.card { StepCardView(card: card) { onOpenPage(card.kind == .reminder ? .reminders : .notes) } }

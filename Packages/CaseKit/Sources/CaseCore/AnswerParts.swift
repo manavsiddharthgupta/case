@@ -58,6 +58,8 @@ public struct Step: Codable, Equatable, Sendable, Identifiable {
     public var sites: [String]?
     // Something it made that's worth seeing in the answer, like the reminder it set.
     public var card: Card?
+    // A helper's own steps, when this step handed a job to a helper like Research.
+    public var inner: [Step]?
 
     // How steps of one kind are counted, like "1 search" and "2 searches", and those that didn't work, like "1 didn't send".
     // The counts hold %d.
@@ -95,7 +97,7 @@ public struct Step: Codable, Equatable, Sendable, Identifiable {
 
     public init(id: String, name: String, app: String? = nil, label: String, input: JSON = .object([:]), state: State = .running,
                 approval: Approval? = nil, outcome: String? = nil, summary: String? = nil, count: Count? = nil,
-                sites: [String]? = nil, card: Card? = nil) {
+                sites: [String]? = nil, card: Card? = nil, inner: [Step]? = nil) {
         self.id = id
         self.name = name
         self.app = app
@@ -108,7 +110,13 @@ public struct Step: Codable, Equatable, Sendable, Identifiable {
         self.count = count
         self.sites = sites
         self.card = card
+        self.inner = inner
     }
+
+    public var isHelper: Bool { inner != nil }
+
+    // This step and its helper's steps, in order.
+    public var withInner: [Step] { [self] + (inner ?? []).flatMap(\.withInner) }
 }
 
 // What a tool says came of its step, like "sent to Mom" or "couldn't send to Priya". A send also says which chat it

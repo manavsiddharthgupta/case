@@ -10,7 +10,8 @@ extension Toolbox {
     public static func app(for name: String, input: JSON = [:], frontApp: String? = nil) -> String? {
         if actsOnScreen(name) { return (input["app"]?.string ?? frontApp).map(shownName) }
         return switch name {
-        case "WebSearch": "Web"
+        case "Agent": helperName(input)
+        case "WebSearch", "WebFetch": "Web"
         case "read_whatsapp", "send_whatsapp": "WhatsApp"
         case "read_messages", "send_message": "Messages"
         case "browser_tabs", "open_url": "Chrome"
@@ -21,6 +22,21 @@ extension Toolbox {
         case "open_app", "close_app": input["name"]?.string.map(shownName)
         default: nil
         }
+    }
+
+    // What a helper's line is called: Research, or Computer for the one that uses apps.
+    static func helperName(_ input: JSON) -> String {
+        switch input["subagent_type"]?.string {
+        case Toolbox.research.name: "Research"
+        case Toolbox.computer.name: "Computer"
+        default: "Helper"
+        }
+    }
+
+    // The sites a step reads directly, like the page a helper fetched.
+    public static func sites(for name: String, input: JSON) -> [String]? {
+        guard name == "WebFetch", let host = input["url"]?.string.flatMap({ URL(string: $0)?.host() }) else { return nil }
+        return [host.hasPrefix("www.") ? String(host.dropFirst(4)) : host]
     }
 
     static func actsOnScreen(_ name: String) -> Bool {
@@ -35,8 +51,9 @@ extension Toolbox {
 
     // A step saved before steps had their app, done-words or count gets what it's missing when its chat opens again.
     public static func filled(_ step: Step) -> Step {
-        guard !step.name.isEmpty, step.name != "approval" else { return step }
         var step = step
+        step.inner = step.inner?.map(filled)
+        guard !step.name.isEmpty, step.name != "approval" else { return step }
         step.app = step.app ?? app(for: step.name, input: step.input)
         step.summary = step.summary ?? summary(for: step.name, input: step.input)
         step.count = step.count ?? count(for: step.name)
@@ -49,6 +66,8 @@ extension Toolbox {
         let file = input["path"]?.string.map { URL(filePath: $0).lastPathComponent } ?? "the file"
         return switch name {
         case "WebSearch": input["query"]?.string.map { "Searched \u{201C}\($0)\u{201D}" } ?? "Searched the web"
+        case "WebFetch": "Read " + (sites(for: name, input: input)?.first ?? "a page")
+        case "Agent": input["description"]?.string ?? "Worked on it"
         case "system_info": "Checked your Mac"
         case "open_app": "Opened \(app)"
         case "close_app": "Quit \(app)"
@@ -93,7 +112,7 @@ extension Toolbox {
         switch name {
         case "WebSearch", "find_files", "search_notes": Step.Count(one: "%d search", many: "%d searches")
         case "read_file": Step.Count(one: "read %d file", many: "read %d files")
-        case "read_page": Step.Count(one: "read %d page", many: "read %d pages")
+        case "read_page", "WebFetch": Step.Count(one: "read %d page", many: "read %d pages")
         case "read_messages", "read_whatsapp": Step.Count(one: "read %d chat", many: "read %d chats")
         case "send_message", "send_whatsapp": Step.Count(one: "sent %d message", many: "sent %d messages", failed: "%d didn't send")
         case "click": Step.Count(one: "%d click", many: "%d clicks")

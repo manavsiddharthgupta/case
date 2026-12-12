@@ -97,7 +97,7 @@ struct StepGroupLine: View {
             if group.opens {
                 Button { isOpen.toggle() } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        line
+                        Summary(app: group.app, phrases: group.phrases, failed: group.failed)
                         Image(systemName: isOpen ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .semibold))
                             .foregroundStyle(Theme.faint)
                     }
@@ -105,37 +105,110 @@ struct StepGroupLine: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(isOpen ? "Hides the steps" : "Shows each step")
-                if isOpen {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(group.steps) { step in
-                            StepLine(mark: step.state == .failed ? .failed : .done, app: nil, words: StepGroup.line(for: step), small: true)
-                            if let sites = step.sites, !sites.isEmpty { SitesRow(sites: sites).padding(.leading, 14) }
-                        }
-                    }
-                    .padding(.leading, 9)
-                    .overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: 1) }
-                    .padding(.leading, 3)
-                }
+                if isOpen { Each(steps: group.steps) }
             } else {
-                line
+                Summary(app: group.app, phrases: group.phrases, failed: group.failed)
                 if let sites = group.steps[0].sites, !sites.isEmpty { SitesRow(sites: sites) }
             }
         }
     }
 
-    private var line: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: group.failed ? "xmark" : "checkmark").font(.system(size: 9, weight: .bold))
-                .foregroundStyle(group.failed ? Theme.danger : Theme.muted)
-            group.phrases.enumerated().reduce(Text(group.app.map { $0 + " " } ?? "").foregroundStyle(Theme.ink.opacity(0.8))) { line, item in
-                line + Text((item.offset == 0 ? (group.app == nil ? "" : "· ") : ", ") + item.element.text)
-                    .foregroundStyle(item.element.failed ? Theme.danger : Theme.muted)
+    // The line itself: the mark, the app, and what was done, with what didn't work in red.
+    struct Summary: View {
+        var app: String?
+        var phrases: [(text: String, failed: Bool)]
+        var failed: Bool
+
+        var body: some View {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: failed ? "xmark" : "checkmark").font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(failed ? Theme.danger : Theme.muted)
+                phrases.enumerated().reduce(Text(app.map { $0 + " " } ?? "").foregroundStyle(Theme.ink.opacity(0.8))) { line, item in
+                    line + Text((item.offset == 0 ? (app == nil ? "" : "· ") : ", ") + item.element.text)
+                        .foregroundStyle(item.element.failed ? Theme.danger : Theme.muted)
+                }
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
+            .font(Theme.detail)
+            .accessibilityElement(children: .combine)
         }
-        .font(Theme.detail)
-        .accessibilityElement(children: .combine)
+    }
+
+    // Each step on its own line, as it reads alone, with the sites it found.
+    struct Each: View {
+        var steps: [Step]
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(steps) { step in
+                    let words = StepGroup.line(for: step)
+                    StepLine(mark: step.state == .failed ? .failed : .done, app: nil, words: words, small: true)
+                    // A page read names its site already; a search's sites are news.
+                    if let sites = step.sites, !sites.isEmpty, !sites.allSatisfy(words.contains) {
+                        SitesRow(sites: sites).padding(.leading, 14)
+                    }
+                }
+            }
+            .padding(.leading, 9)
+            .overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: 1) }
+            .padding(.leading, 3)
+        }
+    }
+}
+
+// A helper's job as one line: what it's doing while it works, then how many of each step it took, with the sites it
+// read; it opens to show every step.
+struct HelperLine: View {
+    var step: Step
+    var working: Bool
+    @State private var isOpen: Bool
+
+    init(step: Step, working: Bool, isOpen: Bool = false) {
+        self.step = step
+        self.working = working
+        _isOpen = State(initialValue: isOpen)
+    }
+
+    private var inner: [Step] { step.inner ?? [] }
+    private var sites: [String] {
+        inner.flatMap { $0.sites ?? [] }.reduce(into: [String]()) { seen, site in if !seen.contains(site) { seen.append(site) } }
+    }
+
+    var body: some View {
+        if step.state == .running && working {
+            StepLine(mark: .running, app: step.app,
+                     words: StepGroup.lowercasingFirst(inner.last(where: { $0.state == .running })?.label ?? step.label))
+        } else {
+            let summary = StepGroupLine.Summary(app: step.app, phrases: phrases, failed: step.state == .failed || inner.contains { $0.state == .failed })
+            VStack(alignment: .leading, spacing: 6) {
+                if inner.isEmpty {
+                    summary
+                } else {
+                    Button { isOpen.toggle() } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            summary
+                            Image(systemName: isOpen ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(Theme.faint)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(isOpen ? "Hides the steps" : "Shows each step")
+                }
+                if isOpen {
+                    StepGroupLine.Each(steps: inner)
+                } else if !sites.isEmpty {
+                    SitesRow(sites: sites)
+                }
+            }
+        }
+    }
+
+    // How many of each step it took; one that took none says what it was asked to do.
+    private var phrases: [(text: String, failed: Bool)] {
+        inner.isEmpty ? [(StepGroup.lowercasingFirst(step.summary ?? step.label), step.state == .failed)]
+            : StepGroup(steps: inner, counted: true).phrases
     }
 }
 

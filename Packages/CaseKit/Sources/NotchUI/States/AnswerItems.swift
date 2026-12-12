@@ -6,6 +6,7 @@ import Foundation
 enum AnswerItem: Equatable, Identifiable {
     case words(String, at: Int)
     case group(StepGroup)
+    case helper(Step)
     case working(Step)
     case approval(Step)
     case card(Step)
@@ -14,7 +15,7 @@ enum AnswerItem: Equatable, Identifiable {
         switch self {
         case .words(_, let at): "words \(at)"
         case .group(let group): "group " + group.id
-        case .working(let step), .approval(let step), .card(let step): "step " + step.id
+        case .helper(let step), .working(let step), .approval(let step), .card(let step): "step " + step.id
         }
     }
 
@@ -30,6 +31,11 @@ enum AnswerItem: Equatable, Identifiable {
             case .text(let text):
                 flush()
                 items.append(.words(text, at: index))
+            // A helper is one line however much it does; an approval it asked for shows under that line, never hidden in it.
+            case .step(let step) where step.isHelper:
+                flush()
+                items.append(.helper(step))
+                items += (step.inner ?? []).flatMap(\.withInner).filter { $0.approval != nil }.map(AnswerItem.approval)
             case .step(let step) where step.approval != nil:
                 flush()
                 items.append(.approval(step))
@@ -53,6 +59,8 @@ enum AnswerItem: Equatable, Identifiable {
 // opening the line shows each in the words one step would use.
 struct StepGroup: Equatable, Identifiable {
     var steps: [Step]
+    // Counted even when there's one: a helper's steps always read as how many it took.
+    var counted = false
 
     var id: String { steps[0].id }
     var failed: Bool { steps.contains { $0.state == .failed } }
@@ -63,7 +71,7 @@ struct StepGroup: Equatable, Identifiable {
 
     // The line: what one step did, or how many of each kind there were and how many didn't work, in the order they came.
     var phrases: [(text: String, failed: Bool)] {
-        guard opens else { return [(Self.lowercasingFirst(Self.line(for: steps[0])), failed)] }
+        guard opens || counted else { return [(Self.lowercasingFirst(Self.line(for: steps[0])), failed)] }
         // Steps counted with the same words are counted together, so two kinds without words of their own are "2 steps".
         var kinds: [(count: Step.Count, done: Int, failed: Int)] = []
         for step in steps {
