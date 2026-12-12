@@ -69,43 +69,43 @@ public enum Toolbox {
         case "WebSearch": input["query"]?.string.map { "Searching \u{201C}\($0)\u{201D}" } ?? "Searching the web"
         case "WebFetch": "Reading " + (sites(for: name, input: input)?.first ?? "a page")
         case "Agent": input["description"]?.string ?? "Working on it"
-        case "system_info": "Checking your Mac"
-        case "open_app": "Opening \(app)"
-        case "close_app": "Quitting \(app)"
-        case "open_url": "Opening \(input["url"]?.string.flatMap { URL(string: $0)?.host() } ?? "the link")"
-        case "find_files": searchLabel(input)
-        case "open_file": "Opening \(file)"
-        case "read_file": "Reading \(file)"
-        case "read_page": input["app"]?.string.map { "Reading \($0)" } ?? "Reading your screen"
+        case "mac_info": "Checking your Mac"
+        case "apps_open": "Opening \(app)"
+        case "apps_quit": "Quitting \(app)"
+        case "browser_open": "Opening \(input["url"]?.string.flatMap { URL(string: $0)?.host() } ?? "the link")"
+        case "files_find": searchLabel(input)
+        case "files_open": "Opening \(file)"
+        case "files_read": "Reading \(file)"
+        case "screen_read": input["app"]?.string.map { "Reading \($0)" } ?? "Reading your screen"
         case "browser_tabs": tabsLabel(input)
-        case "read_messages": input["person"]?.string.map { "Reading messages with \($0)" } ?? "Reading your messages"
-        case "send_message": "Sending to \(input["to"]?.string ?? "them")"
-        case "read_whatsapp":
+        case "messages_read": input["person"]?.string.map { "Reading messages with \($0)" } ?? "Reading your messages"
+        case "messages_send": "Sending to \(input["to"]?.string ?? "them")"
+        case "whatsapp_read":
             input["person"]?.string.map { "Reading WhatsApp with \(WhatsAppNames.shown($0))" } ?? "Reading your WhatsApp"
-        case "send_whatsapp": "Sending on WhatsApp to \(input["to"]?.string.map(WhatsAppNames.shown) ?? "them")"
-        case "list_controls": input["app"]?.string.map { "Looking at \($0)" } ?? "Looking at your screen"
-        case "look": input["app"]?.string.map { "Seeing \($0)" } ?? "Seeing your screen"
-        case "screenshot": "Taking a screenshot of " + CaptureTools.label(input)
-        case "record_screen": "Recording " + CaptureTools.label(input)
-        case "click": controlLabel(input).map { "Clicking \($0)" } ?? "Clicking"
-        case "fill": fillLabel(input)
-        case "press_keys":
+        case "whatsapp_send": "Sending on WhatsApp to \(input["to"]?.string.map(WhatsAppNames.shown) ?? "them")"
+        case "screen_controls": input["app"]?.string.map { "Looking at \($0)" } ?? "Looking at your screen"
+        case "screen_look": input["app"]?.string.map { "Seeing \($0)" } ?? "Seeing your screen"
+        case "capture_screenshot": "Taking a screenshot of " + CaptureTools.label(input)
+        case "capture_recording": "Recording " + CaptureTools.label(input)
+        case "screen_click": controlLabel(input).map { "Clicking \($0)" } ?? "Clicking"
+        case "screen_fill": fillLabel(input)
+        case "screen_keys":
             input["text"] != nil && input["keys"] == nil ? "Typing" : "Pressing " + KeysLabel.spoken(input["keys"]?.string ?? "keys")
-        case "menu": menuLabel(input)
-        case "scroll": scrollLabel(input)
-        case "add_note": "Saving a note"
-        case "remove_note": "Removing a note"
-        case "create_project": input["name"]?.string.map { "Making the project \($0)" } ?? "Making a project"
-        case "rename_project": input["to"]?.string.map { "Renaming the project to \($0)" } ?? "Renaming a project"
-        case "delete_project": input["name"]?.string.map { "Deleting the project \($0)" } ?? "Deleting a project"
-        case "move_notes": "Moving notes"
-        case "search_notes": "Searching your notes"
-        case "day": "Reading your notes"
-        case "add_reminder": "Setting a reminder"
-        case "list_reminders": "Checking your reminders"
-        case "finish_reminder": "Updating a reminder"
-        case "find_meetings": "Looking through your meetings"
-        case "read_meeting": "Reading a meeting's notes"
+        case "screen_menu": menuLabel(input)
+        case "screen_scroll": scrollLabel(input)
+        case "notes_add": "Saving a note"
+        case "notes_remove": "Removing a note"
+        case "projects_create": input["name"]?.string.map { "Making the project \($0)" } ?? "Making a project"
+        case "projects_rename": input["to"]?.string.map { "Renaming the project to \($0)" } ?? "Renaming a project"
+        case "projects_delete": input["name"]?.string.map { "Deleting the project \($0)" } ?? "Deleting a project"
+        case "notes_move": "Moving notes"
+        case "notes_search": "Searching your notes"
+        case "notes_day": "Reading your notes"
+        case "reminders_add": "Setting a reminder"
+        case "reminders_list": "Checking your reminders"
+        case "reminders_finish": "Updating a reminder"
+        case "meetings_find": "Looking through your meetings"
+        case "meetings_read": "Reading a meeting's notes"
         default: "Working"
         }
     }

@@ -22,33 +22,33 @@ final class ProjectToolsTests {
 
     @Test func everyProjectToolIsThereWithALabel() throws {
         let names = NoteTools.all(notes: notes, pageInFront: { nil }, todos: reminders.book).map(\.name)
-        for name in ["create_project", "rename_project", "delete_project", "move_notes"] {
+        for name in ["projects_create", "projects_rename", "projects_delete", "notes_move"] {
             #expect(names.contains(name))
         }
-        #expect(Toolbox.label(for: "create_project", input: ["name": "CartBook"]) == "Making the project CartBook")
-        #expect(Toolbox.label(for: "rename_project", input: ["name": "MFA", "to": "Luma Manning (MFA)"]) == "Renaming the project to Luma Manning (MFA)")
-        #expect(Toolbox.label(for: "delete_project", input: ["name": "askluma"]) == "Deleting the project askluma")
-        #expect(Toolbox.label(for: "delete_project", input: [:]) == "Deleting a project")
-        #expect(Toolbox.label(for: "move_notes", input: ["ids": ["a"]]) == "Moving notes")
+        #expect(Toolbox.label(for: "projects_create", input: ["name": "CartBook"]) == "Making the project CartBook")
+        #expect(Toolbox.label(for: "projects_rename", input: ["name": "MFA", "to": "Luma Manning (MFA)"]) == "Renaming the project to Luma Manning (MFA)")
+        #expect(Toolbox.label(for: "projects_delete", input: ["name": "askluma"]) == "Deleting the project askluma")
+        #expect(Toolbox.label(for: "projects_delete", input: [:]) == "Deleting a project")
+        #expect(Toolbox.label(for: "notes_move", input: ["ids": ["a"]]) == "Moving notes")
     }
 
     @Test func addNoteRefusesAMadeUpProjectAndSaysTheRealOnes() async throws {
         try await notes.createProject("Luma Manning (MFA)")
-        let reply = try await tool("add_note").run(["text": "Add the org logo to the API", "project": "Luma Manning",
+        let reply = try await tool("notes_add").run(["text": "Add the org logo to the API", "project": "Luma Manning",
                                                      "todo": ["title": "Add the org logo"]])
         #expect(reply.isError)
         #expect(reply.text.contains("Nothing was saved."))
         #expect(reply.text.contains("The projects are: Luma Manning (MFA)."))
-        #expect(reply.text.contains("create_project first"))
+        #expect(reply.text.contains("projects_create first"))
         #expect(reminders.made.isEmpty, "no reminder for a note that wasn't saved")
         #expect(try await notes.projects().map(\.name) == ["Luma Manning (MFA)"])
     }
 
     @Test func createProject() async throws {
-        #expect(try await tool("create_project").run(["name": "CartBook"]).text == "Made the project CartBook.")
-        #expect(try await tool("create_project").run(["name": "cartbook"]).text == "CartBook is already a project, so nothing changed.")
-        #expect(try await tool("create_project").run(["name": "  "]).isError)
-        #expect(try await tool("create_project").run([:]).isError)
+        #expect(try await tool("projects_create").run(["name": "CartBook"]).text == "Made the project CartBook.")
+        #expect(try await tool("projects_create").run(["name": "cartbook"]).text == "CartBook is already a project, so nothing changed.")
+        #expect(try await tool("projects_create").run(["name": "  "]).isError)
+        #expect(try await tool("projects_create").run([:]).isError)
     }
 
     @Test func renameProjectSaysWhetherItMerged() async throws {
@@ -56,11 +56,11 @@ final class ProjectToolsTests {
         try await notes.createProject("Luma Manning (MFA)")
         try await notes.add("a", project: "MFA")
         try await notes.add("b", project: "MFA")
-        let merged = try await tool("rename_project").run(["name": "MFA", "to": "Luma Manning (MFA)"])
+        let merged = try await tool("projects_rename").run(["name": "MFA", "to": "Luma Manning (MFA)"])
         #expect(merged.text == "Merged into Luma Manning (MFA); 2 notes moved.")
-        let renamed = try await tool("rename_project").run(["name": "Luma Manning (MFA)", "to": "Luma Manning"])
+        let renamed = try await tool("projects_rename").run(["name": "Luma Manning (MFA)", "to": "Luma Manning"])
         #expect(renamed.text == "Renamed to Luma Manning; 2 notes changed.")
-        let missing = try await tool("rename_project").run(["name": "MFA", "to": "X"])
+        let missing = try await tool("projects_rename").run(["name": "MFA", "to": "X"])
         #expect(missing.isError && missing.text.contains("The projects are: Luma Manning."))
     }
 
@@ -68,9 +68,9 @@ final class ProjectToolsTests {
         try await notes.createProject("askluma")
         try await notes.createProject("Empty")
         try await notes.add("a", project: "askluma")
-        #expect(try await tool("delete_project").run(["name": "askluma"]).text == "Deleted the project askluma. Its 1 note stays, with no project.")
-        #expect(try await tool("delete_project").run(["name": "Empty"]).text == "Deleted the project Empty. It had no notes.")
-        #expect(try await tool("delete_project").run(["name": "Empty"]).isError)
+        #expect(try await tool("projects_delete").run(["name": "askluma"]).text == "Deleted the project askluma. Its 1 note stays, with no project.")
+        #expect(try await tool("projects_delete").run(["name": "Empty"]).text == "Deleted the project Empty. It had no notes.")
+        #expect(try await tool("projects_delete").run(["name": "Empty"]).isError)
         #expect(try await notes.days(from: await notes.today, to: await notes.today).first?.entries.count == 1)
     }
 
@@ -78,10 +78,10 @@ final class ProjectToolsTests {
         try await notes.createProject("Case")
         let one = try await notes.add("one")
         let two = try await notes.add("two")
-        let reply = try await tool("move_notes").run(["ids": [.string("[\(one.id)]"), .string(" \(two.id) "), "ghost"], "project": "case"])
+        let reply = try await tool("notes_move").run(["ids": [.string("[\(one.id)]"), .string(" \(two.id) "), "ghost"], "project": "case"])
         #expect(reply.text == "Moved 2 notes to Case. No note has the id [ghost].")
         #expect(try await notes.note(one.id)?.project == "Case")
-        let out = try await tool("move_notes").run(["ids": [.string(one.id)], "project": ""])
+        let out = try await tool("notes_move").run(["ids": [.string(one.id)], "project": ""])
         #expect(out.text == "Took 1 note out of their project.")
         #expect(try await notes.note(one.id)?.project == nil)
     }
@@ -89,12 +89,12 @@ final class ProjectToolsTests {
     @Test func moveNotesRefusesWhatItCantDo() async throws {
         try await notes.createProject("Case")
         let one = try await notes.add("one")
-        #expect(try await tool("move_notes").run(["ids": [], "project": "Case"]).isError)
-        #expect(try await tool("move_notes").run(["ids": ["", " "], "project": "Case"]).isError)
-        #expect(try await tool("move_notes").run(["ids": ["nope"], "project": "Case"]).text.contains("No note has those ids"))
+        #expect(try await tool("notes_move").run(["ids": [], "project": "Case"]).isError)
+        #expect(try await tool("notes_move").run(["ids": ["", " "], "project": "Case"]).isError)
+        #expect(try await tool("notes_move").run(["ids": ["nope"], "project": "Case"]).text.contains("No note has those ids"))
         let tooMany = (0...ProjectTools.mostMoved).map { JSON.string("id\($0)") }
-        #expect(try await tool("move_notes").run(["ids": .array(tooMany), "project": "Case"]).text.contains("use rename_project"))
-        let wrong = try await tool("move_notes").run(["ids": [.string(one.id)], "project": "Luma"])
+        #expect(try await tool("notes_move").run(["ids": .array(tooMany), "project": "Case"]).text.contains("use projects_rename"))
+        let wrong = try await tool("notes_move").run(["ids": [.string(one.id)], "project": "Luma"])
         #expect(wrong.isError && wrong.text.hasPrefix("Nothing was moved."))
         #expect(try await notes.note(one.id)?.project == nil)
     }
@@ -108,8 +108,8 @@ final class ProjectToolsTests {
 
     @Test func renamingToItsOwnNameSaysNothingChanged() async throws {
         try await notes.createProject("Case")
-        #expect(try await tool("rename_project").run(["name": "case", "to": "Case"]).text == "Renamed to Case; 0 notes changed.")
-        #expect(try await tool("rename_project").run(["name": "Case", "to": ""]).text == "A project needs a name.")
+        #expect(try await tool("projects_rename").run(["name": "case", "to": "Case"]).text == "Renamed to Case; 0 notes changed.")
+        #expect(try await tool("projects_rename").run(["name": "Case", "to": ""]).text == "A project needs a name.")
     }
 
     @Test func theProjectsComeWithEveryMessage() async throws {

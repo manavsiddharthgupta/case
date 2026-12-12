@@ -10,10 +10,10 @@ struct ChatStoreTests {
     private func chat(_ id: String, minutes: Double = 0, question: String = "say I'm on my way") -> ChatLog.Chat {
         let asked = start + minutes * 60
         let parts: [AnswerPart] = [
-            .step(Step(id: "t1", name: "send_whatsapp", app: "WhatsApp", label: "Sending on WhatsApp to Mom",
+            .step(Step(id: "t1", name: "whatsapp_send", app: "WhatsApp", label: "Sending on WhatsApp to Mom",
                        input: ["to": "Mom", "text": "Bas raaste mein hoon 🙏"], state: .done, outcome: "sent to Mom")),
             .text("Done, told her."),
-            .step(Step(id: "t2", name: "click", app: "Chrome", label: "Clicking Pay", state: .failed,
+            .step(Step(id: "t2", name: "screen_click", app: "Chrome", label: "Clicking Pay", state: .failed,
                        approval: .init(Confirmation(title: "Pay ₹1,499", detail: "Chrome · Amazon checkout"), decision: .cancelled))),
             .text(" Okay, I didn't pay."),
         ]
@@ -89,6 +89,18 @@ struct ChatStoreTests {
         #expect(asked == 1, "only the first time")
         #expect(store.load().map(\.id) == ["already", "old"])
         #expect(store.load().first?.turns.first?.question == "kept as it is", "a chat already saved isn't written over")
+    }
+
+    // Chats saved before the tools were renamed read with the new names, a helper's steps too.
+    @Test func oldToolNamesReadAsTheNewOnes() {
+        var old = chat("old")
+        old.turns[0].parts = [.step(Step(id: "a", name: "add_note", label: "Saving a note", state: .done)),
+                              .step(Step(id: "h", name: "Agent", label: "Order it", state: .done,
+                                         inner: [Step(id: "b", name: "click", label: "Clicking", state: .done)])),
+                              .step(Step(id: "c", name: "WebSearch", label: "Searching", state: .done))]
+        store.save(old)
+        let names = store.load().first?.turns.first?.steps.flatMap(\.withInner).map(\.name)
+        #expect(names == ["notes_add", "Agent", "screen_click", "WebSearch"])
     }
 
     @Test func manyChatsLoad() {

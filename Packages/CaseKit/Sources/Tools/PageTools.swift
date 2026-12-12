@@ -7,10 +7,11 @@ enum PageTools {
     static let all = [readPage]
 
     private static let readPage = Tool(
-        name: "read_page",
-        description: "Reads the words in a window the user has open, including parts scrolled out of view: "
-            + "the page in Chrome's front tab (logged-in pages too), or the front window of any app, like a document, "
-            + "an email or a chat. Leave app out to read the app they're using now. Password fields are never read.",
+        name: "screen_read",
+        description: "Reads the words in a window the user has open, including parts scrolled out of view: the page in "
+            + "Chrome's front tab (logged-in pages too), or the front window of any app, like a document, an email or a "
+            + "chat. Leave app out for the app they're using now. Use it for \"this page\" and \"what's on my screen\"; "
+            + "for public pages they don't have open, look it up on the web instead. Password fields are never read.",
         schema: Toolbox.schema(["app": TargetApp.input], optional: ["app"])
     ) { input in
         do {

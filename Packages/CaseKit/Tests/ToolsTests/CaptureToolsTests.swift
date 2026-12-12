@@ -8,8 +8,8 @@ struct CaptureToolsTests {
         (["of": "window", "app": "Notes"], "Notes"), (["app": ""], "your screen"), (["of": "window", "app": " "], "this window"),
     ] as [(JSON, String)])
     func theStepSaysWhatIsCaptured(input: JSON, what: String) {
-        #expect(Toolbox.label(for: "screenshot", input: input) == "Taking a screenshot of \(what)")
-        #expect(Toolbox.label(for: "record_screen", input: input) == "Recording \(what)")
+        #expect(Toolbox.label(for: "capture_screenshot", input: input) == "Taking a screenshot of \(what)")
+        #expect(Toolbox.label(for: "capture_recording", input: input) == "Recording \(what)")
     }
 
     @Test func anAppThatIsntOpenIsAnError() async {

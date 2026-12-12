@@ -49,7 +49,7 @@ its `mark.svg` outline comes from the brand grid.
 
 ## Files and safety
 
-Claude finds files with `find_files` (Spotlight, names only, at most 10), then opens or reads one it found.
+Claude finds files with `files_find` (Spotlight, names only, at most 10), then opens or reads one it found.
 `Safety/FilePolicy.swift` decides what's reachable, using the lists in `Safety/FileRules.swift`:
 
 - **Searched:** the home folder, iCloud Drive, cloud drives in `~/Library/CloudStorage`, external drives.
@@ -63,12 +63,12 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 
 ## Screen, Chrome and Messages
 
-- **`read_page`** reads a window's text through Accessibility (`Hands/Accessibility.swift`). Chrome and Electron
+- **`screen_read`** reads a window's text through Accessibility (`Hands/Accessibility.swift`). Chrome and Electron
   apps are asked to build their page tree (`AXEnhancedUserInterface`, which stays on until they quit).
 - **Control** (`Hands/Control/`) uses an app's window like a person would, without moving the user's pointer:
-  - `list_controls` numbers the window's buttons, links, fields, dropdowns, dates, checkboxes and tabs, with what
+  - `screen_controls` numbers the window's buttons, links, fields, dropdowns, dates, checkboxes and tabs, with what
     each shows; controls further down a page are listed as out of view and scrolled to when used.
-  - `look` shows Claude a picture of the app's front window, for images, charts and layout, or when the text isn't
+  - `screen_look` shows Claude a picture of the app's front window, for images, charts and layout, or when the text isn't
     enough (`Look.swift`). Only that window is captured, never the rest of the screen, and the picture is never saved
     or logged. It stays within 1568 px and about 1.15 megapixels, so no Claude model shrinks it again. A Mac app's
     window is drawn even when covered; Chrome stops drawing a covered window and nothing on another Space is drawn,
@@ -76,30 +76,30 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     The window's own parts come with it, like a full-screen app's toolbar or an open dropdown's list, so a spot in
     the picture is a spot on the screen. The last list's numbers are drawn on their controls in small amber labels,
     so Claude can act on what it sees by number.
-  - **A picture after every step**: click, fill, press_keys, menu and scroll each reply with a picture of the window
+  - **A picture after every step**: click, fill, screen_keys, menu and scroll each reply with a picture of the window
     as it is afterwards (`afterAction` in `Tools/ControlTools.swift`), so Claude sees what happened: a new page, an
     error, or nothing at all. A window that lists fewer than 12 controls, like a terminal or an app that keeps its
     content to itself, gets a picture with its list too. Without Screen Recording, replies are text only.
-  - `click` presses one. For something with no number, like a chat in WhatsApp or a spot in a canvas, Claude gives
+  - `screen_click` presses one. For something with no number, like a chat in WhatsApp or a spot in a canvas, Claude gives
     x and y in the latest picture and names what's there (`Spot.swift`). Accessibility is asked what's at that spot
     first: a small control there is pressed without touching the pointer. Otherwise the user's real pointer clicks it
     (`Pointer.swift`): after they pause, with the app in front, only if the click would reach that app (not Case's
     bar or another window), and the pointer goes straight back. The safety check uses both Claude's name and what
     Accessibility calls the spot, so a misnamed Send button still asks. A spot only counts in the latest picture
     of a window that hasn't moved since.
-  - `scroll` at a spot scrolls the part of the window under it, like a chat beside a list of chats. A Mac app's part
+  - `screen_scroll` at a spot scrolls the part of the window under it, like a chat beside a list of chats. A Mac app's part
     with a scroll bar has it moved, without the pointer; anything else, like a web page or WhatsApp, gets the real
     scroll wheel turned there in ten small steps, with the pointer put straight back. The wheel can't tell whether
-    anything moved, so Claude is told to check the picture after. `fill` puts a value in a text field, a dropdown or a date, and checks the field shows it:
+    anything moved, so Claude is told to check the picture after. `screen_fill` puts a value in a text field, a dropdown or a date, and checks the field shows it:
     a Mac app's dropdown has its option pressed in its menu, a web page's has the option typed by name; a Mac date
     picker is set whole, a web page's date is typed box by box in its day/month/year order. Dates always read
-    `1995-04-12`. Before typing, fill makes sure the cursor is in that field, so no key lands on the page.
-  - `press_keys` sends keys like `tab`, `return` or `cmd+s` to that app only, with exactly the modifiers asked
+    `1995-04-12`. Before typing, screen_fill makes sure the cursor is in that field, so no key lands on the page.
+  - `screen_keys` sends keys like `tab`, `return` or `cmd+s` to that app only, with exactly the modifiers asked
     for, using the user's keyboard layout for letters.
-  - `menu` lists an app's menus and chooses items (`File > Export`), even while the app is behind others; the
+  - `screen_menu` lists an app's menus and chooses items (`File > Export`), even while the app is behind others; the
     Apple menu is never reached. Apps like Chrome show their items dimmed until they're in front, so Case brings
     them forward and reads the menus again once they've updated (about a second).
-  - `scroll` moves a window's main part, or the part holding a given control, up or down a screenful or to the top
+  - `screen_scroll` moves a window's main part, or the part holding a given control, up or down a screenful or to the top
     or bottom, without the user's mouse: a Mac app's scroll bar is moved (and Case reports how far down it is); a web
     page gets Page Down, Page Up, Home or End, never in a field, and Case waits for the smooth scroll to finish. Web apps like Gmail scroll a part of the page, so
     when the page doesn't move, the part holding the control nearest the middle is scrolled. Movement is judged by
@@ -125,7 +125,7 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
     ⌘⌫, ⌥⌘⌫ and ⇧⌘⌫ ask (Return, Space, ⌘Q and ⌘W just go); Shut Down, Restart, Sleep, Lock Screen, Force
     Quit and logging out of the Mac are never pressed; Passwords, Keychain Access and the Settings panes that hand
     out permissions are off limits. Password fields are never read or typed into. Esc stops Case between steps.
-- **`screenshot`** and **`record_screen`** (`ScreenCapture.swift`) save a file when the user asks for one, named like
+- **`capture_screenshot`** and **`capture_recording`** (`ScreenCapture.swift`) save a file when the user asks for one, named like
   macOS's own and in the same folder. They take the whole screen the pointer is on, without Case in it, or one app's
   front window. A hidden or minimized window, one on another Space, and a covered Chrome window are brought forward
   first. Claude gets the file's path, never the picture. A screenshot carries macOS's screenshot mark, so it's copied
@@ -133,7 +133,7 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   minutes; Esc or a new question ends it and keeps what was recorded. Any new recording, ⌘⇧5 ones included, gets a
   "Recording saved" notice with its length and folder. It's never copied, sent to Claude or noted.
 - **`browser_tabs`** uses Chrome's own scripting through `osascript`; incognito windows are left out.
-- **`read_messages`** reads `~/Library/Messages/chat.db` read-only, which needs Full Disk Access. **`send_message`**
+- **`messages_read`** reads `~/Library/Messages/chat.db` read-only, which needs Full Disk Access. **`messages_send`**
   goes through the Messages app and sends right away. Names come from Contacts.
 - Screen text, controls and message text never go into the activity log; only their length does.
 
@@ -229,8 +229,8 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   and "link failed". Run by hand with `--verbose`, it also prints whatsmeow's warnings and the kind of each event
   (never what a message says), for looking into a problem. If it quits while linked, Case starts it again, up to 3 times (the count starts over after
   10 minutes of running fine), run by `WhatsAppConnection`.
-- **WhatsApp in a chat:** Claude has `read_whatsapp` (the latest chats; a person's or group's chat; or messages with
-  some words) and `send_whatsapp` (to a name, group or number, sent right away), shaped like the iMessage tools, and
+- **WhatsApp in a chat:** Claude has `whatsapp_read` (the latest chats; a person's or group's chat; or messages with
+  some words) and `whatsapp_send` (to a name, group or number, sent right away), shaped like the iMessage tools, and
   is told to use them instead of opening the WhatsApp app. Messages are only the ones that arrived since Case
   connected, kept in memory (`WhatsAppInbox`: the newest 200 per chat, 10,000 in all) and gone when Case quits or
   WhatsApp is disconnected; nothing is saved on disk, and older messages aren't in Case. Names come from WhatsApp's
@@ -245,7 +245,7 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   chat. The card has no box of its own: its line says "Tap or hold ⌥⌘ to reply · ↑ to hide" (no suggestion, so a
   message goes to Claude only when the user replies). Tapping or holding ⌥⌘ while it shows hands its message to the
   chat (`NotchModel.replyingTo`, then `WhatsAppTools.replyContext` with the chat's id), once, so Claude knows what
-  "tell her I'm stuck in traffic" is a reply to and sends it with `send_whatsapp`, and only if what the user said is
+  "tell her I'm stuck in traffic" is a reply to and sends it with `whatsapp_send`, and only if what the user said is
   clearly a message for that person. A quote with an amber bar ("↩ Mom  Reached? When will you be home", one line)
   shows above what the user types or says, and stays above their question once asked (`ReplyQuote`, kept with the
   chat). A card hidden with ↑ or still waiting isn't handed over; Esc, saying nothing, or closing the chat drops it.
@@ -291,6 +291,13 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   the question's dot stays grey, and "● Thinking", or the step running now, carries the pulse.
 - No "…" after anything that's working ("Thinking", "Listening", "Starting", "Writing notes"…); only text cut short
   to fit ends in one.
+- **Tool names start with their area** (`mac_`, `apps_`, `browser_`, `screen_`, `capture_`, `files_`, `messages_`,
+  `whatsapp_`, `notes_`, `projects_`, `reminders_`, `meetings_`, `onboarding_`), and each description says what the tool
+  does and returns, when to use it, when to use another instead, and an example, as Anthropic's "Writing tools for
+  agents" suggests. A test checks every name has its area and that no description points at a tool that doesn't
+  exist. Chats saved before the renaming are read with the new names (`Step.renamedTools`). Case's instructions
+  (`Instructions.main`) come in labelled sections (answering, looking things up, doing things, messages, notes, the
+  past, reminders), each rule with its reason.
 - **Helpers** (`Toolbox.research`, `Toolbox.computer`, given to Claude Code with `--agents`): heavy jobs go to a helper
   that works on its own with only its tools and reports back to Case. Research searches the web and reads pages
   (WebSearch, WebFetch), at most 3 searches and 3 pages, so a research question takes about a minute; one quick fact
@@ -316,14 +323,14 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 - Right after setup, once, Case gets to know the user in a short chat in the notch: their name and what to call
   them, their work and projects, the people they deal with most, and their apps and languages. It can't be
   skipped or closed; a single question can ("skip that").
-- It has its own Claude (`Onboarding.instructions`, no built-in tools) whose only tools are `save_about_you`,
-  `save_projects` (which makes them projects for notes, not lines in About you), `keep_for_later` and
-  `finish_onboarding`, so nothing said in it reaches the user's apps or files. It checks the Mac's account name
+- It has its own Claude (`Onboarding.instructions`, no built-in tools) whose only tools are `onboarding_save_about_you`,
+  `onboarding_save_projects` (which makes them projects for notes, not lines in About you), `onboarding_keep_for_later` and
+  `onboarding_finish`, so nothing said in it reaches the user's apps or files. It checks the Mac's account name
   and installed apps with the user instead of asking.
 - What it learns is kept in `knows/you.md` (passwords hidden, at most 2,000 characters) and added to Case's
   instructions at every launch, so Claude always knows it; a misheard name is matched against it.
 - Saved after every answer, so a Case quit halfway carries on from there. It ends when Claude calls
-  `finish_onboarding`, or after 8 answers. When Claude can't be reached, the card says why with Try again.
+  `onboarding_finish`, or after 8 answers. When Claude can't be reached, the card says why with Try again.
 - A question asked during it is kept and answered once it's over; "Case is ready" shows after it.
 - To run it again from the start: `defaults delete com.manav.case.next onboarding.done`, and delete `knows/you.md`
   (with it left, onboarding carries on from what it saved).
@@ -335,23 +342,23 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   an optional linked Apple reminder. Each line keeps those details (id, source, link, project, reminder) in a hidden
   `<!-- case … -->` comment, so `notes.sqlite` (entries, FTS5 keyword search) can always be rebuilt from the files.
   Edits made by hand are picked up on the next read.
-- Claude saves what seems worth keeping (`add_note`, with a `todo` that becomes an Apple reminder linked to the
-  note), finds it by words or day (`search_notes`, `day`), and takes it out on request (`remove_note`).
-- **Projects** are one list: the names in `notes/projects.json` (made with `create_project`, even before any notes)
-  plus any project a note already uses. Every message to Claude carries the list. `add_note` only takes a name on it
+- Claude saves what seems worth keeping (`notes_add`, with a `todo` that becomes an Apple reminder linked to the
+  note), finds it by words or day (`notes_search`, `notes_day`), and takes it out on request (`notes_remove`).
+- **Projects** are one list: the names in `notes/projects.json` (made with `projects_create`, even before any notes)
+  plus any project a note already uses. Every message to Claude carries the list. `notes_add` only takes a name on it
   (any case); another name saves nothing and Claude gets the real names back, so a near miss can't quietly become
-  a second project. `move_notes` changes notes' project in place, keeping their dates and to-dos;
-  `rename_project` renames every note in a project, merging when the new name is taken; `delete_project` leaves the
+  a second project. `notes_move` changes notes' project in place, keeping their dates and to-dos;
+  `projects_rename` renames every note in a project, merging when the new name is taken; `projects_delete` leaves the
   notes with no project. The learner after a chat gets the list too, and drops a project that isn't on it. Projects
   used to be a line in About you; that line is taken out on launch.
 - **"Remember this" on a web page:** Claude reads the page, then saves the note with `from_page`. Case then asks
-  Chrome for the tab in its front window and keeps that link with the note, so `open_url` can open the page again.
+  Chrome for the tab in its front window and keeps that link with the note, so `browser_open` can open the page again.
   Only http and https links are kept, never from incognito windows, and with sign-in details, tokens, one-time
   codes and tracking tags taken out (`LinkPolicy.forNotes`). A note that isn't about the page never asks for it.
 - At 11 pm (or on the next launch or wake) Haiku writes `2026-11-27.summary.md` for each finished day that needs one.
 - **Search by meaning:** each note and each day summary gets a fingerprint from Qwen3-Embedding-0.6B (4-bit, 335 MB),
   run on the Mac with MLX. It downloads from Hugging Face on first launch, pinned to one build, into
-  `Case Next/models/`; until it's there, search goes by words. `search_notes` merges notes with all the question's
+  `Case Next/models/`; until it's there, search goes by words. `notes_search` merges notes with all the question's
   words (or all its numbers) and notes closest in meaning (reciprocal rank fusion), so "when does Priya arrive"
   finds "Priya's flight lands at 6:30" and Hinglish works both ways. Meaning is ranked after taking out what all
   fingerprints have in common, so ordinary notes close to everything don't crowd out the answer. Fingerprints live in `notes.sqlite`, keyed by the text, so they
@@ -361,6 +368,6 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 
 ## Reminders
 
-- **At a time** (`add_reminder`): saved in Apple's Reminders, in your default list, with an alarm, so it goes off
+- **At a time** (`reminders_add`): saved in Apple's Reminders, in your default list, with an alarm, so it goes off
   with the Mac asleep and shows on the iPhone and Watch. A day with no time means 9:00. It can repeat.
-- `list_reminders` shows what's open; `finish_reminder` marks one done or deletes it.
+- `reminders_list` shows what's open; `reminders_finish` marks one done or deletes it.

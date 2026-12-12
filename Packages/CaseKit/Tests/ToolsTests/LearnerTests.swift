@@ -109,7 +109,7 @@ struct LearnerTests {
     @Test func notesAlreadySavedAreNotSavedAgain() async throws {
         let notes = try notes()
         try await notes.add("Paid the Airtel bill")
-        let saved = Step(id: "s1", name: "add_note", label: "Saving a note", input: ["text": "Booked the Goa flight for 12 Jan"], state: .done)
+        let saved = Step(id: "s1", name: "notes_add", label: "Saving a note", input: ["text": "Booked the Goa flight for 12 Jan"], state: .done)
         let learned = try await Learner.learn(from: chat(["paid airtel", "booked goa"], tools: [saved]), store: store, notes: notes, todos: book) { text, _ in
             #expect(text.contains("Paid the Airtel bill"))
             #expect(text.contains("(Case saved a note: Booked the Goa flight for 12 Jan)"))
@@ -149,7 +149,7 @@ struct LearnerTests {
 
     @Test func noReminderWhenTheChatAlreadyMadeOne() async throws {
         let notes = try notes()
-        let set = Step(id: "s1", name: "add_reminder", label: "Setting a reminder", input: ["text": "Call the CA", "at": "2099-01-01 10:00"], state: .done)
+        let set = Step(id: "s1", name: "reminders_add", label: "Setting a reminder", input: ["text": "Call the CA", "at": "2099-01-01 10:00"], state: .done)
         let learned = try await Learner.learn(from: chat(["remind me to call the CA"], tools: [set]), store: store, notes: notes, todos: book) { text, _ in
             #expect(text.contains("(Case set a reminder: Call the CA)"))
             return #"{"notes": [{"text": "Must call the CA about the audit", "todo": {"title": "Call the CA"}}]}"#
@@ -333,8 +333,8 @@ struct ChatsToLearnTests {
                                 repliesTo: QuotedMessage(app: "WhatsApp", chat: "mom@s.whatsapp.net", sender: "Mom", text: "QUOTED-SECRET"),
                                 status: .done)
         turn.parts = [
-            .step(Step(id: "s1", name: "read_whatsapp", label: "Reading WhatsApp with Mom", input: ["person": "Mom"], state: .done)),
-            .step(Step(id: "s2", name: "send_whatsapp", label: "Sending on WhatsApp to Mom", input: ["to": "Mom", "text": "SENT-SECRET"],
+            .step(Step(id: "s1", name: "whatsapp_read", label: "Reading WhatsApp with Mom", input: ["person": "Mom"], state: .done)),
+            .step(Step(id: "s2", name: "whatsapp_send", label: "Sending on WhatsApp to Mom", input: ["to": "Mom", "text": "SENT-SECRET"],
                        state: .done, outcome: "sent to Mom")),
             .text("Done, told her."),
         ]

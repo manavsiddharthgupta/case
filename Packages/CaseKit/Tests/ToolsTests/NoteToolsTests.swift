@@ -71,7 +71,7 @@ final class ToDoNoteTests {
             await made.add((title, due, note))
             return "R-7"
         })
-        let add = try #require(tools.first { $0.name == "add_note" })
+        let add = try #require(tools.first { $0.name == "notes_add" })
         try await notes.createProject("CartBook")
         let reply = try await add.run(["text": "Send the invoice to Arjun by Friday", "project": "CartBook",
                                        "todo": ["title": "Send the invoice to Arjun", "due": "2099-12-12 18:00"]])
@@ -90,7 +90,7 @@ final class ToDoNoteTests {
     @Test func aPastDueSavesNothing() async throws {
         let notes = try NotesStore(folder: folder, index: nil)
         let tools = NoteTools.all(notes: notes, pageInFront: { nil }, todos: book { _, _, _ in "R-1" })
-        let reply = try await #require(tools.first { $0.name == "add_note" }).run(["text": "Pay rent", "todo": ["title": "Pay rent", "due": "2020-01-01 09:00"]])
+        let reply = try await #require(tools.first { $0.name == "notes_add" }).run(["text": "Pay rent", "todo": ["title": "Pay rent", "due": "2020-01-01 09:00"]])
         #expect(reply.isError && reply.text.contains("already passed"))
         #expect(try await notes.search("rent").isEmpty)
     }
@@ -98,14 +98,14 @@ final class ToDoNoteTests {
     @Test(arguments: ["", "  ", "\n\n", " \t\n"])
     func anEmptyNoteIsRefused(_ text: String) async throws {
         let notes = try NotesStore(folder: folder, index: nil)
-        let reply = try await #require(NoteTools.all(notes: notes, pageInFront: { nil }).first { $0.name == "add_note" }).run(["text": .string(text)])
+        let reply = try await #require(NoteTools.all(notes: notes, pageInFront: { nil }).first { $0.name == "notes_add" }).run(["text": .string(text)])
         #expect(reply.isError)
     }
 
     @Test func aReminderThatFailsStillSavesTheNote() async throws {
         let notes = try NotesStore(folder: folder, index: nil)
         let tools = NoteTools.all(notes: notes, pageInFront: { nil }, todos: book { _, _, _ in throw AppleReminders.Failure.notAllowed })
-        let reply = try await #require(tools.first { $0.name == "add_note" }).run(["text": "Call the CA", "todo": ["title": "Call the CA"]])
+        let reply = try await #require(tools.first { $0.name == "notes_add" }).run(["text": "Call the CA", "todo": ["title": "Call the CA"]])
         #expect(!reply.isError)
         #expect(reply.text.contains("The reminder wasn't made"))
     }
@@ -116,7 +116,7 @@ final class ToDoNoteTests {
             _ = try await notes.remove(note)
             return "R-3"
         })
-        let reply = try await #require(tools.first { $0.name == "add_note" }).run(["text": "Call the CA", "todo": ["title": "Call the CA"]])
+        let reply = try await #require(tools.first { $0.name == "notes_add" }).run(["text": "Call the CA", "todo": ["title": "Call the CA"]])
         #expect(!reply.isError)
         #expect(reply.text.contains("A reminder was made in Reminders [R-3], but it couldn't be linked"))
         #expect(!reply.text.contains("wasn't made") && !reply.text.contains("It's a to-do"))
@@ -144,7 +144,7 @@ struct PageLinkTests {
             await asked.add()
             return page.flatMap(URL.init(string:))
         }, todos: book { _, _, _ in "R-1" })
-        let reply = try await #require(tools.first { $0.name == "add_note" }).run(input)
+        let reply = try await #require(tools.first { $0.name == "notes_add" }).run(input)
         let id = reply.text.firstMatch(of: /\[([0-9a-f]{8})\]/).map { String($0.output.1) } ?? ""
         return (reply, try await notes.note(id), await asked.count)
     }

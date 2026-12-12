@@ -38,7 +38,7 @@ struct SpotScrollToolTests {
     }
 
     @Test func aNumberAndASpotTogetherAreRefused() async {
-        let scroll = Toolbox.tools(notes: nil) { _ in false }.first { $0.name == "scroll" }!
+        let scroll = Toolbox.tools(notes: nil) { _ in false }.first { $0.name == "screen_scroll" }!
         let result = await scroll.run(["direction": "down", "number": 2, "x": 10, "y": 10])
         #expect(result.isError && result.text.contains("either"))
         let half = await scroll.run(["direction": "down", "y": 10])

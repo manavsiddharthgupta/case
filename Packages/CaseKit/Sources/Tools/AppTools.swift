@@ -8,15 +8,17 @@ enum AppTools {
     static let all = [systemInfo, openApp, openURL, closeApp]
 
     private static let systemInfo = Tool(
-        name: "system_info",
-        description: "The date and time, this Mac's model, chip, memory, battery, free storage, macOS version and open apps."
+        name: "mac_info",
+        description: "This Mac's date and time, model, chip, memory, battery, free storage, macOS version and open apps. Use "
+            + "it for questions about the Mac itself, like \"how much space is left\"."
     ) { _ in
         Tool.Result(SystemInfo.summary())
     }
 
     private static let openApp = Tool(
-        name: "open_app",
-        description: "Opens an installed app by name, like Spotify or Notes, and brings it to the front.",
+        name: "apps_open",
+        description: "Opens an installed app by name and brings it to the front, like \"Spotify\" or \"Notes\". Use it to "
+            + "start or switch to an app; to do something inside one, hand that to the computer helper.",
         schema: Toolbox.schema(["name": ["type": "string"]])
     ) { input in
         let name = input["name"]?.string ?? ""
@@ -29,8 +31,9 @@ enum AppTools {
     }
 
     private static let openURL = Tool(
-        name: "open_url",
-        description: "Opens a web page in the default browser, or an app link like spotify:search:jazz or slack://open.",
+        name: "browser_open",
+        description: "Opens a web address in the default browser, or an app link like spotify:search:jazz or slack://open. Use "
+            + "it to show the user a page; to find out what a page says, look it up instead.",
         schema: Toolbox.schema(["url": ["type": "string"]])
     ) { input in
         switch LinkPolicy.check(input["url"]?.string ?? "") {
@@ -43,8 +46,9 @@ enum AppTools {
     }
 
     private static let closeApp = Tool(
-        name: "close_app",
-        description: "Quits an app by name, like choosing Quit from its menu. An app with unsaved work asks the user to save.",
+        name: "apps_quit",
+        description: "Quits an app by name, like choosing Quit from its menu. An app with unsaved work asks the user to save "
+            + "first.",
         schema: Toolbox.schema(["name": ["type": "string"]])
     ) { input in
         let name = input["name"]?.string ?? ""
@@ -59,6 +63,6 @@ enum AppTools {
     static func stillOpen(_ name: String) -> String {
         "\(name) didn't quit. Look at its window to see why. If it's asking to save, leave that to the user and tell "
             + "them. If something else is open, like a panel, a viewer or a menu, close it (Esc often does), then use "
-            + "close_app again."
+            + "apps_quit again."
     }
 }

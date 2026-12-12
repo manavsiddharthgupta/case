@@ -78,7 +78,7 @@ struct PictureReplyTests {
 }
 
 struct ClickInputTests {
-    private let click = Toolbox.tools(notes: nil) { _ in false }.first { $0.name == "click" }!
+    private let click = Toolbox.tools(notes: nil) { _ in false }.first { $0.name == "screen_click" }!
 
     @Test func aNumberAndASpotTogetherAreRefused() async {
         let result = await click.run(["number": 3, "x": 10, "y": 20, "name": "Riya"])

@@ -111,8 +111,8 @@ final class OnboardingWorld {
 struct OnboardingTests {
     private let world = OnboardingWorld()
 
-    private func save(_ about: String) -> FakeClaude.Step { .call("save_about_you", ["about": .string(about)]) }
-    private static let finish = FakeClaude.Step.call("finish_onboarding", ["covered": ["name", "work", "people", "apps"]])
+    private func save(_ about: String) -> FakeClaude.Step { .call("onboarding_save_about_you", ["about": .string(about)]) }
+    private static let finish = FakeClaude.Step.call("onboarding_finish", ["covered": ["name", "work", "people", "apps"]])
 
     private func started(_ flow: Onboarding) async -> Task<Void, Never> {
         let running = Task { await flow.run() }
@@ -204,13 +204,13 @@ struct OnboardingTests {
         let flow = world.flow()
         _ = await started(flow)
         await answered(flow, "skip")
-        #expect(world.claude.toolResults["save_about_you"]?.isError == true)
+        #expect(world.claude.toolResults["onboarding_save_about_you"]?.isError == true)
         #expect(world.about.text == nil)
     }
 
     @Test func aQuestionAskedInsteadOfAnAnswerIsKeptForAfter() async {
         world.scripts = [[[.say("Name?")],
-                          [.call("keep_for_later", ["request": "What's the weather in Delhi?"]), .say("I'll check right after this. Name?")]]]
+                          [.call("onboarding_keep_for_later", ["request": "What's the weather in Delhi?"]), .say("I'll check right after this. Name?")]]]
         let flow = world.flow()
         _ = await started(flow)
         await answered(flow, "What's the weather in Delhi?")
@@ -219,12 +219,12 @@ struct OnboardingTests {
     }
 
     @Test func keepingNothingIsRefused() async {
-        world.scripts = [[[.say("Name?")], [.call("keep_for_later", ["request": "None. (Not a request, ignore.)"]), .say("Work?")]]]
+        world.scripts = [[[.say("Name?")], [.call("onboarding_keep_for_later", ["request": "None. (Not a request, ignore.)"]), .say("Work?")]]]
         let flow = world.flow()
         _ = await started(flow)
         await answered(flow, "Priya")
         #expect(world.kept.isEmpty)
-        #expect(world.claude.toolResults["keep_for_later"]?.isError == true)
+        #expect(world.claude.toolResults["onboarding_keep_for_later"]?.isError == true)
     }
 
     @Test func onlyRealRequestsCountAsRequests() {
@@ -253,34 +253,34 @@ struct OnboardingTests {
     }
 
     @Test func finishingBeforeAllFourAreCoveredIsRefused() async {
-        world.scripts = [[[.say("Name?")], [.call("finish_onboarding", ["covered": ["name", "work"]]), .say("Who do you talk to most?")]]]
+        world.scripts = [[[.say("Name?")], [.call("onboarding_finish", ["covered": ["name", "work"]]), .say("Who do you talk to most?")]]]
         let flow = world.flow()
         _ = await started(flow)
         await answered(flow, "Priya, developer at 3S")
         #expect(flow.isRunning)
         #expect(!flow.isFinishing)
-        let refusal = world.claude.toolResults["finish_onboarding"]
+        let refusal = world.claude.toolResults["onboarding_finish"]
         #expect(refusal?.isError == true)
         #expect(refusal?.text.contains("the people they deal with most and their apps and languages") == true)
         #expect(world.asked == [true, false], "the next question waits for an answer")
     }
 
     @Test func finishingWithNothingCoveredIsRefused() async {
-        world.scripts = [[[.call("finish_onboarding"), .say("Hi! Should I call you Priya?")]]]
+        world.scripts = [[[.call("onboarding_finish"), .say("Hi! Should I call you Priya?")]]]
         let flow = world.flow()
         _ = await started(flow)
         #expect(flow.isRunning)
-        #expect(world.claude.toolResults["finish_onboarding"]?.isError == true)
+        #expect(world.claude.toolResults["onboarding_finish"]?.isError == true)
     }
 
     @Test func afterTheLastAnswerItMayFinishWithTopicsLeft() async {
         let flow = world.flow()
         _ = await started(flow)
         for index in 1 ..< Onboarding.mostAnswers { await answered(flow, "answer \(index)") }
-        world.claude.script = [[.call("finish_onboarding", ["covered": ["name"]]), .say("All set.")]]
+        world.claude.script = [[.call("onboarding_finish", ["covered": ["name"]]), .say("All set.")]]
         flow.answer("the last one")
         await world.until({ !flow.isRunning }, "finished")
-        #expect(world.claude.toolResults["finish_onboarding"]?.isError == false)
+        #expect(world.claude.toolResults["onboarding_finish"]?.isError == false)
     }
 
     @Test func answersAfterFinishingAreIgnored() async {
@@ -288,7 +288,7 @@ struct OnboardingTests {
         let flow = world.flow()
         _ = await started(flow)
         flow.answer("Priya")
-        await world.until({ flow.isFinishing }, "finish_onboarding")
+        await world.until({ flow.isFinishing }, "onboarding_finish")
         flow.answer("one more thing")
         #expect(flow.answers == 1)
         #expect(world.claude.messages.count == 2)
@@ -311,7 +311,7 @@ struct OnboardingTests {
         for index in 1 ... Onboarding.mostAnswers { flow.answer("answer \(index)"); await world.until({ world.isWaitingForAnswer || !flow.isRunning }) }
         await running.value
         #expect(flow.isDone)
-        #expect(!flow.isFinishing, "Claude never called finish_onboarding")
+        #expect(!flow.isFinishing, "Claude never called onboarding_finish")
     }
 
     @Test func aBriefSilentFinishEndsWithoutWaiting() async {
@@ -464,13 +464,13 @@ struct OnboardingTests {
     // MARK: Tools
 
     @Test func onboardingsClaudeGetsOnlyItsFourTools() {
-        #expect(world.flow().tools.map(\.name) == ["save_about_you", "save_projects", "keep_for_later", "finish_onboarding"])
+        #expect(world.flow().tools.map(\.name) == ["onboarding_save_about_you", "onboarding_save_projects", "onboarding_keep_for_later", "onboarding_finish"])
     }
 
     @Test func projectsGoToTheProjectListNotAboutYou() async {
         world.scripts = [[[.say("Name?")],
                           [save("- Name: Priya\n- Projects: CartBook, Payments\n- Work: engineer"),
-                           .call("save_projects", ["names": ["CartBook", " Payments revamp ", "  "]]), .say("People?")]]]
+                           .call("onboarding_save_projects", ["names": ["CartBook", " Payments revamp ", "  "]]), .say("People?")]]]
         let flow = world.flow()
         var projects: [[String]] = []
         flow.onProjects = { projects.append($0) }
@@ -478,22 +478,22 @@ struct OnboardingTests {
         await answered(flow, "I'm Priya, an engineer on CartBook and the payments revamp")
         #expect(world.about.lines == ["Name: Priya", "Work: engineer"], "a Projects line written anyway is left out")
         #expect(projects == [["CartBook", "Payments revamp"]])
-        #expect(world.claude.toolResults["save_projects"]?.isError == false)
+        #expect(world.claude.toolResults["onboarding_save_projects"]?.isError == false)
     }
 
     @Test func savingNoProjectsIsRefused() async {
-        world.scripts = [[[.say("Name?")], [.call("save_projects", ["names": []]), .say("Work?")]]]
+        world.scripts = [[[.say("Name?")], [.call("onboarding_save_projects", ["names": []]), .say("Work?")]]]
         let flow = world.flow()
         var projects: [[String]] = []
         flow.onProjects = { projects.append($0) }
         _ = await started(flow)
         await answered(flow, "none")
-        #expect(world.claude.toolResults["save_projects"]?.isError == true)
+        #expect(world.claude.toolResults["onboarding_save_projects"]?.isError == true)
         #expect(projects.isEmpty)
     }
 
     @Test func theInstructionsSendProjectsToTheirOwnTool() {
-        #expect(Onboarding.instructions.contains("call save_projects"))
+        #expect(Onboarding.instructions.contains("call onboarding_save_projects"))
     }
 }
 

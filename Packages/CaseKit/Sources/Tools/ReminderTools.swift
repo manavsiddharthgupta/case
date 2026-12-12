@@ -12,9 +12,10 @@ enum ReminderTools {
     private static let timeInput: JSON = ["type": "string", "description": "Local date and time, like 2026-11-27 18:00. A date alone means 9:00."]
 
     private static let add = Tool(
-        name: "add_reminder",
-        description: "Sets a reminder at a time in Apple's Reminders, so it goes off even with the Mac asleep and shows on "
-            + "the user's iPhone. For \"remind me about this\", put the page's address in url.",
+        name: "reminders_add",
+        description: "Sets a reminder at a time in Apple's Reminders, so it goes off even with the Mac asleep and shows on the "
+            + "user's iPhone. For \"remind me about this\", put the page's address in url. For something to do that's "
+            + "also worth remembering, notes_add with a todo keeps both.",
         schema: Toolbox.schema([
             "text": ["type": "string", "description": "What to do, short, like \"Call mom\"."],
             "at": timeInput,
@@ -37,8 +38,8 @@ enum ReminderTools {
     }
 
     private static let list = Tool(
-        name: "list_reminders",
-        description: "The user's reminders in Apple's Reminders that aren't done.",
+        name: "reminders_list",
+        description: "The user's reminders in Apple's Reminders that aren't done, each with its id.",
         schema: Toolbox.schema([:])
     ) { _ in
         do {
@@ -54,8 +55,8 @@ enum ReminderTools {
 
     private static func finish() -> Tool {
         Tool(
-            name: "finish_reminder",
-            description: "Marks a reminder done, or deletes it, by its id from list_reminders.",
+            name: "reminders_finish",
+            description: "Marks a reminder done, or deletes it, by its id from reminders_list or a note.",
             schema: Toolbox.schema(["id": ["type": "string"], "action": ["type": "string", "enum": ["done", "delete"]]])
         ) { input in
             let id = input["id"]?.string ?? ""

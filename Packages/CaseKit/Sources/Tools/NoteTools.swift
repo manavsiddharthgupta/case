@@ -23,11 +23,12 @@ enum NoteTools {
 
     private static func add(_ notes: NotesStore, _ pageInFront: @escaping PageInFront, _ todos: ToDoBook) -> Tool {
         Tool(
-            name: "add_note",
-            description: "Saves one line to the user's notes, to remember later. Write it so it makes sense on its own months "
-                + "from now: who and what, in plain words. Don't start it with a date or a project name: the note keeps when it "
-                + "was saved, and project is its own field. Put a real date in only when it's part of the fact, like a flight's "
-                + "day. For something the user must do, add todo: it becomes a reminder in Apple's Reminders, linked to the note.",
+            name: "notes_add",
+            description: "Saves one line to the user's notes, to find later. Write it so it makes sense on its own months from "
+                + "now: who and what, in plain words. Don't start it with a date or a project name: the note keeps when it "
+                + "was saved, and project is its own field; put a date in only when it's part of the fact, like a flight's "
+                + "day. For something the user must do, add todo: it becomes a reminder in Apple's Reminders, linked to the "
+                + "note.",
             schema: Toolbox.schema([
                 "text": ["type": "string"],
                 "project": ["type": "string", "description": "When the note is about one of the user's projects, its name exactly as in the projects list."],
@@ -87,7 +88,7 @@ enum NoteTools {
 
     private static func remove(_ notes: NotesStore) -> Tool {
         Tool(
-            name: "remove_note",
+            name: "notes_remove",
             description: "Takes a note out by its id, when the user says to forget it or it was saved by mistake.",
             schema: Toolbox.schema(["id": ["type": "string"]])
         ) { input in
@@ -102,10 +103,10 @@ enum NoteTools {
 
     private static func search(_ notes: NotesStore) -> Tool {
         Tool(
-            name: "search_notes",
-            description: "Finds notes by meaning and by words, best matches first, optionally between two dates. Pass the "
-                + "question in natural words, like \"when does Priya arrive\"; it finds notes that say it differently, "
-                + "in English or Hinglish. Day summaries come back too, marked as such; they overlap with that day's notes.",
+            name: "notes_search",
+            description: "Finds notes by meaning and by words, best matches first, optionally between two dates. Give the question "
+                + "in natural words, like \"when does Priya arrive\": it finds notes that say it differently, in English or "
+                + "Hinglish. Day summaries come back too, marked as such. For everything on a given day, use notes_day.",
             schema: Toolbox.schema(["query": ["type": "string"], "from": dateInput, "to": dateInput], optional: ["from", "to"])
         ) { input in
             do {
@@ -127,9 +128,9 @@ enum NoteTools {
 
     private static func day(_ notes: NotesStore) -> Tool {
         Tool(
-            name: "day",
-            description: "What the user's notes say for a day or a range of days. One day, or today, comes in full; "
-                + "past days in a longer range come as that day's summary.",
+            name: "notes_day",
+            description: "What the user's notes say for a day or a range of days: one day, or today, in full; past days in a "
+                + "longer range as that day's summary. To find something without knowing the day, use notes_search.",
             schema: Toolbox.schema(["from": dateInput, "to": dateInput], optional: ["to"])
         ) { input in
             do {
@@ -138,7 +139,7 @@ enum NoteTools {
                 let last = end ?? start
                 guard last >= start else { return .error("The range ends before it starts.") }
                 guard last <= start.adding(longestRange, in: notes.calendar) else {
-                    return .error("That's more than \(longestRange) days. Ask for a shorter range, or use search_notes.")
+                    return .error("That's more than \(longestRange) days. Ask for a shorter range, or use notes_search.")
                 }
                 let today = await notes.today
                 let days = try await notes.days(from: start, to: last)

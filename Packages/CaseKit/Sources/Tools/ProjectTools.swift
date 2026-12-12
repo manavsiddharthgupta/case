@@ -13,7 +13,7 @@ enum ProjectTools {
     static func advice(_ error: ProjectError) -> String {
         switch error {
         case .noName: error.localizedDescription
-        case .unknown: error.localizedDescription + " Use one of these names exactly, or create_project first if the user is starting a new project."
+        case .unknown: error.localizedDescription + " Use one of these names exactly, or projects_create first if the user is starting a new project."
         }
     }
 
@@ -21,9 +21,9 @@ enum ProjectTools {
 
     private static func create(_ notes: NotesStore) -> Tool {
         Tool(
-            name: "create_project",
-            description: "Makes a new project for the user's notes, when they start one. Not for a project that's already in the "
-                + "list under another spelling or a longer name: use that one.",
+            name: "projects_create",
+            description: "Makes a new project for the user's notes, when they start one. Not for a project already in the list "
+                + "under another spelling or a longer name: use that one.",
             schema: Toolbox.schema(["name": ["type": "string", "description": "Short, as the user calls it, like \"CartBook\"."]])
         ) { input in
             await reply {
@@ -35,9 +35,9 @@ enum ProjectTools {
 
     private static func rename(_ notes: NotesStore) -> Tool {
         Tool(
-            name: "rename_project",
-            description: "Renames a project, and every note in it. Renaming it to another project's name merges the two, "
-                + "like when the user says two projects are the same. Notes keep their dates and to-dos.",
+            name: "projects_rename",
+            description: "Renames a project and every note in it. Renaming it to another project's name merges the two, like when "
+                + "the user says two projects are the same. Notes keep their dates and to-dos.",
             schema: Toolbox.schema(["name": ["type": "string", "description": "The project's name now."], "to": ["type": "string"]])
         ) { input in
             await reply {
@@ -51,9 +51,9 @@ enum ProjectTools {
 
     private static func delete(_ notes: NotesStore) -> Tool {
         Tool(
-            name: "delete_project",
-            description: "Deletes a project the user doesn't want any more. Its notes stay, with no project. To combine two projects, "
-                + "use rename_project instead.",
+            name: "projects_delete",
+            description: "Deletes a project the user doesn't want any more; its notes stay, with no project. To combine two "
+                + "projects, use projects_rename instead.",
             schema: Toolbox.schema(["name": ["type": "string"]])
         ) { input in
             await reply {
@@ -70,9 +70,9 @@ enum ProjectTools {
 
     private static func move(_ notes: NotesStore) -> Tool {
         Tool(
-            name: "move_notes",
+            name: "notes_move",
             description: "Puts notes in a project by their ids, or takes them out of any project. They keep their text, dates and "
-                + "to-dos. Use this instead of saving a note again.",
+                + "to-dos. Use it instead of saving a note again.",
             schema: Toolbox.schema([
                 "ids": ["type": "array", "items": ["type": "string"]],
                 "project": ["type": "string", "description": "A name exactly as in the projects list, or empty for no project."],
@@ -80,10 +80,10 @@ enum ProjectTools {
         ) { input in
             let ids = noteIDs(input["ids"])
             guard !ids.isEmpty else { return .error("Give the ids of the notes to move.") }
-            guard ids.count <= mostMoved else { return .error("That's more than \(mostMoved) notes. To move a whole project, use rename_project.") }
+            guard ids.count <= mostMoved else { return .error("That's more than \(mostMoved) notes. To move a whole project, use projects_rename.") }
             return await reply(failing: "Nothing was moved. ") {
                 let done = try await notes.move(ids, to: input["project"]?.string)
-                guard !done.moved.isEmpty else { throw ToolError("No note has those ids. Find them with search_notes or day.") }
+                guard !done.moved.isEmpty else { throw ToolError("No note has those ids. Find them with notes_search or notes_day.") }
                 var text = done.project.map { "Moved \(count(done.moved.count)) to \($0)." } ?? "Took \(count(done.moved.count)) out of their project."
                 if !done.missing.isEmpty { text += " No note has the id " + done.missing.map { "[\($0)]" }.joined(separator: ", ") + "." }
                 return text

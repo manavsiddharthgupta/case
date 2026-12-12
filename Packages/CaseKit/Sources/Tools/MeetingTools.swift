@@ -16,10 +16,10 @@ enum MeetingTools {
 
     private static func find(_ store: MeetingStore) -> Tool {
         Tool(
-            name: "find_meetings",
+            name: "meetings_find",
             description: "The meetings and calls Case took notes in, newest first: each one's id, when, the app, its title, "
                 + "summary and action items. Give words to find ones about something or someone, and dates for a range. "
-                + "Use read_meeting for what was said.",
+                + "Use meetings_read for what was said.",
             schema: Toolbox.schema(["words": ["type": "string"], "from": dateInput, "to": dateInput], optional: ["words", "from", "to"])
         ) { input in
             let calendar = Calendar.current
@@ -41,11 +41,11 @@ enum MeetingTools {
 
     private static func read(_ store: MeetingStore) -> Tool {
         Tool(
-            name: "read_meeting",
-            description: "One meeting's notes and its transcript, by the id find_meetings gives. \"You\" in the transcript is the user.",
+            name: "meetings_read",
+            description: "One meeting's notes and its transcript, by the id meetings_find gives. \"You\" in the transcript is the user.",
             schema: Toolbox.schema(["id": ["type": "string"]])
         ) { input in
-            guard let id = input["id"]?.string, let record = store.record(id) else { return .error("No meeting with that id. Use find_meetings.") }
+            guard let id = input["id"]?.string, let record = store.record(id) else { return .error("No meeting with that id. Use meetings_find.") }
             let notes = store.notes(id)
             var transcript = Transcript.text(Transcript.readable(store.lines(id), of: record, notes: notes))
             if transcript.count > longestTranscript { transcript = String(transcript.prefix(longestTranscript)) + "\n[The rest is cut off.]" }

@@ -6,7 +6,7 @@ import Testing
 struct AnswerPartsTests {
     private let pay = Confirmation(title: "Pay ₹1,499", detail: "Chrome · Amazon checkout")
 
-    private func step(_ id: String, _ name: String = "click", state: Step.State = .running) -> Step {
+    private func step(_ id: String, _ name: String = "screen_click", state: Step.State = .running) -> Step {
         Step(id: id, name: name, label: "Clicking Pay", state: state)
     }
 
@@ -35,7 +35,7 @@ struct AnswerPartsTests {
 
     @Test func aStepFinishesOnceAndAFailureStays() {
         var exchange = Exchange(question: "send it")
-        exchange.start(step("t1", "send_whatsapp"))
+        exchange.start(step("t1", "whatsapp_send"))
         exchange.record(StepOutcome("couldn't send to Priya", failed: true), on: "t1")
         exchange.finish("t1", failed: false)
         #expect(exchange.parts.steps.first?.state == .failed && exchange.parts.steps.first?.outcome == "couldn't send to Priya")
@@ -50,9 +50,9 @@ struct AnswerPartsTests {
     @Test func anApprovalOrOutcomeAheadOfItsStepIsJoinedWithIt() {
         var exchange = Exchange(question: "order it")
         exchange.ask(pay, on: "t1")
-        exchange.start(Step(id: "t1", name: "click", app: "Chrome", label: "Clicking Place your order"))
+        exchange.start(Step(id: "t1", name: "screen_click", app: "Chrome", label: "Clicking Place your order"))
         exchange.record(StepOutcome("sent to Mom"), on: "t2")
-        exchange.start(Step(id: "t2", name: "send_whatsapp", app: "WhatsApp", label: "Sending on WhatsApp to Mom"))
+        exchange.start(Step(id: "t2", name: "whatsapp_send", app: "WhatsApp", label: "Sending on WhatsApp to Mom"))
         #expect(exchange.parts.steps.map(\.id) == ["t1", "t2"])
         #expect(exchange.parts.steps[0].approval?.confirmation == pay && exchange.parts.steps[0].label == "Clicking Place your order")
         #expect(exchange.parts.steps[1].outcome == "sent to Mom" && exchange.parts.steps[1].app == "WhatsApp")
@@ -61,9 +61,9 @@ struct AnswerPartsTests {
     // A tool says what came of its step from inside its call, so without an id it's the step running that hasn't said.
     @Test func anOutcomeWithoutAnIDGoesOnTheStepRunning() {
         var exchange = Exchange(question: "send it")
-        exchange.start(Step(id: "t1", name: "send_whatsapp", app: "WhatsApp", label: "Sending on WhatsApp to Rahul"))
+        exchange.start(Step(id: "t1", name: "whatsapp_send", app: "WhatsApp", label: "Sending on WhatsApp to Rahul"))
         exchange.record(StepOutcome("sent to Rahul"), on: nil)
-        exchange.start(Step(id: "t2", name: "send_whatsapp", app: "WhatsApp", label: "Sending on WhatsApp to Priya"))
+        exchange.start(Step(id: "t2", name: "whatsapp_send", app: "WhatsApp", label: "Sending on WhatsApp to Priya"))
         exchange.record(StepOutcome("sent to Priya"), on: nil)
         #expect(exchange.parts.steps.map(\.outcome) == ["sent to Rahul", "sent to Priya"], "no extra line for either")
         exchange.finish("t1", failed: false)
@@ -105,7 +105,7 @@ struct AnswerPartsTests {
     // Case quit while a step ran and an approval waited: opened again, neither is still going, so no old card gets buttons.
     @Test func aSavedTurnIsNeverStillGoing() {
         var turn = ChatLog.Turn(id: "t", question: "order it", asked: .now, status: .unfinished)
-        turn.parts = [.step(Step(id: "t1", name: "click", label: "Clicking Pay", approval: .init(pay))),
+        turn.parts = [.step(Step(id: "t1", name: "screen_click", label: "Clicking Pay", approval: .init(pay))),
                       .step(Step(id: "t2", name: "WebSearch", label: "Searching the web"))]
         let opened = Exchange(turn)
         #expect(opened.parts.steps.map(\.state) == [.failed, .failed])
@@ -116,7 +116,7 @@ struct AnswerPartsTests {
         var exchange = Exchange(question: "say I'm on my way", id: "turn-1", asked: Date(timeIntervalSince1970: 1_765_500_000))
         exchange.source = "notch, spoken"
         exchange.repliesTo = QuotedMessage(app: "WhatsApp", chat: "mom@s.whatsapp.net", sender: "Mom", text: "Reached?")
-        exchange.start(Step(id: "t1", name: "send_whatsapp", app: "WhatsApp", label: "Sending on WhatsApp to Mom", input: ["to": "Mom"]))
+        exchange.start(Step(id: "t1", name: "whatsapp_send", app: "WhatsApp", label: "Sending on WhatsApp to Mom", input: ["to": "Mom"]))
         exchange.record(StepOutcome("sent to Mom"), on: "t1")
         exchange.finish("t1", failed: false)
         exchange.append("Done, told her.")
@@ -142,25 +142,25 @@ struct HelperStepsTests {
 
     @Test func aHelpersStepsGoInsideIt() {
         var exchange = helping()
-        exchange.start(Step(id: "i1", name: "open_url", label: "Opening amazon.in"), in: "h")
-        exchange.start(Step(id: "i2", name: "click", label: "Clicking Pay"), in: "h")
+        exchange.start(Step(id: "i1", name: "browser_open", label: "Opening amazon.in"), in: "h")
+        exchange.start(Step(id: "i2", name: "screen_click", label: "Clicking Pay"), in: "h")
         #expect(exchange.parts.count == 1 && exchange.parts.steps.first?.inner?.map(\.id) == ["i1", "i2"])
         #expect(exchange.step == "Clicking Pay", "what Case is doing is the helper's step running")
         exchange.finish("i2", failed: false)
         exchange.finish("i1", failed: true)
         #expect(exchange.parts.steps.first?.inner?.map(\.state) == [.failed, .done])
-        exchange.start(Step(id: "x", name: "click", label: "Clicking"), in: "no-such-helper")
+        exchange.start(Step(id: "x", name: "screen_click", label: "Clicking"), in: "no-such-helper")
         #expect(exchange.parts.count == 2, "with no such helper, the step is the answer's own")
     }
 
     @Test func anApprovalOrOutcomeFindsAHelpersStep() {
         var exchange = helping()
-        exchange.start(Step(id: "i1", name: "click", label: "Clicking Place your order"), in: "h")
+        exchange.start(Step(id: "i1", name: "screen_click", label: "Clicking Place your order"), in: "h")
         #expect(exchange.ask(pay, on: "i1") == "i1")
         #expect(exchange.waitingApproval?.id == "i1")
         exchange.decide("i1", allowed: true)
         #expect(exchange.allSteps.first { $0.id == "i1" }?.approval?.decision == .allowed)
-        exchange.start(Step(id: "i2", name: "send_whatsapp", label: "Sending"), in: "h")
+        exchange.start(Step(id: "i2", name: "whatsapp_send", label: "Sending"), in: "h")
         exchange.record(StepOutcome("sent to Mom"), on: nil)
         #expect(exchange.allSteps.first { $0.id == "i2" }?.outcome == "sent to Mom", "the helper's step running, not the helper")
         exchange.ask(Confirmation(title: "Delete"), on: nil)
@@ -170,20 +170,20 @@ struct HelperStepsTests {
     @Test func aStepAheadOfItsHelperIsJoinedWhenItComes() {
         var exchange = helping()
         exchange.ask(pay, on: "i1")
-        exchange.start(Step(id: "i1", name: "click", label: "Clicking Pay"), in: "h")
+        exchange.start(Step(id: "i1", name: "screen_click", label: "Clicking Pay"), in: "h")
         #expect(exchange.allSteps.filter { $0.id == "i1" }.count == 1, "the approval's step isn't made twice")
     }
 
     @Test func stoppingStopsAHelpersStepsToo() {
         var exchange = helping()
-        exchange.start(Step(id: "i1", name: "click", label: "Clicking"), in: "h")
+        exchange.start(Step(id: "i1", name: "screen_click", label: "Clicking"), in: "h")
         exchange.stopSteps()
         #expect(exchange.allSteps.map(\.state) == [.failed, .failed])
     }
 
     @Test func aSavedHelperComesBackSettled() {
         var exchange = helping()
-        exchange.start(Step(id: "i1", name: "click", label: "Clicking Pay"), in: "h")
+        exchange.start(Step(id: "i1", name: "screen_click", label: "Clicking Pay"), in: "h")
         exchange.ask(pay, on: "i1")
         let opened = Exchange(ChatLog.Turn(exchange))
         #expect(opened.waitingApproval == nil && opened.allSteps.allSatisfy { $0.state != .running })
@@ -199,7 +199,7 @@ struct ApprovalInAnswerTests {
     private func answering() -> String {
         var exchange = Exchange(question: "order it")
         exchange.append("Going to checkout.")
-        exchange.start(Step(id: "t1", name: "click", label: "Clicking Pay"))
+        exchange.start(Step(id: "t1", name: "screen_click", label: "Clicking Pay"))
         model.exchanges = [exchange]
         return exchange.id
     }
@@ -248,7 +248,7 @@ struct ApprovalInAnswerTests {
     @Test func twoAskedAtOnceGetButtonsOneAtATimeInOrder() async {
         let confirmations = Confirmations(returnDelay: .zero)
         let id = answering()
-        model.exchanges[0].start(Step(id: "t2", name: "menu", label: "Choosing Delete"))
+        model.exchanges[0].start(Step(id: "t2", name: "screen_menu", label: "Choosing Delete"))
         let delete = Confirmation(title: "Delete")
         let first = Task { await confirmations.ask(pay, inAnswer: id, step: "t1", of: model) }
         await until { confirmations.current == pay }

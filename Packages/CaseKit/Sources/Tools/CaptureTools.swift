@@ -11,9 +11,9 @@ enum CaptureTools {
     ]
 
     private static let screenshot = Tool(
-        name: "screenshot",
-        description: "Takes a screenshot for the user and saves it as a file, like ⌘⇧3. Case copies it to the clipboard too. "
-            + "Use it only when they ask for a screenshot. You don't see it: to see a window yourself, use look.",
+        name: "capture_screenshot",
+        description: "Takes a screenshot for the user and saves it as a file, like ⌘⇧3, and Case copies it to the clipboard. "
+            + "Use it only when they ask for a screenshot; you don't see it. To see a window yourself, use screen_look.",
         schema: Toolbox.schema(["of": whatInput, "app": TargetApp.input], optional: ["of", "app"])
     ) { input in
         do {
@@ -25,10 +25,10 @@ enum CaptureTools {
     }
 
     private static let recordScreen = Tool(
-        name: "record_screen",
+        name: "capture_recording",
         description: "Records a video of the screen for the user, without sound, and saves it as a file, like ⌘⇧5. Use it only "
-            + "when they ask for a recording. It starts straight away and lasts `seconds`; Esc or a new question ends it early "
-            + "and keeps what was recorded.",
+            + "when they ask for a recording. It starts straight away and lasts seconds; Esc or a new question ends it "
+            + "early and keeps what was recorded.",
         schema: Toolbox.schema([
             "of": whatInput, "app": TargetApp.input,
             "seconds": ["type": "integer", "description": .string(

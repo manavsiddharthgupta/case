@@ -27,17 +27,17 @@ struct MeetingToolsTests {
         let sync = try meeting("Login API sync", daysAgo: 0, line: "The keys come Friday.", speaker: "Speaker 1")
         _ = try meeting("Hampi trip", daysAgo: 2, line: "Book the train.")
 
-        let all = await tools()["find_meetings"]!.run([:])
+        let all = await tools()["meetings_find"]!.run([:])
         #expect(all.text.contains("Login API sync") && all.text.contains("Hampi trip"))
         #expect(all.text.range(of: "Login API sync")!.lowerBound < all.text.range(of: "Hampi trip")!.lowerBound, "newest first")
 
-        let found = await tools()["find_meetings"]!.run(["words": "keys friday"])
+        let found = await tools()["meetings_find"]!.run(["words": "keys friday"])
         #expect(found.text.contains("Login API sync") && !found.text.contains("Hampi"), "words in the transcript count too")
         #expect(found.text.contains("To do: Send the deck (You), by Friday"))
 
-        let read = await tools()["read_meeting"]!.run(["id": .string(sync.id)])
+        let read = await tools()["meetings_read"]!.run(["id": .string(sync.id)])
         #expect(read.text.contains("Priya: The keys come Friday."), "speakers by the names the notes found")
         #expect(read.text.contains("You: Sounds good."))
-        #expect(await tools()["read_meeting"]!.run(["id": "nope"]).isError)
+        #expect(await tools()["meetings_read"]!.run(["id": "nope"]).isError)
     }
 }

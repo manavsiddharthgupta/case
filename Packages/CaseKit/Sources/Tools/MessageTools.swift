@@ -11,9 +11,10 @@ enum MessageTools {
 
     private static func read(confirm: @escaping Confirm) -> Tool {
         Tool(
-            name: "read_messages",
-            description: "Reads the user's Messages (iMessage and SMS). With a person (a contact's name or a number), gives "
-                + "the last messages with them, oldest first. Without one, gives the latest conversations, each with its last message.",
+            name: "messages_read",
+            description: "Reads the user's Messages (iMessage and SMS). With a person (a contact's name or a number), gives the "
+                + "last messages with them, oldest first; without one, the latest conversations, each with its last "
+                + "message. Not for WhatsApp: use whatsapp_read.",
             schema: Toolbox.schema([
                 "person": ["type": "string", "description": "A contact's name, like Mom or Priya Sharma, or a number."],
                 "count": ["type": "integer", "description": "With a person: how many messages, up to 50 (default 20). Without: how many conversations, up to 30 (default 10)."],
@@ -39,10 +40,10 @@ enum MessageTools {
 
     private static var send: Tool {
         Tool(
-            name: "send_message",
-            description: "Sends an iMessage or text to one person, a contact's name or a number, right away. "
-                + "If several people or numbers match, it lists them: ask the user which one, "
-                + "then send to that number. Write the message the way the user would, in their words.",
+            name: "messages_send",
+            description: "Sends an iMessage or text to one person, a contact's name or a number, right away, written the way the "
+                + "user would write it. If several people or numbers match, it lists them: ask the user which one, then "
+                + "send to that number. Not for WhatsApp: use whatsapp_send.",
             schema: Toolbox.schema(["to": ["type": "string"], "text": ["type": "string"]])
         ) { input in
             let who = input["to"]?.string ?? "", text = input["text"]?.string ?? ""

@@ -115,6 +115,28 @@ public struct Step: Codable, Equatable, Sendable, Identifiable {
 
     public var isHelper: Bool { inner != nil }
 
+    // Tools were renamed to start with their app, in December 2026; chats saved before keep the old names, and are read
+    // with the new ones.
+    static let renamedTools = [
+        "system_info": "mac_info", "open_app": "apps_open", "close_app": "apps_quit", "open_url": "browser_open",
+        "read_page": "screen_read", "look": "screen_look", "list_controls": "screen_controls", "click": "screen_click",
+        "fill": "screen_fill", "press_keys": "screen_keys", "menu": "screen_menu", "scroll": "screen_scroll",
+        "screenshot": "capture_screenshot", "record_screen": "capture_recording", "find_files": "files_find", "open_file": "files_open",
+        "read_file": "files_read", "read_messages": "messages_read", "send_message": "messages_send", "read_whatsapp": "whatsapp_read",
+        "send_whatsapp": "whatsapp_send", "add_note": "notes_add", "remove_note": "notes_remove", "search_notes": "notes_search",
+        "day": "notes_day", "move_notes": "notes_move", "create_project": "projects_create", "rename_project": "projects_rename",
+        "delete_project": "projects_delete", "add_reminder": "reminders_add", "list_reminders": "reminders_list",
+        "finish_reminder": "reminders_finish", "find_meetings": "meetings_find", "read_meeting": "meetings_read",
+    ]
+
+    // This step, and its helper's, by the tools' names now.
+    public var withCurrentNames: Step {
+        var step = self
+        step.name = Self.renamedTools[name] ?? name
+        step.inner = inner?.map(\.withCurrentNames)
+        return step
+    }
+
     // This step and its helper's steps, in order.
     public var withInner: [Step] { [self] + (inner ?? []).flatMap(\.withInner) }
 }

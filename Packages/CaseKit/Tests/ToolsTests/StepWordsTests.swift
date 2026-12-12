@@ -1,23 +1,27 @@
+import Brain
 import CaseCore
+import Connections
 import Foundation
+import Meetings
+import Notes
 @testable import Tools
 import Testing
 
 struct StepWordsTests {
     @Test func everyToolReadsDoneInThePast() {
         #expect(Toolbox.summary(for: "WebSearch", input: ["query": "Mysuru train"]) == "Searched “Mysuru train”")
-        #expect(Toolbox.summary(for: "find_files", input: ["words": "resume"]) == "Searched for “resume”")
-        #expect(Toolbox.summary(for: "scroll", input: ["direction": "top"]) == "Scrolled to the top")
-        #expect(Toolbox.summary(for: "menu", input: [:]) == "Looked at the menus")
-        #expect(Toolbox.summary(for: "read_page", input: ["app": "Chrome"]) == "Read the page", "the line already says Chrome")
-        #expect(Toolbox.summary(for: "read_page", input: [:]) == "Read your screen")
+        #expect(Toolbox.summary(for: "files_find", input: ["words": "resume"]) == "Searched for “resume”")
+        #expect(Toolbox.summary(for: "screen_scroll", input: ["direction": "top"]) == "Scrolled to the top")
+        #expect(Toolbox.summary(for: "screen_menu", input: [:]) == "Looked at the menus")
+        #expect(Toolbox.summary(for: "screen_read", input: ["app": "Chrome"]) == "Read the page", "the line already says Chrome")
+        #expect(Toolbox.summary(for: "screen_read", input: [:]) == "Read your screen")
         #expect(Toolbox.summary(for: "browser_tabs", input: ["action": "close", "tabs": ["1", "2"]]) == "Closed 2 tabs")
-        #expect(Toolbox.summary(for: "add_reminder", input: [:]) == "Set a reminder")
+        #expect(Toolbox.summary(for: "reminders_add", input: [:]) == "Set a reminder")
         #expect(Toolbox.summary(for: "add_up", input: [:]) == nil, "a tool Case no longer has keeps the label it was saved with")
-        let names = ["WebSearch", "system_info", "open_app", "close_app", "open_url", "find_files", "open_file", "read_file", "read_page",
-                     "browser_tabs", "read_messages", "send_message", "read_whatsapp", "send_whatsapp", "list_controls", "look", "click",
-                     "fill", "press_keys", "menu", "scroll", "add_note", "remove_note", "create_project", "rename_project", "delete_project",
-                     "move_notes", "search_notes", "day", "add_reminder", "list_reminders", "finish_reminder", "find_meetings", "read_meeting"]
+        let names = ["WebSearch", "mac_info", "apps_open", "apps_quit", "browser_open", "files_find", "files_open", "files_read", "screen_read",
+                     "browser_tabs", "messages_read", "messages_send", "whatsapp_read", "whatsapp_send", "screen_controls", "screen_look", "screen_click",
+                     "screen_fill", "screen_keys", "screen_menu", "screen_scroll", "notes_add", "notes_remove", "projects_create", "projects_rename", "projects_delete",
+                     "notes_move", "notes_search", "notes_day", "reminders_add", "reminders_list", "reminders_finish", "meetings_find", "meetings_read"]
         for name in names {
             let done = Toolbox.summary(for: name, input: [:]) ?? "missing"
             #expect(!done.hasSuffix("ing") && !done.contains("ing ") && done != "missing", "\(name): \(done)")
@@ -25,26 +29,26 @@ struct StepWordsTests {
     }
 
     @Test func everyBranchReadsRight() {
-        #expect(Toolbox.summary(for: "find_files", input: ["folder": "/Users/someone/Downloads"]) == "Looked in Downloads")
-        #expect(Toolbox.summary(for: "find_files", input: ["words": "  "]) == "Searched your files")
-        #expect(Toolbox.summary(for: "scroll", input: ["direction": "bottom"]) == "Scrolled to the bottom")
-        #expect(Toolbox.summary(for: "scroll", input: ["direction": "up"]) == "Scrolled up")
-        #expect(Toolbox.summary(for: "scroll", input: [:]) == "Scrolled down")
-        #expect(Toolbox.summary(for: "menu", input: ["path": "File > Save"])?.hasPrefix("Used ") == true)
+        #expect(Toolbox.summary(for: "files_find", input: ["folder": "/Users/someone/Downloads"]) == "Looked in Downloads")
+        #expect(Toolbox.summary(for: "files_find", input: ["words": "  "]) == "Searched your files")
+        #expect(Toolbox.summary(for: "screen_scroll", input: ["direction": "bottom"]) == "Scrolled to the bottom")
+        #expect(Toolbox.summary(for: "screen_scroll", input: ["direction": "up"]) == "Scrolled up")
+        #expect(Toolbox.summary(for: "screen_scroll", input: [:]) == "Scrolled down")
+        #expect(Toolbox.summary(for: "screen_menu", input: ["path": "File > Save"])?.hasPrefix("Used ") == true)
         #expect(Toolbox.summary(for: "browser_tabs", input: ["action": "close", "tabs": ["1"]]) == "Closed a tab")
         #expect(Toolbox.summary(for: "browser_tabs", input: ["action": "show"]) == "Switched tabs")
         #expect(Toolbox.summary(for: "WebSearch", input: [:]) == "Searched the web")
-        #expect(Toolbox.summary(for: "open_url", input: ["url": "https://www.amazon.in/cart"]) == "Opened www.amazon.in")
+        #expect(Toolbox.summary(for: "browser_open", input: ["url": "https://www.amazon.in/cart"]) == "Opened www.amazon.in")
     }
 
     @Test func oneAppIsOneNameSoItsStepsShareALine() {
-        #expect(Toolbox.app(for: "click", input: ["app": "Google Chrome"]) == "Chrome")
-        #expect(Toolbox.app(for: "fill", input: ["app": " chrome "]) == "Chrome")
-        #expect(Toolbox.app(for: "open_url") == "Chrome" && Toolbox.app(for: "browser_tabs") == "Chrome")
-        #expect(Toolbox.app(for: "click", frontApp: "Google Chrome") == "Chrome", "left out, it's the app in front")
-        #expect(Toolbox.app(for: "click", input: ["app": "Notes"], frontApp: "Google Chrome") == "Notes", "the app it names comes first")
-        #expect(Toolbox.app(for: "click") == nil)
-        #expect(Toolbox.app(for: "search_notes", frontApp: "Google Chrome") == "Notes", "only steps on the screen take the app in front")
+        #expect(Toolbox.app(for: "screen_click", input: ["app": "Google Chrome"]) == "Chrome")
+        #expect(Toolbox.app(for: "screen_fill", input: ["app": " chrome "]) == "Chrome")
+        #expect(Toolbox.app(for: "browser_open") == "Chrome" && Toolbox.app(for: "browser_tabs") == "Chrome")
+        #expect(Toolbox.app(for: "screen_click", frontApp: "Google Chrome") == "Chrome", "left out, it's the app in front")
+        #expect(Toolbox.app(for: "screen_click", input: ["app": "Notes"], frontApp: "Google Chrome") == "Notes", "the app it names comes first")
+        #expect(Toolbox.app(for: "screen_click") == nil)
+        #expect(Toolbox.app(for: "notes_search", frontApp: "Google Chrome") == "Notes", "only steps on the screen take the app in front")
     }
 
     @Test func anOldStepIsFilledInWhenItsChatOpens() {
@@ -66,11 +70,11 @@ struct StepWordsTests {
 
     @Test func stepsOfAKindAreCountedRight() {
         #expect(Toolbox.count(for: "WebSearch").said(1) == "1 search" && Toolbox.count(for: "WebSearch").said(2) == "2 searches")
-        #expect(Toolbox.count(for: "send_whatsapp").said(3) == "sent 3 messages")
-        #expect(Toolbox.count(for: "send_whatsapp").saidFailed(1) == "1 didn't send")
-        #expect(Toolbox.count(for: "click").saidFailed(2) == "2 didn't work")
-        #expect(Toolbox.count(for: "menu").said(2) == "2 steps", "a kind without its own words is counted as steps")
-        #expect(Toolbox.count(for: "open_url").said(1) == "opened 1 page")
+        #expect(Toolbox.count(for: "whatsapp_send").said(3) == "sent 3 messages")
+        #expect(Toolbox.count(for: "whatsapp_send").saidFailed(1) == "1 didn't send")
+        #expect(Toolbox.count(for: "screen_click").saidFailed(2) == "2 didn't work")
+        #expect(Toolbox.count(for: "screen_menu").said(2) == "2 steps", "a kind without its own words is counted as steps")
+        #expect(Toolbox.count(for: "browser_open").said(1) == "opened 1 page")
     }
 
     @Test func aSearchSaysWhatItsLookingFor() {
@@ -79,21 +83,21 @@ struct StepWordsTests {
     }
 
     @Test func aStepOnTheScreenIsInTheAppItActedIn() {
-        #expect(Toolbox.app(for: "click", input: ["app": "Finder"]) == "Finder")
-        #expect(Toolbox.app(for: "open_app", input: ["name": "Finder"]) == "Finder")
-        #expect(Toolbox.app(for: "click") == nil && Toolbox.app(for: "system_info") == nil)
+        #expect(Toolbox.app(for: "screen_click", input: ["app": "Finder"]) == "Finder")
+        #expect(Toolbox.app(for: "apps_open", input: ["name": "Finder"]) == "Finder")
+        #expect(Toolbox.app(for: "screen_click") == nil && Toolbox.app(for: "mac_info") == nil)
     }
 
     @Test func aReminderOrNoteBecomesACard() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Asia/Kolkata"))
-        let reminder = Toolbox.card(for: "add_reminder", input: ["text": " Call the CA ", "at": "2026-12-19 10:00"], calendar: calendar)
+        let reminder = Toolbox.card(for: "reminders_add", input: ["text": " Call the CA ", "at": "2026-12-19 10:00"], calendar: calendar)
         #expect(reminder?.kind == .reminder && reminder?.title == "Call the CA" && reminder?.detail.contains("19") == true)
-        #expect(Toolbox.card(for: "add_reminder", input: ["text": "Call", "at": "whenever"], calendar: calendar)?.detail == "Reminders")
-        #expect(Toolbox.card(for: "add_note", input: ["text": "Flight booked", "project": "Goa trip"])
+        #expect(Toolbox.card(for: "reminders_add", input: ["text": "Call", "at": "whenever"], calendar: calendar)?.detail == "Reminders")
+        #expect(Toolbox.card(for: "notes_add", input: ["text": "Flight booked", "project": "Goa trip"])
                 == Step.Card(.note, title: "Flight booked", detail: "Goa trip"))
-        #expect(Toolbox.card(for: "add_note", input: ["text": "Flight booked"])?.detail == "Notes")
-        #expect(Toolbox.card(for: "add_note", input: ["text": "  "]) == nil && Toolbox.card(for: "click", input: ["text": "x"]) == nil)
+        #expect(Toolbox.card(for: "notes_add", input: ["text": "Flight booked"])?.detail == "Notes")
+        #expect(Toolbox.card(for: "notes_add", input: ["text": "  "]) == nil && Toolbox.card(for: "screen_click", input: ["text": "x"]) == nil)
     }
 }
 
@@ -101,7 +105,7 @@ struct HelpersTests {
     @Test func eachHelperHasOnlyItsOwnTools() {
         #expect(Toolbox.research.tools == ["WebSearch", "WebFetch"])
         #expect(Toolbox.computer.tools.allSatisfy { $0.hasPrefix("mcp__case__") })
-        #expect(Toolbox.computer.tools.contains("mcp__case__click") && !Toolbox.computer.tools.contains("mcp__case__send_whatsapp"))
+        #expect(Toolbox.computer.tools.contains("mcp__case__screen_click") && !Toolbox.computer.tools.contains("mcp__case__whatsapp_send"))
         let names = Set(Toolbox.tools(notes: nil) { _ in false }.map(\.name))
         #expect(Toolbox.computer.tools.allSatisfy { names.contains(String($0.dropFirst("mcp__case__".count))) }, "every tool it lists is real")
     }
@@ -125,5 +129,54 @@ struct HelpersTests {
                        inner: [Step(id: "s", name: "WebSearch", label: "Searching the web", input: ["query": "dosa"], state: .done)])
         let filled = Toolbox.filled(old)
         #expect(filled.app == "Research" && filled.inner?.first?.summary == "Searched “dosa”")
+    }
+}
+
+private actor NoWhatsApp: WhatsAppAccess {
+    func status() async -> WhatsAppStatus { .notConnected }
+    func inbox() async -> WhatsAppInbox { WhatsAppInbox() }
+    func contacts() async -> [WhatsAppContact] { [] }
+    func send(_ text: String, to chat: String) async throws {}
+}
+
+struct ToolNamesTests {
+    // Every tool Case has, notes and WhatsApp included; none of them is run.
+    private let tools: [Tool] = {
+        let notes = try? NotesStore(folder: FileManager.default.temporaryDirectory.appending(path: "names-\(UUID().uuidString)"), index: nil)
+        return Toolbox.tools(notes: notes, meetings: MeetingStore(folder: FileManager.default.temporaryDirectory.appending(path: "m-\(UUID().uuidString)")),
+                             whatsApp: NoWhatsApp()) { _ in false }
+    }()
+
+    // Every tool starts with the part of the Mac it works on, so Claude can tell like tools apart at a glance.
+    @Test func everyToolStartsWithItsArea() {
+        #expect(tools.count >= 35, "all of them are here")
+        let areas: Set = ["mac", "apps", "browser", "screen", "capture", "files", "messages", "whatsapp", "notes", "projects", "reminders", "meetings"]
+        for tool in tools {
+            let area = String(tool.name.prefix { $0 != "_" })
+            #expect(areas.contains(area) && tool.name.contains("_"), "\(tool.name)")
+        }
+    }
+
+    // A description or helper that points at another tool points at one that exists, so a rename can't leave one behind.
+    @Test func everyToolNamedInADescriptionIsReal() {
+        let names = Set(tools.map(\.name))
+        let fields = Set(tools.flatMap { $0.schema["properties"]?.object?.keys.map { $0 } ?? [] } + ["from_page", "within_days"])
+        let texts = tools.map(\.description) + Toolbox.helpers.map(\.instructions)
+        for text in texts {
+            for match in text.matches(of: /\b[a-z]+_[a-z_]+\b/) {
+                let word = String(match.output)
+                #expect(names.contains(word) || fields.contains(word), "\(word) in: \(text.prefix(60))")
+            }
+        }
+    }
+
+    // Each says when to reach for something else, where something else fits better.
+    @Test func lookalikesPointAtEachOther() {
+        func description(_ name: String) -> String { tools.first { $0.name == name }?.description ?? "" }
+        #expect(description("messages_send").contains("whatsapp_send"))
+        #expect(description("files_read").contains("screen_read"))
+        #expect(description("notes_search").contains("notes_day") && description("notes_day").contains("notes_search"))
+        #expect(description("screen_fill").contains("screen_click"))
+        #expect(description("capture_screenshot").contains("screen_look"))
     }
 }

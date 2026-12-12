@@ -41,9 +41,20 @@ public struct ChatStore: Sendable {
                     Self.log.error("Couldn't read the chat in \(url.lastPathComponent, privacy: .public)")
                     return nil
                 }
-                return file.chat.turns.isEmpty ? nil : file.chat
+                return file.chat.turns.isEmpty ? nil : Self.withCurrentNames(file.chat)
             }
             .sorted { $0.updated > $1.updated }
+    }
+
+    private static func withCurrentNames(_ chat: ChatLog.Chat) -> ChatLog.Chat {
+        var chat = chat
+        for index in chat.turns.indices {
+            chat.turns[index].parts = chat.turns[index].parts.map { part in
+                guard case .step(let step) = part else { return part }
+                return .step(step.withCurrentNames)
+            }
+        }
+        return chat
     }
 
     public func delete(_ id: String) {

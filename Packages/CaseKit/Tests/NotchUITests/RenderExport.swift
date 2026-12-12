@@ -135,7 +135,7 @@ struct RenderExport {
             let confirmations = Confirmations(returnDelay: .zero)
             let model = chat("order the phone case in my Amazon cart") {
                 $0.append(answer)
-                $0.start(Step(id: "t1", name: "click", app: "Chrome", label: "Clicking Place your order"))
+                $0.start(Step(id: "t1", name: "screen_click", app: "Chrome", label: "Clicking Place your order"))
                 $0.ask(confirmation, on: "t1")
             }
             let waiting = Task { await confirmations.ask(confirmation) }
@@ -150,7 +150,7 @@ struct RenderExport {
                          before, "1c approval with long names")
         try saveDrawn(notch(chat("order the phone case in my Amazon cart") {
             $0.append(before)
-            $0.start(Step(id: "t1", name: "click", app: "Chrome", label: "Clicking Place your order"))
+            $0.start(Step(id: "t1", name: "screen_click", app: "Chrome", label: "Clicking Place your order"))
             $0.ask(pay, on: "t1")
             $0.decide("t1", allowed: true)
             $0.finish("t1", failed: false)
@@ -159,7 +159,7 @@ struct RenderExport {
         }), "2 after Allow, the answer carries on")
         try saveDrawn(notch(chat("order the phone case in my Amazon cart") {
             $0.append(before)
-            $0.start(Step(id: "t1", name: "click", app: "Chrome", label: "Clicking Place your order"))
+            $0.start(Step(id: "t1", name: "screen_click", app: "Chrome", label: "Clicking Place your order"))
             $0.ask(pay, on: "t1")
             $0.decide("t1", allowed: false)
             $0.finish("t1", failed: true)
@@ -183,7 +183,7 @@ struct RenderExport {
         try saveDrawn(notch(alone, height: 140), "5 an error with no chat open")
         func sent(_ id: String, to name: String, failed: Bool = false) -> (inout Exchange) -> Void {
             { exchange in
-                exchange.start(Step(id: id, name: "send_whatsapp", app: "WhatsApp", label: "Sending on WhatsApp to \(name)"))
+                exchange.start(Step(id: id, name: "whatsapp_send", app: "WhatsApp", label: "Sending on WhatsApp to \(name)"))
                 exchange.record(StepOutcome(failed ? "couldn't send to \(name)" : "sent to \(name)", failed: failed), on: id)
                 exchange.finish(id, failed: failed)
             }
@@ -235,7 +235,7 @@ struct RenderExport {
         }
         var order = Exchange(question: "order the phone case in my Amazon cart")
         order.append(before)
-        order.start(Step(id: "t2", name: "click", app: "Chrome", label: "Clicking Place your order"))
+        order.start(Step(id: "t2", name: "screen_click", app: "Chrome", label: "Clicking Place your order"))
         order.ask(pay, on: "t2")
         order.decide("t2", allowed: true)
         order.finish("t2", failed: false)
@@ -271,7 +271,7 @@ struct RenderExport {
                  count: searchCount, sites: state == .done ? sites : nil)
         }
         func send(_ id: String, to name: String, failed: Bool = false) -> Step {
-            Step(id: id, name: "send_whatsapp", app: "WhatsApp", label: "Sending on WhatsApp to \(name)", state: failed ? .failed : .done,
+            Step(id: id, name: "whatsapp_send", app: "WhatsApp", label: "Sending on WhatsApp to \(name)", state: failed ? .failed : .done,
                  outcome: failed ? "couldn't send to \(name)" : "sent to \(name)", summary: "Sent to \(name)", count: sendCount)
         }
         let long = "Delhi to Mysuru trains Sunday overnight sleeper class fares"
@@ -298,12 +298,12 @@ struct RenderExport {
             StepGroupLine(group: StepGroup(steps: [send("w1", to: "Rahul"), send("w2", to: "Priya", failed: true)]), isOpen: true)
         }.padding(24).frame(width: 600, alignment: .leading).background(Theme.surface), "6 several with one failed")
         try saveDrawn(try notch("remind me to call the CA on Friday at 10") {
-            $0.parts = [.step(Step(id: "r1", name: "add_reminder", app: "Reminders", label: "Setting a reminder", state: .done,
+            $0.parts = [.step(Step(id: "r1", name: "reminders_add", app: "Reminders", label: "Setting a reminder", state: .done,
                                    summary: "Set a reminder", card: Step.Card(.reminder, title: "Call the CA", detail: "Fri, 19 Dec, 10:00 AM")))]
             $0.append("Done. I'll remind you Friday at 10.")
         }, "7 Reminders, the reminder it set")
         try saveDrawn(try notch("note that the Goa flight is booked for 12 Jan") {
-            $0.parts = [.step(Step(id: "n1", name: "add_note", app: "Notes", label: "Saving a note", state: .done, summary: "Saved a note",
+            $0.parts = [.step(Step(id: "n1", name: "notes_add", app: "Notes", label: "Saving a note", state: .done, summary: "Saved a note",
                                    card: Step.Card(.note, title: "Booked the Goa flight for 12 Jan", detail: "Goa trip")))]
             $0.append("Saved it to Goa trip.")
         }, "8 Notes, the note it saved")
@@ -351,21 +351,21 @@ struct RenderExport {
         let waiting = Task { await confirmations.ask(pay) }
         for _ in 0..<5 { await Task.yield() }
         let clicks = Step.Count(one: "%d click", many: "%d clicks")
-        let opened = Step(id: "c1", name: "open_url", app: "Chrome", label: "Opening amazon.in", state: .done, summary: "Opened amazon.in",
+        let opened = Step(id: "c1", name: "browser_open", app: "Chrome", label: "Opening amazon.in", state: .done, summary: "Opened amazon.in",
                           count: Step.Count(one: "opened %d page", many: "opened %d pages"))
         try saveDrawn(try notch("order the phone case in my Amazon cart", working: true, confirmations: confirmations, height: 260) {
             $0.parts = [.step(Step(id: "h", name: "Agent", app: "Computer", label: "Order the phone case in the Amazon cart", inner: [
-                opened, Step(id: "c2", name: "click", app: "Chrome", label: "Clicking Place your order", approval: .init(pay), count: clicks),
+                opened, Step(id: "c2", name: "screen_click", app: "Chrome", label: "Clicking Place your order", approval: .init(pay), count: clicks),
             ]))]
         }, "4 Computer, asking before it pays")
         waiting.cancel()
-        var paid = Step(id: "c4", name: "click", app: "Chrome", label: "Clicking Place your order", state: .done,
+        var paid = Step(id: "c4", name: "screen_click", app: "Chrome", label: "Clicking Place your order", state: .done,
                         summary: "Clicked Place your order", count: clicks)
         paid.approval = .init(pay, decision: .allowed)
         let steps = [opened,
-                     Step(id: "c2", name: "click", app: "Chrome", label: "Clicking Proceed to Buy", state: .done, summary: "Clicked Proceed to Buy",
+                     Step(id: "c2", name: "screen_click", app: "Chrome", label: "Clicking Proceed to Buy", state: .done, summary: "Clicked Proceed to Buy",
                           count: clicks),
-                     Step(id: "c3", name: "fill", app: "Chrome", label: "Typing in UPI ID", state: .done, summary: "Typed in UPI ID",
+                     Step(id: "c3", name: "screen_fill", app: "Chrome", label: "Typing in UPI ID", state: .done, summary: "Typed in UPI ID",
                           count: Step.Count(one: "typed in %d place", many: "typed in %d places")),
                      paid]
         try saveDrawn(try notch("order the phone case in my Amazon cart") {

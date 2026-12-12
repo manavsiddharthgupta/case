@@ -11,9 +11,9 @@ enum BrowserTools {
     private static func tabs() -> Tool {
         Tool(
             name: "browser_tabs",
-            description: "The user's Google Chrome tabs. \"list\" gives each tab's id, title and site, front window first. "
-                + "\"show\" brings one tab to the front; \"close\" closes tabs. List first to get ids. "
-                + "Use read_page to read the tab that's showing.",
+            description: "The user's Google Chrome tabs. \"list\" gives each tab's id, title and site, front window first; "
+                + "\"show\" brings a tab to the front; \"close\" closes tabs by id, so list first. To read the tab that's "
+                + "showing, use screen_read.",
             schema: Toolbox.schema([
                 "action": ["type": "string", "enum": ["list", "show", "close"]],
                 "tabs": ["type": "array", "items": ["type": "string"], "description": "Tab ids from list, for show and close."],

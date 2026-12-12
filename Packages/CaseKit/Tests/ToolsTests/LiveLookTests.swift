@@ -14,7 +14,7 @@ struct LiveLookTests {
         let picture = try await Control.look(at: chrome)
 
         let server = try ToolServer(tools: [
-            Tool(name: "look", description: "Shows a picture of the window.") { _ in
+            Tool(name: "screen_look", description: "Shows a picture of the window.") { _ in
                 Tool.Result("A picture of the window.", image: Tool.Image(data: picture.data, type: "image/jpeg"))
             },
         ])
@@ -38,7 +38,7 @@ struct LiveLookTests {
         Control.forgetList()
 
         let server = try ToolServer(tools: [
-            Tool(name: "look", description: "Shows a picture of the window, with numbers on its controls.") { _ in
+            Tool(name: "screen_look", description: "Shows a picture of the window, with numbers on its controls.") { _ in
                 Tool.Result("A picture of the window.", image: Tool.Image(data: picture.data, type: "image/jpeg"))
             },
         ])

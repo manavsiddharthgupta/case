@@ -10,10 +10,11 @@ enum ControlTools {
     }
 
     private static let listControls = Tool(
-        name: "list_controls",
+        name: "screen_controls",
         description: "Lists the buttons, links, fields, dropdowns, dates, checkboxes and tabs in an app's front window, each "
-            + "with a number for click and fill, and what each shows. Controls further down the page are listed too, "
-            + "marked out of view; acting on one scrolls to it. List again after anything changes; old numbers stop working.",
+            + "numbered for screen_click and screen_fill, with what it shows. Controls further down are listed too, "
+            + "marked out of view; acting on one scrolls to it. List again after anything changes, because old numbers "
+            + "stop working.",
         schema: Toolbox.schema(["app": TargetApp.input], optional: ["app"])
     ) { input in
         do {
@@ -31,10 +32,10 @@ enum ControlTools {
     }
 
     private static let look = Tool(
-        name: "look",
-        description: "Shows you a picture of an app's front window: for images, charts, colours and layout, or when "
-            + "list_controls and read_page don't tell you enough about what's on screen. Only that window is captured, and "
-            + "the picture isn't kept. Slower than reading text, so read first when text will do.",
+        name: "screen_look",
+        description: "Shows you a picture of an app's front window. Use it when how it looks matters (images, charts, colours, "
+            + "layout) or the words aren't enough; read with screen_read first when text will do, since a picture is "
+            + "slower. Only that window is captured, and the picture isn't kept.",
         schema: Toolbox.schema(["app": TargetApp.input], optional: ["app"])
     ) { input in
         do {
@@ -49,11 +50,11 @@ enum ControlTools {
 
     private static func click(confirm: @escaping Confirm) -> Tool {
         Tool(
-            name: "click",
-            description: "Clicks a control by its number from list_controls, without moving the user's pointer. For "
-                + "something with no number, like a chat in a list or a spot in a canvas, give x and y instead: its "
-                + "middle in pixels in the latest picture of the window, with name saying what's there (\"Riya's chat\"). "
-                + "Buttons that send, pay, buy, transfer, order, book, subscribe, delete or don't save ask the user first.",
+            name: "screen_click",
+            description: "Clicks a control by its number from screen_controls, without moving the user's pointer. For something "
+                + "with no number, like a chat in a list or a spot in a canvas, give x and y of its middle in the latest "
+                + "picture, and say in name what's there, like \"Riya's chat\". Buttons that send, pay, buy, transfer, "
+                + "order, book, subscribe, delete or don't save ask the user first.",
             schema: Toolbox.schema([
                 "number": ["type": "integer"], "x": ["type": "number"], "y": ["type": "number"], "name": ["type": "string"],
                 "app": TargetApp.input,
@@ -67,7 +68,7 @@ enum ControlTools {
                     return .error("Say what's at the spot in name, like \"Riya's chat\".")
                 }
                 return await clickSpot(CGPoint(x: x, y: y), named: name, app: input["app"]?.string, confirm: confirm)
-            default: return .error("Give either a number from list_controls, or x and y in the latest picture.")
+            default: return .error("Give either a number from screen_controls, or x and y in the latest picture.")
             }
         }
     }
@@ -126,14 +127,15 @@ enum ControlTools {
     }
 
     private static let fill = Tool(
-        name: "fill",
-        description: "Puts a value in a field by its number from list_controls, replacing what's there: text for a text field "
-            + "or box, the option's name for a dropdown (\"India\"), or a date written 1995-04-12 for a date. It doesn't press "
-            + "Return; click the form's button after. Password fields are refused. Use click for checkboxes and options.",
+        name: "screen_fill",
+        description: "Puts a value in a field by its number from screen_controls, replacing what's there: text for a text "
+            + "field, the option's name for a dropdown (\"India\"), or a date like 1995-04-12. It doesn't press Return, "
+            + "so click the form's button after. Password fields are refused. For checkboxes and options, use "
+            + "screen_click.",
         schema: Toolbox.schema(["number": ["type": "integer"], "value": ["type": "string"]])
     ) { input in
         guard let number = input["number"]?.int, let value = input["value"]?.string else {
-            return .error("Give a field number from list_controls and the value to put in it.")
+            return .error("Give a field number from screen_controls and the value to put in it.")
         }
         do {
             let shown = try await Control.fill(value, into: number)
@@ -149,12 +151,11 @@ enum ControlTools {
 
     private static func pressKeys(confirm: @escaping Confirm) -> Tool {
         Tool(
-            name: "press_keys",
-            description: "Presses keys in an app, in order, without touching the user's keyboard: like \"tab\", \"down down return\", "
-                + "\"cmd+s\" or \"shift+cmd+n\". They go to whatever has focus in that app, like the field fill just used. "
-                + "Shortcuts that delete, like cmd+delete, ask the user first. For words, give text instead of keys: it's typed "
-                + "exactly as written, capitals and all, into the field or box that has focus, like a document after "
-                + "File > New. A new line in text starts a new line in a box without sending.",
+            name: "screen_keys",
+            description: "Presses keys in an app, in order, without touching the user's keyboard, like \"tab\", \"down down "
+                + "return\", \"cmd+s\" or \"shift+cmd+n\". They go to whatever has focus in that app. For words, give text "
+                + "instead of keys: it's typed exactly as written, and a new line in it starts a new line without sending. "
+                + "Shortcuts that delete, like cmd+delete, ask the user first.",
             schema: Toolbox.schema(["keys": ["type": "string"], "text": ["type": "string"], "app": TargetApp.input],
                                    optional: ["keys", "text", "app"])
         ) { input in
@@ -201,11 +202,10 @@ enum ControlTools {
 
     private static func menu(confirm: @escaping Confirm) -> Tool {
         Tool(
-            name: "menu",
-            description: "Uses an app's menu bar. Leave path out to see its menus; give a "
-                + "menu (\"File\") to see what's in it, with shortcuts; give an item (\"File > Export\", \"View > Zoom In\", "
-                + "\"File > Open Recent > plan.md\") to choose it. The start of a name is enough when only one fits. Items that "
-                + "quit, close, delete, send or clear ask the user first.",
+            name: "screen_menu",
+            description: "Uses an app's menu bar. Leave path out to see its menus; give a menu (\"File\") to see its items and "
+                + "shortcuts; give an item (\"File > Export\", \"View > Zoom In\") to choose it. The start of a name is "
+                + "enough when only one fits. Items that quit, close, delete, send or clear ask the user first.",
             schema: Toolbox.schema(["path": ["type": "string"], "app": TargetApp.input], optional: ["path", "app"])
         ) { input in
             let path = menuPath(input["path"]?.string ?? "")
@@ -234,12 +234,11 @@ enum ControlTools {
     }
 
     private static let scroll = Tool(
-        name: "scroll",
-        description: "Scrolls an app's window: down or up about a screenful, or to the top or bottom. Use it to load more in "
-            + "feeds, chats and long lists, or to show the user part of a page. Give number (from list_controls) to scroll "
-            + "the part of the window that holds that control, like a sidebar or a chat. For a part with no numbers in it, "
-            + "like a chat in WhatsApp, give x and y of a spot inside it in the latest picture instead. To use a control "
-            + "further down, just click or fill it; that scrolls to it by itself.",
+        name: "screen_scroll",
+        description: "Scrolls an app's window down or up about a screenful, or to the top or bottom, to load more of a feed, "
+            + "chat or list, or to show the user part of a page. Give number (from screen_controls) to scroll the part "
+            + "holding that control, like a sidebar; for a part with no numbers, give x and y of a spot inside it in "
+            + "the latest picture. To use a control further down, just click or fill it: that scrolls to it.",
         schema: Toolbox.schema([
             "direction": ["type": "string", "enum": .array(Control.ScrollDirection.allCases.map { .string($0.rawValue) })],
             "number": ["type": "integer"], "x": ["type": "number"], "y": ["type": "number"], "app": TargetApp.input,
@@ -259,7 +258,7 @@ enum ControlTools {
                 app = try await spotApp(named: name)
                 scrolled = try await Control.scroll(direction, in: app, at: CGPoint(x: x, y: y))
             default:
-                return .error("Give either a number from list_controls, or x and y in the latest picture, or neither.")
+                return .error("Give either a number from screen_controls, or x and y in the latest picture, or neither.")
             }
             return await afterAction(describe(scrolled, direction), in: app)
         } catch {

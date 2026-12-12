@@ -14,13 +14,12 @@ enum FileTools {
     private static let longestText = 30_000
 
     private static let find = Tool(
-        name: "find_files",
-        description: "Searches the user's files by name and by the text inside them (Spotlight), best match first. "
-            + "Returns up to 10 paths with kind, date and size, never contents. Private files like keys and "
-            + "password exports are never returned. Every word must match, so use one or two distinctive words. "
-            + "If a result fits, stop and answer. If none does, try once more with other words "
-            + "(a synonym, a person's name, or a kind), then answer either way. "
-            + "Use read_file when the answer needs what's inside a file.",
+        name: "files_find",
+        description: "Searches the user's files by name and by the words inside them (Spotlight), best match first, and "
+            + "returns up to 10 paths with kind, date and size, never contents. Every word must match, so give one or "
+            + "two distinctive words, like \"lease\" or \"Goa itinerary\". If one fits, stop and answer; if none does, "
+            + "try once more with other words, then answer either way. Private files like keys and password exports are "
+            + "never returned. To read what's inside, use files_read with a path it gave.",
         schema: Toolbox.schema([
             "words": ["type": "string", "description": "Words in the file's name or text, like \"rent agreement\". Empty lists the newest files."],
             "kind": ["type": "string", "enum": .array(FileSearch.Kind.allCases.map { .string($0.rawValue) })],
@@ -49,9 +48,9 @@ enum FileTools {
 
     private static func open() -> Tool {
         Tool(
-            name: "open_file",
-            description: "Opens a file in its app, or a folder in Finder, using a path from find_files. "
-                + "Files that run or install things are refused.",
+            name: "files_open",
+            description: "Opens a file in its app, or a folder in Finder, by a path from files_find. Files that run or install "
+                + "things are refused.",
             schema: Toolbox.schema(["path": ["type": "string"]])
         ) { input in
             let url: URL
@@ -72,10 +71,11 @@ enum FileTools {
     }
 
     private static let read = Tool(
-        name: "read_file",
-        description: "Reads the text of one file from find_files: PDF, Word, RTF, plain text, Markdown, CSV or code. "
-            + "PDFs are read up to page \(mostPages). Bank account, card and social security numbers are hidden as •••. "
-            + "A long file comes in parts; ask for the next part only if the answer needs it.",
+        name: "files_read",
+        description: "Reads the text of one file by a path from files_find: PDF, Word, RTF, plain text, Markdown, CSV or code. "
+            + "PDFs are read up to page 20, and bank account, card and ID numbers come back as •••. A long file comes "
+            + "in parts; ask for the next part only if the answer needs it. Not for a window the user has open: use "
+            + "screen_read.",
         schema: Toolbox.schema(["path": ["type": "string"], "part": part], optional: ["part"])
     ) { input in
         switch await lookup(input) {
@@ -144,7 +144,7 @@ enum FileTools {
         }
         guard FileManager.default.fileExists(atPath: url.path) else { return .refused("There's nothing at \(path).") }
         guard await found.contains(url) else {
-            return .refused("Find it with find_files first. Case only opens and reads files a search turned up.")
+            return .refused("Find it with files_find first. Case only opens and reads files a search turned up.")
         }
         return .file(url)
     }
