@@ -45,48 +45,6 @@ struct WhatsAppCardsTests {
         #expect(!changed && cards.current?.message.id == "1")
     }
 
-    @Test func aCardTheUserIsReplyingOnStaysPut() {
-        for busy: WhatsAppCards.Reply in [.writing, .composing(meaning: "late"), .sending("Hi"), .sent("Hi")] {
-            var cards = WhatsAppCards()
-            cards.receive(message("1", secondsAgo: 30), at: now)
-            cards.setReply(busy, in: "priya@s.whatsapp.net")
-            let changed = cards.receive(message("2", secondsAgo: 5), at: now)
-        #expect(!changed)
-            #expect(cards.current?.message.id == "1" && cards.current?.reply == busy)
-        }
-        var failed = WhatsAppCards()
-        failed.receive(message("1", secondsAgo: 30), at: now)
-        failed.setReply(.failed("No network", retry: .send("Hi")), in: "priya@s.whatsapp.net")
-        let changed = failed.receive(message("2", secondsAgo: 5), at: now)
-        #expect(changed, "a failed one takes the newer message")
-        #expect(failed.current?.reply == .choosing)
-    }
-
-    @Test func aMessageDuringAReplyWaitsAndGetsTheCardAfter() {
-        var cards = WhatsAppCards()
-        cards.receive(message("1", chat: "a", secondsAgo: 30), at: now)
-        cards.receive(message("2", chat: "b", secondsAgo: 20), at: now)
-        cards.setReply(.sending("On my way"), in: "a")
-        cards.receive(message("3", chat: "a", text: "Also bring milk", secondsAgo: 5), at: now)
-        cards.receive(message("4", chat: "a", text: "And bread", secondsAgo: 1), at: now)
-        #expect(cards.current?.message.id == "1" && cards.current?.newer?.id == "4", "the newest one waits")
-        cards.finish("a")
-        #expect(cards.cards.map(\.id) == ["a", "b"], "it keeps its place in line")
-        #expect(cards.current?.message.id == "4" && cards.current?.reply == .choosing && cards.current?.newer == nil)
-        cards.finish("a")
-        #expect(cards.cards.map(\.id) == ["b"], "with nothing newer the card closes")
-        cards.finish("nope")
-        #expect(cards.cards.map(\.id) == ["b"])
-    }
-
-    @Test func anOlderMessageDuringAReplyIsntKeptAsNewer() {
-        var cards = WhatsAppCards()
-        cards.receive(message("1", secondsAgo: 30), at: now)
-        cards.setReply(.writing, in: "priya@s.whatsapp.net")
-        cards.receive(message("0", secondsAgo: 60), at: now)
-        #expect(cards.current?.newer == nil)
-    }
-
     @Test func answeringOnThePhoneClosesTheCard() {
         var cards = WhatsAppCards()
         cards.receive(message("1", chat: "a"), at: now)
@@ -96,18 +54,14 @@ struct WhatsAppCardsTests {
         #expect(cards.cards.map(\.id) == ["b"])
         let changedNothing = cards.receive(message("4", chat: "zzz", mine: true), at: now)
         #expect(!changedNothing, "a reply in a chat with no card changes nothing")
-        cards.setReply(.writing, in: "b")
-        cards.receive(message("5", chat: "b", text: "typed on the phone", mine: true), at: now)
-        #expect(cards.cards.isEmpty, "even while writing in Case: they answered themselves")
     }
 
-    @Test func casesOwnReplyEchoedBackDoesntCloseItsCard() {
+    // A reply Case sent from the chat comes back from WhatsApp as the user's own, and closes the card like any other.
+    @Test func aReplySentFromTheChatClosesItsCard() {
         var cards = WhatsAppCards()
         cards.receive(message("1"), at: now)
-        cards.setReply(.sending("On my way"), in: "priya@s.whatsapp.net")
         let changed = cards.receive(message("echo", text: "On my way", mine: true), at: now)
-        #expect(!changed)
-        #expect(cards.current?.reply == .sending("On my way"))
+        #expect(changed && cards.current == nil)
     }
 
     @Test func dismissingAndForgetting() {
@@ -116,8 +70,6 @@ struct WhatsAppCardsTests {
         cards.dismiss("b")
         cards.dismiss("nope")
         #expect(cards.cards.map(\.id) == ["a", "c"])
-        cards.setReply(.writing, in: "nope")
-        #expect(cards.card(for: "nope") == nil)
         cards.removeAll()
         #expect(cards.current == nil && cards.waitingBehind == 0)
     }

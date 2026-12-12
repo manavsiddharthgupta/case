@@ -33,7 +33,7 @@ func newNames(client *whatsmeow.Client) *names {
 
 // contactName picks the best name WhatsApp has for someone.
 func contactName(info types.ContactInfo) string {
-	return strings.TrimSpace(firstNonEmpty(info.FullName, info.FirstName, info.BusinessName, info.PushName))
+	return bestName([]types.ContactInfo{info}, "")
 }
 
 // phoneFor turns a LID into the phone-number address it stands for, when WhatsApp has told us.
@@ -47,10 +47,28 @@ func (n *names) phoneFor(ctx context.Context, jid types.JID) types.JID {
 	return jid
 }
 
+// person names someone the way the user's phone does. One person can be on record twice, under their hidden id and
+// under their number, and often only the number's record has the name from the address book.
 func (n *names) person(ctx context.Context, jid types.JID, pushName string) string {
+	var records []types.ContactInfo
 	for _, address := range []types.JID{jid.ToNonAD(), n.phoneFor(ctx, jid.ToNonAD())} {
 		if info, err := n.client.Store.Contacts.GetContact(ctx, address); err == nil && info.Found {
-			if name := contactName(info); name != "" {
+			records = append(records, info)
+		}
+	}
+	return bestName(records, pushName)
+}
+
+// bestName prefers the address book's name over the name people gave themselves, across all of their records.
+func bestName(records []types.ContactInfo, pushName string) string {
+	for _, pick := range []func(types.ContactInfo) string{
+		func(info types.ContactInfo) string { return info.FullName },
+		func(info types.ContactInfo) string { return info.FirstName },
+		func(info types.ContactInfo) string { return info.BusinessName },
+		func(info types.ContactInfo) string { return info.PushName },
+	} {
+		for _, info := range records {
+			if name := strings.TrimSpace(pick(info)); name != "" {
 				return name
 			}
 		}

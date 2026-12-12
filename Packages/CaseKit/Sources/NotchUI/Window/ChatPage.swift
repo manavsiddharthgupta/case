@@ -5,6 +5,7 @@ import SwiftUI
 struct ChatPage: View {
     let model: NotchModel
     let window: WindowModel
+    let confirmations: Confirmations
 
     var body: some View {
         if model.exchanges.isEmpty || model.isOnboarding {
@@ -15,7 +16,7 @@ struct ChatPage: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 34) {
                         ForEach(model.exchanges) { exchange in
-                            TurnView(exchange: exchange, model: model)
+                            TurnView(exchange: exchange, model: model, confirmations: confirmations)
                         }
                     }
                     .frame(maxWidth: WindowStyle.column, alignment: .leading)
@@ -74,9 +75,19 @@ private struct TopBar: View {
 private struct TurnView: View {
     let exchange: Exchange
     let model: NotchModel
+    let confirmations: Confirmations
+
+    // An approval waiting in this answer is answered here too, with a click; Return and Esc typed in the window stay the window's.
+    private var approvalPrompt: ApprovalPrompt? {
+        guard confirmations.current != nil, exchange.waitingApproval != nil else { return nil }
+        return ApprovalPrompt(acceptsReturn: false, onAnswer: confirmations.answer)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let message = exchange.repliesTo {
+                ReplyQuote(message: message)
+            }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 StatusDot(color: exchange.status == .working ? Theme.accent : Theme.muted, pulsing: exchange.status == .working)
                 Text(exchange.question)
@@ -86,7 +97,7 @@ private struct TurnView: View {
                     .textSelection(.enabled)
             }
             VStack(alignment: .leading, spacing: 10) {
-                AnswerView(exchange: exchange, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile)
+                AnswerView(exchange: exchange, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile, approvalPrompt: approvalPrompt)
                     .textSelection(.enabled)
                 if !exchange.used.isEmpty, exchange.status != .working { UsedLine(used: exchange.used) }
             }

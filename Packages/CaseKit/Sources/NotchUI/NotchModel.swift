@@ -17,6 +17,17 @@ public final class NotchModel {
             if case .hint = self { true } else { false }
         }
 
+        // A hint like "Didn't catch that" shows inside the chat when one is on screen, or is about to be again once
+        // listening or typing ends; otherwise it shows on its own.
+        public static func hintGoesInChat(now current: Mode, before previous: Mode, hasChat: Bool) -> Bool {
+            guard hasChat else { return false }
+            return switch current {
+            case .conversation: true
+            case .listening, .typing: previous == .conversation
+            default: false
+            }
+        }
+
         public static func toComeBackTo(from current: Mode, before previous: Mode) -> Mode {
             switch current {
             case .typing, .listening, .hint: previous
@@ -26,6 +37,8 @@ public final class NotchModel {
     }
 
     public var mode = Mode.resting
+    // Shown in the chat in place of its keys for a moment.
+    public var chatHint: ChatHint?
     public var heard = ""
     public var heardDraft = ""
     public var level = 0.0
@@ -46,10 +59,11 @@ public final class NotchModel {
     public var onOpenMeetingNotes: (String) -> Void = { _ in }
     public var messageCard: IncomingMessage?
     public var isMessageCardHidden = false
-    public var replyDraft = ""
-    public var onWriteReply: () -> Void = {}
-    public var onSendWrittenReply: (String) -> Void = { _ in }
-    public var onRetryReply: () -> Void = {}
+    // The message on the card the user was looking at when they started talking or typing: what they say next may be
+    // their reply to it. It's shown as a quote above what they say, and handed to the chat once.
+    public var replyingTo: WhatsAppMessage?
+    // The Case window is in front showing the chat, so an approval in the chat shows there and the notch stays shut.
+    public var windowShowsChat = false
     public var notchSize = CGSize(width: 180, height: 32)
     public var screenHeight: CGFloat = NSScreen.main?.frame.height ?? 900
     public var hasNotch = true
@@ -102,6 +116,16 @@ public enum HiddenChat: Equatable {
     }
 }
 
+public struct ChatHint: Equatable {
+    public var text: String
+    public var isError: Bool
+
+    public init(_ text: String, isError: Bool) {
+        self.text = text
+        self.isError = isError
+    }
+}
+
 public struct Exchange: Equatable, Identifiable {
     public enum Status: Equatable {
         case working, done, stopped
@@ -115,10 +139,57 @@ public struct Exchange: Equatable, Identifiable {
     public var answer = ""
     public var status = Status.working
     public var used: [ChatLog.Used] = []
+    public var moments: [Moment] = []
+    // The WhatsApp message this question replied to, shown above it. Kept in memory only, like all WhatsApp messages.
+    public var repliesTo: WhatsAppMessage?
 
     public init(question: String) {
         self.question = question
     }
+
+    // Something that happened while Case answered, shown where the answer had got to: an approval it asked for, or a
+    // message it sent.
+    public struct Moment: Equatable, Identifiable {
+        public enum Kind: Equatable {
+            case approval(Confirmation, Decision)
+            case sent(SentMessage)
+        }
+
+        public enum Decision: Equatable {
+            case waiting, allowed, cancelled
+        }
+
+        public let id: UUID
+        public var after: Int
+        public var kind: Kind
+
+        public init(after: Int, _ kind: Kind, id: UUID = UUID()) {
+            self.id = id
+            self.after = after
+            self.kind = kind
+        }
+
+        public var isWaiting: Bool {
+            if case .approval(_, .waiting) = kind { true } else { false }
+        }
+    }
+
+    // A moment where the answer has got to now.
+    @discardableResult
+    public mutating func add(_ kind: Moment.Kind) -> UUID {
+        let moment = Moment(after: answer.count, kind)
+        moments.append(moment)
+        return moment.id
+    }
+
+    public mutating func settle(_ id: UUID, allowed: Bool) {
+        guard let index = moments.firstIndex(where: { $0.id == id }), case .approval(let confirmation, .waiting) = moments[index].kind else {
+            return
+        }
+        moments[index].kind = .approval(confirmation, allowed ? .allowed : .cancelled)
+    }
+
+    public var waitingApproval: Moment? { moments.first(where: \.isWaiting) }
 }
 
 extension Exchange {
@@ -127,6 +198,7 @@ extension Exchange {
         answer = turn.answer
         steps = turn.steps
         used = turn.used
+        moments = turn.approvals.map { Moment(after: $0.after, .approval($0.confirmation, $0.allowed ? .allowed : .cancelled)) }
         status = switch turn.status {
         case .done: .done
         case .stopped, .unfinished: .stopped

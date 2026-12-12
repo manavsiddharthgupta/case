@@ -38,6 +38,31 @@ public enum ChatLog {
         }
     }
 
+    // An approval Case asked for while answering, and what the user said; after is how much of the answer came before it.
+    public struct Approval: Equatable, Sendable {
+        public var confirmation: Confirmation
+        public var allowed: Bool
+        public var after: Int
+
+        public init(_ confirmation: Confirmation, allowed: Bool, after: Int) {
+            self.confirmation = confirmation
+            self.allowed = allowed
+            self.after = after
+        }
+
+        public var json: [String: JSON] {
+            var json: [String: JSON] = ["title": .string(confirmation.title), "allowed": .bool(allowed), "after": .number(Double(after))]
+            if let detail = confirmation.detail { json["detail"] = .string(detail) }
+            return json
+        }
+
+        init?(_ entry: [String: JSON]) {
+            guard let title = entry["title"]?.string, let allowed = entry["allowed"]?.bool else { return nil }
+            self.init(Confirmation(title: title, detail: entry["detail"]?.string), allowed: allowed,
+                      after: max(Int(entry["after"]?.number ?? 0), 0))
+        }
+    }
+
     public struct Turn: Identifiable, Equatable, Sendable {
         public enum Status: Equatable, Sendable {
             case unfinished
@@ -54,6 +79,7 @@ public enum ChatLog {
         public var steps: [String] = []
         public var tools: [ToolCall] = []
         public var used: [Used] = []
+        public var approvals: [Approval] = []
         public var status = Status.unfinished
         public var ended: Date?
 
@@ -99,7 +125,7 @@ public enum ChatLog {
         var legacyLast: Date?
 
         for entry in entries {
-            guard let event = entry["event"]?.string, ["asked", "answered", "stopped", "failed", "tool", "looked up"].contains(event),
+            guard let event = entry["event"]?.string, ["asked", "answered", "stopped", "failed", "tool", "looked up", "approval"].contains(event),
                   let at = entry["at"]?.string.flatMap({ try? Date($0, strategy: .iso8601) }) else { continue }
             var chatID = entry["chat"]?.string
             var turnID = entry["turn"]?.string
@@ -134,6 +160,8 @@ public enum ChatLog {
             switch event {
             case "looked up":
                 chats[chatID]?.turns[index].used = entry["used"]?.array?.compactMap(Used.init) ?? []
+            case "approval":
+                if let approval = Approval(entry) { chats[chatID]?.turns[index].approvals.append(approval) }
             case "tool":
                 chats[chatID]?.turns[index].tools.append(ToolCall(name: entry["name"]?.string ?? "", input: entry["input"] ?? .null,
                                                                   reply: entry["reply"]?.string ?? "", failed: entry["failed"]?.bool ?? false))
@@ -174,7 +202,7 @@ public enum ChatLog {
         let turns = Set(chat.turns.map(\.id))
         let legacyTimes = chat.turns.first.map { first in first.asked ... (chat.updated) }
         try ActivityLog.remove(in: files) { entry in
-            guard let event = entry["event"]?.string, ["asked", "answered", "stopped", "failed", "tool", "looked up", "chat ended", "learned"].contains(event) else {
+            guard let event = entry["event"]?.string, ["asked", "answered", "stopped", "failed", "tool", "looked up", "approval", "chat ended", "learned"].contains(event) else {
                 return false
             }
             if let id = entry["chat"]?.string { return id == chat.id || entry["turn"]?.string.map(turns.contains) == true }
@@ -207,3 +235,4 @@ public enum ChatLog {
         return word.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) + "…"
     }
 }
+

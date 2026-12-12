@@ -7,39 +7,19 @@ import Testing
 final class MessageCardsWorld {
     let model = NotchModel()
     var free = true
-    var keyboard = 0
-    var sent: [(text: String, chat: String)] = []
-    var sendFailure: (any Error)?
-    var composed: [String] = []
-    var composeFailure: (any Error)?
     var now = Date(timeIntervalSince1970: 1_765_500_000)
 
     lazy var cards: MessageCards = {
         var timing = MessageCards.Timing()
-        timing.sentShowsFor = .milliseconds(60)
         timing.checkFreeEvery = .milliseconds(20)
         timing.retellAgeEvery = .milliseconds(30)
-        let actions = MessageCards.Actions { [weak self] meaning, _ in
-            guard let self else { throw CancellationError() }
-            if let composeFailure { throw composeFailure }
-            composed.append(meaning)
-            return "Written: \(meaning)"
-        } send: { [weak self] text, chat in
-            guard let self else { throw CancellationError() }
-            if let sendFailure { throw sendFailure }
-            sent.append((text, chat))
-        }
         let start = now
-        return MessageCards(model: model, actions: actions, timing: timing, now: { [weak self] in self?.now ?? start }) { [weak self] in
-            self?.free ?? false
-        }
-            takeKeyboard: { [weak self] in self?.keyboard += 1 } releaseKeyboard: { [weak self] in self?.keyboard -= 1 }
+        return MessageCards(model: model, timing: timing, now: { [weak self] in self?.now ?? start }) { [weak self] in self?.free ?? false }
     }()
 
     func message(_ id: String, chat: String = "priya@s.whatsapp.net", text: String = "Reached?", mine: Bool = false) -> WhatsAppMessage {
         WhatsAppMessage(id: id, chat: chat, chatName: "Priya", sender: chat, senderName: "Priya", fromMe: mine, text: text, time: now - 5)
     }
-
 
     func until(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
         for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
@@ -52,35 +32,9 @@ struct MessageCardsTests {
     private let world = MessageCardsWorld()
     private var card: IncomingMessage? { world.model.messageCard }
 
-
-
-    @Test func aMessageShowsACardWithWriteAReply() {
+    @Test func aMessageShowsAHeadsUpCard() {
         world.cards.receive(world.message("1"))
         #expect(card?.sender == "Priya" && card?.text == "Reached?" && card?.app == "WhatsApp" && card?.time == "now")
-        #expect(card?.reply == .choosing && world.cards.keys == .open)
-    }
-
-    @Test func aFailedSendCanBeTriedAgainWithTheSameWords() async {
-        world.sendFailure = CocoaError(.fileNoSuchFile)
-        world.cards.receive(world.message("1"))
-        world.model.onWriteReply()
-        world.model.onSendWrittenReply("say I'm late")
-        await world.until { if case .failed = card?.reply { true } else { false } }
-        #expect(world.composed == ["say I'm late"])
-        world.sendFailure = nil
-        world.model.onRetryReply()
-        await world.until { card?.reply == .sent("Written: say I'm late") }
-        #expect(world.composed.count == 1, "the written words are sent again, not written again")
-        #expect(world.sent.map(\.text) == ["Written: say I'm late"])
-    }
-
-    @Test func aReplyOnItsWayKeepsGoingWhileSteppedAside() async {
-        world.cards.receive(world.message("1"))
-        world.model.onWriteReply()
-        world.model.onSendWrittenReply("on my way")
-        world.free = false
-        world.cards.stepAside()
-        await world.until { world.sent.count == 1 }
     }
 
     @Test func aBusyNotchMakesTheCardWait() async {
@@ -93,42 +47,11 @@ struct MessageCardsTests {
         await world.until { card != nil }
     }
 
-
-
-
-    @Test func writingAReplySendsWhatsWrittenStraightAway() async {
+    @Test func aNewerMessageInTheSameChatTakesTheCard() {
         world.cards.receive(world.message("1"))
-        world.model.onWriteReply()
-        #expect(card?.reply == .writing && world.cards.keys == .writing && world.keyboard == 1)
-        world.model.onSendWrittenReply("   ")
-        #expect(card?.reply == .writing, "nothing to say yet")
-        world.model.onSendWrittenReply("tell her I'm late")
-        #expect(world.keyboard == 0)
-        await world.until { card?.reply == .sent("Written: tell her I'm late") }
-        #expect(world.composed == ["tell her I'm late"] && world.sent.map(\.text) == ["Written: tell her I'm late"])
-    }
-
-    @Test func tryAgainWritesTheSameWordsAgainWithoutRetyping() async {
-        world.composeFailure = CocoaError(.userCancelled)
-        world.cards.receive(world.message("1"))
-        world.model.onWriteReply()
-        world.model.onSendWrittenReply("say hi")
-        await world.until { if case .failed = card?.reply { true } else { false } }
-        #expect(world.sent.isEmpty)
-        world.composeFailure = nil
-        world.model.onRetryReply()
-        await world.until { card?.reply == .sent("Written: say hi") }
-        #expect(world.composed == ["say hi"])
-    }
-
-    @Test func aMessageThatCameInWhileReplyingShowsAfterTheReplyGoes() async {
-        world.cards.receive(world.message("1"))
-        world.model.onWriteReply()
+        world.now += 10
         world.cards.receive(world.message("2", text: "Also bring milk"))
-        #expect(card?.text == "Reached?", "the card doesn't change under the user")
-        world.model.onSendWrittenReply("on my way")
-        await world.until { card?.text == "Also bring milk" }
-        #expect(card?.reply == .choosing)
+        #expect(card?.text == "Also bring milk" && card?.waiting == 0)
     }
 
     @Test func aHiddenCardThatGoesAwayDoesntSwallowTheNextTap() {
@@ -144,22 +67,6 @@ struct MessageCardsTests {
         #expect(card?.time == "now")
         world.now += 5 * 60
         await world.until { card?.time == "5 min" }
-    }
-
-    @Test func escapeWhileClaudeWritesItStopsItBeingSent() async {
-        world.cards.receive(world.message("1"))
-        world.model.onWriteReply()
-        world.model.onSendWrittenReply("on my way")
-        world.cards.dismiss()
-        try? await Task.sleep(for: .milliseconds(150))
-        #expect(world.sent.isEmpty && card == nil)
-    }
-
-    @Test func escapeWhileWritingGoesBackAndGivesTheKeyboardBack() {
-        world.cards.receive(world.message("1"))
-        world.model.onWriteReply()
-        world.cards.stopWriting()
-        #expect(card?.reply == .choosing && world.keyboard == 0)
     }
 
     @Test func dismissingShowsTheNextCard() async {
@@ -191,26 +98,50 @@ struct MessageCardsTests {
         #expect(world.cards.hide() && world.cards.hide() == false, "hiding twice")
     }
 
-    @Test func aHiddenWriteGivesTheKeyboardBackAndTakesItAgain() {
-        world.cards.receive(world.message("1"))
-        world.model.onWriteReply()
-        _ = world.cards.hide()
-        #expect(world.keyboard == 0)
-        _ = world.cards.bringBack()
-        #expect(world.keyboard == 1 && card?.reply == .writing)
-    }
-
-    @Test func steppingAsideForAChatComesBackAfter() async {
-        world.cards.receive(world.message("1"))
-        world.model.onWriteReply()
+    @Test func steppingAsideForAChatHandsItTheMessageAndComesBackAfter() async {
+        world.cards.receive(world.message("1", text: "Reached?"))
         world.free = false
-        world.cards.stepAside()
+        #expect(world.cards.stepAside()?.text == "Reached?", "the chat knows what a reply is to")
         #expect(card == nil)
-        #expect(world.cards.cards.current?.reply == .choosing, "a half-written reply is let go")
+        #expect(world.cards.stepAside() == nil, "only the card the user was looking at")
         world.free = true
         await world.until { card?.id == "1" }
     }
 
+    @Test func aReplyFromTheChatClosesTheCardForGood() async {
+        world.cards.receive(world.message("1"))
+        world.free = false
+        world.cards.stepAside()
+        world.cards.receive(world.message("2", text: "Traffic mein phasa hoon", mine: true))
+        world.free = true
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(card == nil && world.cards.cards.current == nil)
+    }
+
+    @Test func sendingFromTheChatAnswersThatChatsCardOnly() async {
+        world.cards.receive(world.message("1", chat: "a"))
+        world.cards.receive(world.message("2", chat: "b"))
+        world.free = false
+        world.cards.stepAside()
+        world.cards.replied(in: "nope")
+        world.cards.replied(in: "a")
+        world.free = true
+        await world.until { card?.id == "2" }
+        #expect(card?.waiting == 0, "only b is left")
+        world.cards.replied(in: "b")
+        #expect(card == nil)
+        world.cards.replied(in: "b")
+    }
+
+    @Test func aHiddenOrWaitingCardIsntHandedToTheChat() {
+        world.cards.receive(world.message("1"))
+        _ = world.cards.hide()
+        #expect(world.cards.stepAside() == nil, "the user put it away")
+        world.cards.removeAll()
+        world.free = false
+        world.cards.receive(world.message("2"))
+        #expect(world.cards.stepAside() == nil, "the user hasn't seen it yet")
+    }
 
     @Test func unlinkingClearsEverything() {
         world.cards.receive(world.message("1", chat: "a"))
@@ -221,9 +152,9 @@ struct MessageCardsTests {
     }
 
     @Test func noCardMeansNoKeys() {
-        #expect(world.cards.keys == nil)
+        #expect(!world.cards.isShown)
         world.cards.receive(world.message("1"))
-        #expect(world.cards.keys == .open)
+        #expect(world.cards.isShown)
     }
 }
 
@@ -260,20 +191,41 @@ struct IncomingMessageTextTests {
     }
 }
 
-struct MessageCardKeysTests {
-    @Test func escapeDismissesOrGoesBackFromWriting() {
-        #expect(EscapeKey.action(in: NotchKeyState(mode: .resting, messageCard: .open)) == .dismissMessage)
-        #expect(EscapeKey.action(in: NotchKeyState(mode: .resting, messageCard: .writing)) == .stopWritingReply)
-        #expect(EscapeKey.isTaken(in: NotchKeyState(mode: .resting, messageCard: .open)), "Esc is caught while a card shows")
-        #expect(EscapeKey.action(in: NotchKeyState(mode: .resting, isConfirming: true, messageCard: .open)) == .answerNo, "an approval card comes first")
-        #expect(EscapeKey.action(in: NotchKeyState(mode: .resting, windowIsKey: true, messageCard: .open)) == .leave, "the window keeps its Esc")
+struct ReplyQuoteTests {
+    private let now = Date(timeIntervalSince1970: 1_765_500_000)
+
+    private func message(_ text: String, sender: String? = "Mom", chat: String? = "Mom", group: Bool = false,
+                         kind: WhatsAppMessage.Kind = .text) -> WhatsAppMessage {
+        WhatsAppMessage(id: "1", chat: "c", chatName: chat, sender: "s", senderName: sender, isGroup: group, kind: kind, text: text, time: now)
     }
 
-    @Test func upHidesACardButNotWhileTypingSomething() {
-        #expect(UpArrowKey.hides(in: NotchKeyState(mode: .resting, messageCard: .open), draft: ""))
-        #expect(UpArrowKey.hides(in: NotchKeyState(mode: .resting, messageCard: .writing), draft: ""))
-        #expect(!UpArrowKey.hides(in: NotchKeyState(mode: .resting, messageCard: .writing), draft: "tell her"), "↑ moves the cursor")
-        #expect(!UpArrowKey.hides(in: NotchKeyState(mode: .resting, isConfirming: true, messageCard: .open), draft: ""))
+    @Test func aPersonIsNamedAndAGroupSaysWhichGroup() {
+        #expect(ReplyQuote.who(message("Reached?")) == "Mom")
+        #expect(ReplyQuote.who(message("hotel?", sender: "Rahul Verma", chat: "Hampi trip", group: true)) == "Rahul Verma in Hampi trip")
+        #expect(ReplyQuote.who(message("hi", sender: nil, chat: "Hampi trip", group: true)) == "Hampi trip", "no sender, just the group")
+        #expect(ReplyQuote.who(message("hi", sender: nil, chat: nil)) == "Someone")
+        #expect(ReplyQuote.who(message("hi", sender: "Rahul", chat: nil, group: true)) == "Rahul", "a group with no name yet")
+    }
+
+    @Test func theWordsAreOneLineAndSayWhatAPhotoIs() {
+        #expect(ReplyQuote.words(message("Reached?\nWhen will you be home\n\nCall me")) == "Reached? When will you be home Call me")
+        #expect(ReplyQuote.words(message("", kind: .photo)) == "Photo")
+        #expect(ReplyQuote.words(message("Look!", kind: .photo)) == "Photo · Look!")
+        #expect(ReplyQuote.words(message("", kind: .voice)) == "Voice message")
+    }
+}
+
+struct MessageCardKeysTests {
+    @Test func escapeDismissesTheCard() {
+        #expect(EscapeKey.action(in: NotchKeyState(mode: .resting, showsMessageCard: true)) == .dismissMessage)
+        #expect(EscapeKey.isTaken(in: NotchKeyState(mode: .resting, showsMessageCard: true)), "Esc is caught while a card shows")
+        #expect(EscapeKey.action(in: NotchKeyState(mode: .resting, isConfirming: true, showsMessageCard: true)) == .answerNo, "an approval card comes first")
+        #expect(EscapeKey.action(in: NotchKeyState(mode: .resting, windowIsKey: true, showsMessageCard: true)) == .leave, "the window keeps its Esc")
+    }
+
+    @Test func upHidesACard() {
+        #expect(UpArrowKey.hides(in: NotchKeyState(mode: .resting, showsMessageCard: true), draft: ""))
+        #expect(!UpArrowKey.hides(in: NotchKeyState(mode: .resting, isConfirming: true, showsMessageCard: true), draft: ""))
         #expect(!UpArrowKey.hides(in: NotchKeyState(mode: .resting), draft: ""), "nothing to hide")
     }
 

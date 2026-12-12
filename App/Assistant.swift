@@ -26,6 +26,8 @@ final class Assistant {
     var notchModel: NotchModel { model }
     private var chatID = UUID().uuidString
     private var continuing: ChatLog.Chat?
+    // The answer being written now, so approvals and sent messages show in it and are logged in its turn.
+    private var beingAnswered: (exchange: UUID, turn: ActivityLog.Turn)?
     private var memoryChanged = false
     private var installingParakeet = false
     private var holds: Task<Void, Never>?
@@ -36,6 +38,7 @@ final class Assistant {
     private lazy var noteKeeper = NotesKeeper(window: window)
     private var notes: NotesStore? { noteKeeper.store }
     private let confirmations = Confirmations()
+    var approvals: Confirmations { confirmations }
     private lazy var memory = MemoryKeeper(window: window) { [weak self] in self?.notes }
     private lazy var connect = ConnectKeeper(window: window)
     private lazy var whatsAppCards = makeWhatsAppCards()
@@ -77,6 +80,7 @@ final class Assistant {
         keyboard.onUpArrow = { [weak self] in self?.hideChat() ?? false }
         keyboard.onReturn = { [weak self] in self?.confirmWithReturn() ?? false }
         claimKeysWhileNeeded()
+        followWindow()
         speech.onText = { [weak self] settled, draft in
             self?.model.heard = settled
             self?.model.heardDraft = draft
@@ -139,22 +143,12 @@ final class Assistant {
 
     // MARK: WhatsApp cards
 
-    // New WhatsApp messages show as cards when the notch is free; Claude writes the reply the user means, and the link sends it.
+    // New WhatsApp messages show as heads-up cards when the notch is free; the user replies from the chat.
     private func makeWhatsAppCards() -> MessageCards {
         let whatsApp = connect.whatsApp
-        let actions = MessageCards.Actions { meaning, card in
-            let recent = await whatsApp.inbox().messages(in: card.id, last: 10)
-            return try await WhatsAppReplies.compose(meaning, for: card.message, recent: recent, knows: KnowsStore().load())
-        } send: { text, chat in
-            try await whatsApp.send(text, to: chat)
-        }
-        let cards = MessageCards(model: model, actions: actions) { [unowned self] in
+        let cards = MessageCards(model: model) { [unowned self] in
             model.mode == .resting && confirmations.current == nil && model.meetingNotes == nil && model.recording == nil
                 && model.offer == nil && !model.isOnboarding
-        } takeKeyboard: { [unowned self] in
-            panel.takeKeyboard()
-        } releaseKeyboard: { [unowned self] in
-            if model.mode == .resting, confirmations.current == nil { panel.releaseKeyboard() }
         }
         whatsApp.onMessage = { [weak cards] in cards?.receive($0) }
         whatsApp.onUnlinked = { [weak cards] in cards?.removeAll() }
@@ -190,7 +184,7 @@ final class Assistant {
     private func startMeetings() {
         meetings.onHint = { [weak self] text in
             guard let self, model.mode == .resting || model.mode.isHint else { return false }
-            showHint(text)
+            showHint(text, isError: false)
             return true
         }
         meetings.onChange = { [weak self] in
@@ -298,12 +292,43 @@ final class Assistant {
         }
     }
 
+    // The approval shows in the answer being written, in the notch or in the window, and is logged in its turn; with no
+    // answer to show it in, it shows on its own in the notch.
     func confirm(_ confirmation: Confirmation) async -> Bool {
+        guard let answer = beingAnswered, model.exchanges.contains(where: { $0.id == answer.exchange }) else {
+            return await withNotchKeyboard { await confirmations.ask(confirmation) }
+        }
+        let asking = { await self.confirmations.ask(confirmation, inAnswer: answer.exchange, of: self.model) }
+        let allowed: Bool, after: Int?
+        if model.windowShowsChat {
+            (allowed, after) = await asking()
+        } else {
+            if model.hidden != nil { _ = model.bringBack() }
+            (allowed, after) = await withNotchKeyboard(asking)
+        }
+        if let after {
+            let kept = Confirmation(title: Redaction.hidingAll(in: confirmation.title), detail: confirmation.detail.map(Redaction.hidingAll))
+            ActivityLog.record("approval", ChatLog.Approval(kept, allowed: allowed, after: after).json, in: answer.turn)
+        }
+        return allowed
+    }
+
+    // Return and Esc answer an approval in the notch, so the notch has the keyboard while it waits.
+    private func withNotchKeyboard<Answer>(_ asking: () async -> Answer) async -> Answer {
         let hadKeyboard = panel.isKeyWindow
         panel.takeKeyboard()
         defer { if !hadKeyboard, confirmations.current == nil, model.mode != .typing { panel.releaseKeyboard() } }
-        return await confirmations.ask(confirmation)
+        return await asking()
     }
+
+    // A message Case sent shows in the answer being written; WhatsApp text never goes in the activity log. It answers
+    // that chat's card.
+    private func showSent(_ message: SentMessage) {
+        whatsAppCards.replied(in: message.chat)
+        guard let answer = beingAnswered else { return }
+        update(answer.exchange) { $0.add(.sent(message)) }
+    }
+
 
     // MARK: Window
 
@@ -493,7 +518,9 @@ final class Assistant {
     }
 
     private func startAgent() async {
-        let tools = Toolbox.tools(notes: notes, meetings: meetings.store, whatsApp: connect.whatsApp) { [weak self] confirmation in
+        let tools = Toolbox.tools(notes: notes, meetings: meetings.store, whatsApp: connect.whatsApp) { [weak self] sent in
+            await self?.showSent(sent)
+        } confirm: { [weak self] confirmation in
             await self?.confirm(confirmation) ?? false
         }
         let server = try? ToolServer(tools: tools)
@@ -567,13 +594,15 @@ final class Assistant {
         model.forgetHidden()
         forgetIfQuiet()
         notices.stepAside()
-        whatsAppCards.stepAside()
+        if let message = whatsAppCards.stepAside() { model.replyingTo = message }
+        model.chatHint = nil
         modeBeforeInput = NotchModel.Mode.toComeBackTo(from: model.mode, before: modeBeforeInput)
         model.mode = mode
         if !model.isOnboarding, let last = model.exchanges.last, last.status != .working { hideLater(last.id) }
     }
 
     private func endInput() {
+        model.replyingTo = nil
         model.mode = modeBeforeInput
         if modeBeforeInput == .resting, confirmations.current == nil { panel.releaseKeyboard() }
     }
@@ -644,11 +673,8 @@ final class Assistant {
     private var keyState: NotchKeyState {
         NotchKeyState(mode: model.mode, isOnboarding: model.isOnboarding, windowIsKey: window.isKey,
                         isConfirming: confirmations.current != nil, hasChat: !model.exchanges.isEmpty,
-                        isAnswering: model.exchanges.last?.status == .working, messageCard: whatsAppCards.keys)
+                        isAnswering: model.exchanges.last?.status == .working, showsMessageCard: whatsAppCards.isShown)
     }
-
-    // What's typed in the box the user is in, for ↑: a message card's reply, or the chat's.
-    private var activeDraft: String { model.messageCard == nil ? model.draft : model.replyDraft }
 
     private func escape() -> Bool {
         switch EscapeKey.action(in: keyState) {
@@ -661,14 +687,23 @@ final class Assistant {
         case .dismissChat: dismissChat(because: "esc")
         case .backToConversation: model.mode = .conversation
         case .dismissMessage: whatsAppCards.dismiss()
-        case .stopWritingReply: whatsAppCards.stopWriting()
         }
         return true
     }
 
+    // Whether the window is in front on the chat, so an approval there shows in the window and not the notch.
+    private func followWindow() {
+        let showsChat = withObservationTracking {
+            window.isKey && window.page == .chat
+        } onChange: {
+            Task { @MainActor [weak self] in self?.followWindow() }
+        }
+        if model.windowShowsChat != showsChat { model.windowShowsChat = showsChat }
+    }
+
     private func claimKeysWhileNeeded() {
         let (escape, upArrow) = withObservationTracking {
-            (EscapeKey.isTaken(in: keyState), UpArrowKey.hides(in: keyState, draft: activeDraft))
+            (EscapeKey.isTaken(in: keyState), UpArrowKey.hides(in: keyState, draft: model.draft))
         } onChange: {
             Task { @MainActor [weak self] in self?.claimKeysWhileNeeded() }
         }
@@ -677,7 +712,7 @@ final class Assistant {
     }
 
     private func hideChat() -> Bool {
-        guard UpArrowKey.hides(in: keyState, draft: activeDraft) else { return false }
+        guard UpArrowKey.hides(in: keyState, draft: model.draft) else { return false }
         if whatsAppCards.hide() { return true }
         autoHide.cancel()
         model.hide()
@@ -739,16 +774,22 @@ final class Assistant {
     }
 
     private func answer(_ question: String, source: String, inNotch: Bool) {
-        guard agent != nil else { return showHint("Case is still starting. Try again in a moment.") }
+        guard agent != nil else { return showHint("Case is still starting. Try again in a moment.", isError: false) }
         autoHide.cancel()
         confirmations.denyAll()
         forgetIfQuiet()
         lastActive = .now
         Control.resume()
-        let exchange = Exchange(question: question)
+        var asked = Exchange(question: question)
+        asked.repliesTo = inNotch ? model.replyingTo : nil
+        model.replyingTo = nil
+        let exchange = asked
         let turn = ActivityLog.Turn(chat: chatID, turn: exchange.id.uuidString)
         let earlierQuestion = model.exchanges.last?.question
+        let reply = exchange.repliesTo.map(WhatsAppTools.replyContext)
+        model.chatHint = nil
         model.exchanges.append(exchange)
+        beingAnswered = (exchange.id, turn)
         if inNotch { model.mode = .conversation }
         window.currentChatID = chatID
         ActivityLog.record("asked", ["question": .string(Redaction.hidingAll(in: question)), "source": .string(source)], in: turn)
@@ -764,6 +805,7 @@ final class Assistant {
         answering = Task {
             var answer = "", steps: [String] = []
             defer {
+                if beingAnswered?.exchange == exchange.id { beingAnswered = nil }
                 if ActivityLog.currentTurn == turn { ActivityLog.endTurn() }
                 refreshChats()
             }
@@ -777,7 +819,7 @@ final class Assistant {
                     update(exchange.id) { $0.used = used }
                     ActivityLog.record("looked up", ["used": .array(used.map(\.json))], in: turn)
                 }
-                let message = [context, looked.message(calendar: .current), stamped].compactMap(\.self).joined(separator: "\n\n")
+                let message = [context, reply, looked.message(calendar: .current), stamped].compactMap(\.self).joined(separator: "\n\n")
                 guard let agent = self.agent else { throw AgentError.cancelled }
                 for try await event in agent.send(message) {
                     switch event {
@@ -875,7 +917,19 @@ final class Assistant {
         change(&model.exchanges[index])
     }
 
-    private func showHint(_ text: String) {
+    // In the chat when one is on screen, so it stays in view; on its own otherwise. Only errors are red.
+    private func showHint(_ text: String, isError: Bool = true) {
+        model.replyingTo = nil
+        if !model.isOnboarding, NotchModel.Mode.hintGoesInChat(now: model.mode, before: modeBeforeInput, hasChat: !model.exchanges.isEmpty) {
+            if model.mode != .conversation { model.mode = .conversation }
+            let hint = ChatHint(text, isError: isError)
+            model.chatHint = hint
+            Task {
+                try? await Task.sleep(for: .seconds(4))
+                if model.chatHint == hint { model.chatHint = nil }
+            }
+            return
+        }
         let back = modeBeforeInput
         model.mode = .hint(text)
         Task {
@@ -921,7 +975,9 @@ final class Assistant {
         }
         defer { if reason != nil, hadChat { memory.learn(besides: chatID, quietFor: 0) } }
         model.exchanges = []
+        model.chatHint = nil
         continuing = nil
+        model.replyingTo = nil
         chatID = UUID().uuidString
         window.currentChatID = nil
         restartClaude()

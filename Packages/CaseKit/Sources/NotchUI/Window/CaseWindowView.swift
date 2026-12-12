@@ -5,10 +5,12 @@ import SwiftUI
 public struct CaseWindowView: View {
     let model: NotchModel
     let window: WindowModel
+    let confirmations: Confirmations
 
-    public init(model: NotchModel, window: WindowModel) {
+    public init(model: NotchModel, window: WindowModel, confirmations: Confirmations = Confirmations()) {
         self.model = model
         self.window = window
+        self.confirmations = confirmations
     }
 
     public var body: some View {
@@ -18,7 +20,7 @@ public struct CaseWindowView: View {
             Rectangle().fill(Theme.line.opacity(0.7)).frame(width: 1)
             Group {
                 switch window.page {
-                case .chat: ChatPage(model: model, window: window)
+                case .chat: ChatPage(model: model, window: window, confirmations: confirmations)
                 case .notes: NotesPage(window: window)
                 case .reminders: RemindersPage(window: window)
                 case .meetings: MeetingsPage(window: window)

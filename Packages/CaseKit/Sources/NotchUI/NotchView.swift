@@ -16,13 +16,22 @@ struct NotchView: View {
     @State private var leaving: Task<Void, Never>?
 
     private var isResting: Bool {
-        model.mode == .resting && confirmations.current == nil && model.meetingNotes == nil && model.messageCard == nil
+        model.mode == .resting && (confirmations.current == nil || chatShowsApproval) && model.meetingNotes == nil && model.messageCard == nil
     }
     private var showsWings: Bool { isResting && model.recording != nil && !pointing }
     private var showsOffer: Bool { isResting && model.offer != nil && model.recording == nil }
     private var opensRecording: Bool { isResting && model.recording != nil && pointing }
     private var showsHiddenChat: Bool { isResting && model.hiddenChat != nil && model.recording == nil && model.offer == nil }
     private var isHidden: Bool { isResting && model.recording == nil && model.offer == nil && model.hiddenChat == nil && !model.hasNotch }
+
+    // An approval shows in the chat it belongs to, in the notch or in the window; on its own only when neither shows it.
+    private var chatShowsApproval: Bool {
+        guard model.exchanges.last?.waitingApproval != nil else { return false }
+        return switch model.mode {
+        case .listening, .typing, .conversation: true
+        default: model.windowShowsChat
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -99,8 +108,7 @@ struct NotchView: View {
                 Divider().overlay(Theme.line)
             }
             if let message = model.messageCard {
-                MessageCard(message: message, draft: $model.replyDraft, onWrite: model.onWriteReply, onSendWritten: model.onSendWrittenReply,
-                            onTryAgain: model.onRetryReply)
+                MessageCard(message: message)
                 if model.mode != .resting || confirmations.current != nil || model.meetingNotes != nil { Divider().overlay(Theme.line) }
             }
             if let card = model.meetingNotes {
@@ -109,12 +117,13 @@ struct NotchView: View {
             }
             switch model.mode {
             case .resting: EmptyView()
-            case .listening, .typing, .conversation: ChatCard(model: model)
+            case .listening, .typing, .conversation: ChatCard(model: model, confirmations: confirmations)
             case .hint(let text): HintView(text: text)
             case .notice(let notice): NoticeView(notice: notice)
             case .setup(let setup): SetupView(setup: setup, onButton: model.onSetup)
             }
-            if let confirmation = confirmations.current {
+            // An approval shows in the chat it belongs to; on its own only when that chat isn't on screen.
+            if let confirmation = confirmations.current, !chatShowsApproval {
                 ConfirmView(confirmation: confirmation, acceptsReturn: confirmations.acceptsReturn, onAnswer: confirmations.answer)
             }
         }

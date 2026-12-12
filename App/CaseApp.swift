@@ -16,7 +16,8 @@ struct CaseApp: App {
         }
 
         Window("Case", id: CaseMenu.window) {
-            CaseWindowView(model: appDelegate.assistant.notchModel, window: appDelegate.assistant.window)
+            CaseWindowView(model: appDelegate.assistant.notchModel, window: appDelegate.assistant.window,
+                           confirmations: appDelegate.assistant.approvals)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)

@@ -116,29 +116,107 @@ struct RenderExport {
         }, "meeting 5 during a chat")
     }
 
-    @Test func approvalCards() async throws {
-        let cards: [(String, CaseCore.Confirmation)] = [
-            ("1 pay", CaseCore.Confirmation(title: "Pay ₹1,499", detail: "Chrome · Checkout – Swiggy")),
-            ("2 send", CaseCore.Confirmation(title: "Send", detail: "Chrome · Inbox – Gmail")),
-            ("3 delete", CaseCore.Confirmation(title: "Delete", detail: "Finder · ⌘Delete")),
-            ("4 menu", CaseCore.Confirmation(title: "Close Window", detail: "Preview · File › Close Window")),
-            ("5 order, long names", CaseCore.Confirmation(title: "Place your order and pay ₹12,499.00 with UPI",
-                                                          detail: "Google Chrome · Amazon.in Checkout – Secure – Review your order and payment")),
-            ("6 settings", CaseCore.Confirmation(title: "Open Full Disk Access settings", detail: "Case needs it to read Messages")),
-        ]
-        for (name, card) in cards {
-            let model = NotchModel(), confirmations = Confirmations(returnDelay: .zero)
-            model.notchSize = CGSize(width: 180, height: 32)
-            var exchange = Exchange(question: "order the phone case in my Amazon cart")
-            exchange.status = .working
-            exchange.step = "Using Chrome"
+    // The approval inside the chat, what's left of it once answered, a hint in the chat, and a message Case sent.
+    @Test func chatFlow() async throws {
+        let pay = CaseCore.Confirmation(title: "Pay ₹1,499", detail: "Chrome · Amazon checkout")
+        let before = "It's in your cart: Spigen Liquid Air, ₹1,499, arriving Tuesday. I've gone to checkout."
+        func notch(_ model: NotchModel, _ confirmations: Confirmations = Confirmations(), height: CGFloat = 320) -> some View {
+            NotchView(model: model, confirmations: confirmations) { _ in }.frame(width: 680, height: height).background(Color(white: 0.85))
+        }
+        func chat(_ question: String, _ change: (inout Exchange) -> Void) -> NotchModel {
+            let model = NotchModel()
+            var exchange = Exchange(question: question)
+            change(&exchange)
             model.exchanges = [exchange]
             model.mode = .conversation
-            let asking = Task { await confirmations.ask(card) }
-            for _ in 0..<5 { await Task.yield() }
-            try save(NotchView(model: model, confirmations: confirmations) { _ in }.frame(width: 680, height: 300).background(Color(white: 0.85)), name)
-            asking.cancel()
+            return model
         }
+        func asking(_ confirmation: CaseCore.Confirmation, _ answer: String, _ name: String) async throws {
+            let confirmations = Confirmations(returnDelay: .zero)
+            let model = chat("order the phone case in my Amazon cart") {
+                $0.answer = answer
+                $0.step = "Clicking Place your order"
+                $0.add(.approval(confirmation, .waiting))
+            }
+            let waiting = Task { await confirmations.ask(confirmation) }
+            for _ in 0..<5 { await Task.yield() }
+            try saveDrawn(notch(model, confirmations), name)
+            waiting.cancel()
+        }
+        try await asking(pay, before, "1 approval inside the chat")
+        try await asking(pay, "", "1b approval before Case wrote anything")
+        try await asking(CaseCore.Confirmation(title: "Place your order and pay ₹12,499.00 with UPI",
+                                               detail: "Google Chrome · Amazon.in Checkout – Secure – Review your order and payment"),
+                         before, "1c approval with long names")
+        try saveDrawn(notch(chat("order the phone case in my Amazon cart") {
+            $0.answer = before
+            let id = $0.add(.approval(pay, .waiting))
+            $0.settle(id, allowed: true)
+            $0.answer += "Ordered. It arrives Tuesday, and the receipt is in your email."
+            $0.status = .done
+        }), "2 after Allow, the answer carries on")
+        try saveDrawn(notch(chat("order the phone case in my Amazon cart") {
+            $0.answer = before
+            let id = $0.add(.approval(pay, .waiting))
+            $0.settle(id, allowed: false)
+            $0.answer += "Okay, I didn't order it. It's still in your cart."
+            $0.status = .done
+        }), "3 after Cancel")
+        let errored = chat("what's on my calendar tomorrow?") {
+            $0.answer = "Two things: standup at 10:00 and lunch with Rahul at 1:30."
+            $0.status = .done
+        }
+        errored.chatHint = ChatHint("Didn't catch that. Hold ⌥⌘ while you speak.", isError: true)
+        try saveDrawn(notch(errored, height: 220), "4 an error while a chat is open, in the chat")
+        let starting = chat("what's on my calendar tomorrow?") {
+            $0.answer = "Two things: standup at 10:00 and lunch with Rahul at 1:30."
+            $0.status = .done
+        }
+        starting.chatHint = ChatHint("Case is still starting. Try again in a moment.", isError: false)
+        try saveDrawn(notch(starting, height: 220), "4b not an error, in the chat")
+        let alone = NotchModel()
+        alone.mode = .hint("Didn't catch that. Hold ⌥⌘ while you speak.")
+        try saveDrawn(notch(alone, height: 140), "5 an error with no chat open")
+        try saveDrawn(notch(chat("tell mom I'm stuck in traffic, 20 min") {
+            $0.add(.sent(SentMessage(app: "WhatsApp", chat: "mom@s.whatsapp.net", to: "Mom", text: "Traffic mein phasa hoon, 20 min 🙏")))
+            $0.status = .done
+        }, height: 240), "7 WhatsApp, replied from the chat")
+        try saveDrawn(notch(chat("tell mom I'm stuck in traffic and ask if she needs anything") {
+            $0.add(.sent(SentMessage(app: "WhatsApp", chat: "mom@s.whatsapp.net", to: "Mom",
+                                     text: "Traffic mein phasa hoon, 20 min 🙏 Kuch chahiye toh batao, aate hue le aaunga")))
+            $0.answer = "Sent. I'll tell you when she replies."
+            $0.status = .done
+        }, height: 280), "7b WhatsApp, a longer reply with words after")
+        let mom = WhatsAppMessage(id: "m", chat: "mom@s.whatsapp.net", chatName: "Mom", sender: "mom@s.whatsapp.net", senderName: "Mom",
+                                  text: "Reached? When will you be home", time: .now)
+        let typing = NotchModel()
+        typing.replyingTo = mom
+        typing.mode = .typing
+        typing.draft = "say I'm on my way"
+        try saveDrawn(notch(typing, height: 180), "9 typing a reply, the quote above")
+        let talking = NotchModel()
+        talking.replyingTo = mom
+        talking.mode = .listening
+        talking.heard = "tell her I'm stuck in traffic, 20 min"
+        try saveDrawn(notch(talking, height: 180), "9b talking a reply, the quote above")
+        try saveDrawn(notch(chat("say I'm on my way") {
+            $0.repliesTo = mom
+            $0.add(.sent(SentMessage(app: "WhatsApp", chat: mom.chat, to: "Mom", text: "Bas raaste mein hoon, 15 min 🙏")))
+            $0.status = .done
+        }, height: 260), "10 after sending, the quote stays above")
+        let hampi = WhatsAppMessage(id: "g", chat: "hampi@g.us", chatName: "Hampi trip", sender: "rahul@s.whatsapp.net", senderName: "Rahul Verma",
+                                    isGroup: true, text: "Okay so for Saturday: the train is at 6:40 from Yeshwantpur, Rahul is bringing the tent "
+                                        + "and I'll bring food for everyone", time: .now)
+        let group = NotchModel()
+        group.replyingTo = hampi
+        group.mode = .typing
+        group.draft = "check hotel prices in Hampi for Saturday and tell him"
+        try saveDrawn(notch(group, height: 180), "11 a long group message, cut to one line")
+        let fallback = Confirmations(returnDelay: .zero)
+        let waiting = Task { await fallback.ask(pay) }
+        for _ in 0..<5 { await Task.yield() }
+        try saveDrawn(notch(NotchModel(), fallback, height: 200), "8 approval with no chat on screen, on its own")
+        waiting.cancel()
     }
 
     @Test func answerSpacing() throws {
@@ -522,10 +600,10 @@ struct RenderExport {
     }
 
     @Test func messageCardDesigns() throws {
-        func card(_ message: IncomingMessage, draft: String = "") -> some View {
+        func card(_ message: IncomingMessage) -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 32)
-                MessageCard(message: message, draft: .constant(draft))
+                MessageCard(message: message)
                     .padding([.horizontal, .bottom], Theme.padding)
                     .padding(.top, Theme.contentTop)
             }
@@ -535,44 +613,33 @@ struct RenderExport {
             .padding(.bottom, 40)
             .background(Color(white: 0.85))
         }
-        let priya = IncomingMessage(id: "1", app: "WhatsApp", sender: "Priya Sharma", text: "Reached? Mom is asking when you'll be home",
-                                    time: "now")
-        try save(card(priya), "1 a message")
-        var group = priya
+        let mom = IncomingMessage(id: "1", app: "WhatsApp", sender: "Mom", text: "Reached? When will you be home", time: "now")
+        try save(card(mom), "1 a message")
+        var group = mom
         group.sender = "Rahul Verma"
         group.group = "Hampi trip"
         group.text = "@Manav can you book the hotel tonight? Prices go up tomorrow"
         try save(card(group), "2 mentioned in a group")
-        var long = priya
-        long.text = (1...8).map { "Line \($0) of a long message about the plan for the weekend, the train times and who is bringing what." }
-            .joined(separator: " ")
+        var long = mom
+        long.text = "Okay so for Saturday: the train is at 6:40 from Yeshwantpur, so leave home by 5:45. Rahul is bringing the tent and "
+            + "the stove, Priya has the snacks, and I'll pack dinner for everyone. Carry a jacket, it gets cold at night. Also please "
+            + "book the cab for Sunday evening, the last bus back is at 7 and we'll miss it if the trek runs late. Call me tonight?"
         try save(card(long), "3 a long message")
-        var more = priya
+        var more = mom
         more.waiting = 2
+        more.time = "12 min"
         try save(card(more), "4 more messages waiting")
-        var photo = priya
+        var photo = mom
         photo.text = "Photo · Look at this view!"
         try save(card(photo), "5 a photo")
-        var writing = priya
-        writing.reply = .writing
-        try saveDrawn(card(writing), "6 write a reply, empty")
-        try saveDrawn(card(writing, draft: "tell her I'm stuck in traffic, 20 min"), "7 write a reply, typed")
-        var composing = priya
-        composing.reply = .composing
-        try save(card(composing), "8 Case writing it")
-        var going = priya
-        going.reply = .sending("Traffic mein phasa hoon, 20 min 🙏")
-        try save(card(going), "9 sending")
-        var sent = priya
-        sent.reply = .sent("Traffic mein phasa hoon, 20 min 🙏")
-        try save(card(sent), "10 sent")
-        var failed = priya
-        failed.reply = .failed("WhatsApp didn't send it.")
-        try save(card(failed), "11 couldn't send")
+        var longName = mom
+        longName.sender = "Dr. Venkataraghavan Subramaniam (Clinic)"
+        longName.group = "Apartment 4B residents and maintenance"
+        try save(card(longName), "6 long names")
         let model = NotchModel()
         model.isMessageCardHidden = true
         try save(NotchView(model: model, confirmations: Confirmations()) { _ in }.frame(width: 680, height: 90).background(Color(white: 0.85)),
-                 "12 hidden behind the dot")
+                 "7 hidden behind the dot")
     }
 
     @Test func vocabularyDesigns() throws {
@@ -928,3 +995,4 @@ struct RenderExport {
                                                               picture: wide))
     }
 }
+

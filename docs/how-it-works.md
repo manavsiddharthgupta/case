@@ -139,11 +139,19 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
 
 ## The approval card
 
-- Before a careful step, Case shows a card under the question (`Confirmation`, `ConfirmView`): a title saying what
-  will happen in the app's own words ("Pay ₹1,499", "Close Window", "Delete"), and one grey line saying where (the
-  app and window, the menu path, or the shortcut). It always has the same two buttons, **Cancel** and **Allow**.
+- Before a careful step, Case stops and shows a card inside the answer, right where it had got to (`Confirmation`,
+  `ApprovalCard` in `AnswerMoments.swift`): a title saying what will happen in the app's own words ("Pay ₹1,499",
+  "Close Window", "Delete"), one grey line saying where (the app and window, the menu path, or the shortcut), and
+  always the same two buttons, **Cancel** and **Allow**. The chat's key line says "↩ to allow · esc to cancel".
   Return (after half a second) or saying "allow" or "yes" allows; Esc or saying "cancel" or "no" cancels; no answer
-  in 2 minutes, or a new question, cancels.
+  in 2 minutes, a new question, or stopping the answer cancels. ↑ doesn't hide the chat while it waits, and a chat
+  hidden before comes back to show it.
+- Once answered, the card becomes one line in the answer ("✓ Allowed · Pay ₹1,499 · Chrome · Amazon checkout", or
+  "Cancelled"), and the answer carries on under it. The line is kept in the chat's history (an `approval` entry in
+  the activity log, with secrets hidden, and where in the answer it was), so the Chats window shows it too.
+- A question asked in the Case window shows its approval in the window's chat (click to answer; Return and Esc typed
+  there stay the window's), and the notch stays shut. With no chat on screen to show it in (the window behind other
+  windows, or nothing being answered), the card shows on its own in the notch (`ConfirmView`), with the keys on it.
 - It shows only for the careful buttons, menu items and shortcuts above, and for opening Full Disk Access
   settings. Sending an iMessage, quitting an app (its own "Save changes?" still shows), opening a file, closing
   Chrome tabs and deleting a reminder don't ask.
@@ -171,7 +179,7 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   `WindowPieces.swift`. Esc in a search field clears it; Esc on Memory closes the open person or app.
 - **Chat** is the same conversation as the notch: what's asked in either shows in both. A question asked in the
   window leaves the notch closed. Esc and Return typed in the window are the window's: Esc doesn't end the chat,
-  and Return never says yes to an approval card in the notch (click it instead). A new chat starts with a greeting
+  and Return never says yes to an approval in the notch (click it instead). A new chat starts with a greeting
   and the box in the middle, and three questions under it from the user's notes (`NoteQuestions`): Claude (haiku,
   no tools) reads the last 30 days of notes and anything coming up, with secrets hidden, and suggests five, best
   first, like "Is the CartRoute migration due?". The first three that are short enough for the row and name only
@@ -229,17 +237,25 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   own contact list (the phone's address book, synced) and group names; a name that fits several is listed back so
   Claude asks which. A number without a country code takes the user's own. The activity log keeps who a WhatsApp
   tool was used for, but never the messages it read or the text it sent.
-- **WhatsApp cards in the notch:** a new message gets a card (`MessageCards`, the queue in `WhatsAppCards`) when it's
-  from a person, or from a group that mentions the user or replies to them; not from muted chats, the user's own
-  messages, or anything older than 5 minutes (what WhatsApp hands over on reconnecting). One card per chat, the
-  oldest first, with "N more" for the others. It waits while the notch is busy (a chat, a recording, an approval,
-  meeting notes) and stays until Esc; ↑ tucks it behind an amber dot that ⌥⌘ brings back, before a hidden chat.
-  "Write a reply" takes what the user means; Haiku writes it their way, from the chat's last 10 messages, what Case
-  knows about the person and the WhatsApp note (`WhatsAppReplies`), and it's sent at once. A sent card closes after
-  2 seconds, or shows a message that came in the same chat while the user was replying. Try again sends the same
-  words, or writes the user's words up again if Claude couldn't, with no retyping. Answering on the phone closes the
-  card; Esc while Claude is writing stops it being sent; the card's "now" turns into minutes while it shows. Nothing on a card is
-  logged or learned from, and unlinking clears them all. Memory → Apps has a WhatsApp note once it's connected.
+- **WhatsApp cards in the notch:** a new message gets a heads-up card (`MessageCards`, the queue in `WhatsAppCards`)
+  when it's from a person, or from a group that mentions the user or replies to them; not from muted chats, the
+  user's own messages, or anything older than 5 minutes (what WhatsApp hands over on reconnecting). One card per
+  chat, the oldest first, with "N more" for the others. It waits while the notch is busy (a chat, a recording, an
+  approval, meeting notes) and stays until Esc; ↑ tucks it behind an amber dot that ⌥⌘ brings back, before a hidden
+  chat. The card has no box of its own: its line says "Tap or hold ⌥⌘ to reply · ↑ to hide" (no suggestion, so a
+  message goes to Claude only when the user replies). Tapping or holding ⌥⌘ while it shows hands its message to the
+  chat (`NotchModel.replyingTo`, then `WhatsAppTools.replyContext` with the chat's id), once, so Claude knows what
+  "tell her I'm stuck in traffic" is a reply to and sends it with `send_whatsapp`, and only if what the user said is
+  clearly a message for that person. A quote with an amber bar ("↩ Mom  Reached? When will you be home", one line)
+  shows above what the user types or says, and stays above their question once asked (`ReplyQuote`, in memory only).
+  A card hidden with ↑ or still waiting isn't handed over; Esc, saying nothing, or closing the chat drops it. What Case sends shows in the answer as an amber bubble on the right with "✓ Sent to Mom on
+  WhatsApp" (`SentBubble`), and Claude is told not to repeat it; the bubble is never written down. A reply sent
+  from the chat, or from the phone, closes that chat's card; the card's "now" turns into minutes while it shows.
+  Nothing on a card is logged or learned from, and unlinking clears them all. Memory → Apps has a WhatsApp note once
+  it's connected.
+- **Hints in the chat:** a short line like "Didn't catch that. Hold ⌥⌘ while you speak." shows in place of the chat's
+  key line when a chat is on screen, so the chat stays in view, and goes after 4 seconds or at the next question.
+  Only errors are red; "Case is still starting" is grey. With no chat open it shows on its own, as before.
 - **Nothing learned meanwhile is lost.** Claude rewrites a person's or app's whole note, so before saving, Case
   checks that note hasn't changed since Claude read it (`KnowsStore.change`). If the learner changed it meanwhile,
   Case asks Claude again with the new note, up to three times, then says to try again. The learner does the same

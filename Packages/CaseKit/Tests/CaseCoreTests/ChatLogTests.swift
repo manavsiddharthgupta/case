@@ -142,6 +142,49 @@ struct ChatLogTests {
         #expect(left == ["asked", "file saved", "answered"])
     }
 
+    @Test func approvalsAreKeptInTheirTurnInOrder() throws {
+        let turn = ActivityLog.Turn(chat: "c", turn: "t")
+        let pay = ChatLog.Approval(Confirmation(title: "Pay ₹1,499", detail: "Chrome · Amazon checkout"), allowed: true, after: 42)
+        let delete = ChatLog.Approval(Confirmation(title: "Delete"), allowed: false, after: 90)
+        write([
+            asked("order it", "2026-12-02T09:00:00Z", turn),
+            ActivityLog.entry("approval", pay.json, turn: turn, at: at("2026-12-02T09:00:05Z")),
+            ActivityLog.entry("approval", delete.json, turn: turn, at: at("2026-12-02T09:00:09Z")),
+            answered("Ordered.", "2026-12-02T09:00:20Z", turn),
+        ])
+        let kept = try #require(ChatLog.load(files: files).first?.turns.first)
+        #expect(kept.approvals == [pay, delete])
+        #expect(kept.answer == "Ordered.", "the answer that came after is still the turn's")
+    }
+
+    @Test func anApprovalThatCantBeReadIsSkipped() throws {
+        let turn = ActivityLog.Turn(chat: "c", turn: "t")
+        write([
+            asked("order it", "2026-12-02T09:00:00Z", turn),
+            ActivityLog.entry("approval", ["allowed": true], turn: turn, at: at("2026-12-02T09:00:01Z")),
+            ActivityLog.entry("approval", ["title": "Pay"], turn: turn, at: at("2026-12-02T09:00:02Z")),
+            ActivityLog.entry("approval", ["title": "Pay", "allowed": false, "after": -5], turn: turn, at: at("2026-12-02T09:00:03Z")),
+            ActivityLog.entry("approval", ["title": "Pay", "allowed": true], turn: ActivityLog.Turn(chat: "c", turn: "nope"),
+                              at: at("2026-12-02T09:00:04Z")),
+        ])
+        let kept = try #require(ChatLog.load(files: files).first?.turns.first)
+        #expect(kept.approvals == [ChatLog.Approval(Confirmation(title: "Pay"), allowed: false, after: 0)], "no title or answer, or another turn's")
+    }
+
+    @Test func deletingAChatRemovesItsApprovals() throws {
+        let keep = ActivityLog.Turn(chat: "keep", turn: "k"), gone = ActivityLog.Turn(chat: "gone", turn: "g")
+        let pay = ChatLog.Approval(Confirmation(title: "Pay"), allowed: true, after: 0)
+        write([
+            asked("Keep me", "2026-12-02T09:00:00Z", keep),
+            ActivityLog.entry("approval", pay.json, turn: keep, at: at("2026-12-02T09:00:01Z")),
+            asked("Delete me", "2026-12-02T09:10:00Z", gone),
+            ActivityLog.entry("approval", pay.json, turn: gone, at: at("2026-12-02T09:10:01Z")),
+        ])
+        try ChatLog.delete(try #require(ChatLog.load(files: files).first { $0.id == "gone" }), files: files)
+        #expect(ActivityLog.entries(in: files).compactMap { $0["event"]?.string } == ["asked", "approval"])
+        #expect(ChatLog.load(files: files).first?.turns.first?.approvals == [pay])
+    }
+
     @Test func deletingAnOldChatWithoutIDsRemovesItsTime() throws {
         write([
             asked("First chat", "2026-12-01T09:00:00Z", source: nil),

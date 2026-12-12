@@ -109,8 +109,4 @@ struct IncomingMessageTests {
         more.waiting = -1
         #expect(more.context == "WhatsApp · now", "never a negative count")
     }
-
-    @Test func aNewMessageStartsReadyForAReply() {
-        #expect(message.reply == .choosing)
-    }
 }

@@ -28,6 +28,30 @@ func TestTheBestNameWins(t *testing.T) {
 	}
 }
 
+// The hidden id's record often has only the name people gave themselves; the number's record has the address book's.
+func TestTheAddressBookNameWinsAcrossBothRecords(t *testing.T) {
+	hidden := types.ContactInfo{Found: true, PushName: "Sunita K"}
+	number := types.ContactInfo{Found: true, FullName: "Mum", PushName: "Sunita K"}
+	cases := []struct {
+		records []types.ContactInfo
+		push    string
+		want    string
+	}{
+		{[]types.ContactInfo{hidden, number}, "Sunita K", "Mum"},
+		{[]types.ContactInfo{number, hidden}, "Sunita K", "Mum"},
+		{[]types.ContactInfo{hidden, {Found: true, FirstName: "Sunita"}}, "", "Sunita"},
+		{[]types.ContactInfo{hidden, {Found: true, BusinessName: "Kumar Stores"}}, "", "Kumar Stores"},
+		{[]types.ContactInfo{hidden}, "Sunita K", "Sunita K"},
+		{nil, "  Sunita K ", "Sunita K"},
+		{nil, "", ""},
+	}
+	for _, c := range cases {
+		if got := bestName(c.records, c.push); got != c.want {
+			t.Errorf("%+v: got %q, want %q", c.records, got, c.want)
+		}
+	}
+}
+
 func TestTheDirectoryListsNamedPeopleThenGroups(t *testing.T) {
 	priya := types.NewJID("919800000001", types.DefaultUserServer)
 	rahul := types.NewJID("919800000002", types.DefaultUserServer)

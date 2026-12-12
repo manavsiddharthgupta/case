@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ChatCard: View {
     @Bindable var model: NotchModel
+    var confirmations: Confirmations
     @FocusState private var focused: Bool
     @State private var questionHeight = Theme.lineHeight
     @State private var inputHeight = Theme.lineHeight
@@ -12,7 +13,7 @@ struct ChatCard: View {
                 VStack(alignment: .leading, spacing: Theme.questionGap) {
                     header(latest)
                         .onGeometryChange(for: CGFloat.self, of: \.size.height) { questionHeight = $0 }
-                    AnswerScroll(exchange: latest, model: model,
+                    AnswerScroll(exchange: latest, model: model, approvalPrompt: approvalPrompt(for: latest),
                                  room: Theme.longestAnswer(screenHeight: model.screenHeight, notchHeight: model.notchSize.height,
                                                            besides: questionHeight + inputHeight))
                         .id(latest.id)
@@ -24,8 +25,13 @@ struct ChatCard: View {
                     }
                 }
             }
-            input
-                .onGeometryChange(for: CGFloat.self, of: \.size.height) { inputHeight = $0 }
+            VStack(alignment: .leading, spacing: 10) {
+                if let message = model.replyingTo, model.mode == .typing || model.mode == .listening {
+                    ReplyQuote(message: message)
+                }
+                input
+            }
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { inputHeight = $0 }
         }
     }
 
@@ -39,6 +45,9 @@ struct ChatCard: View {
                     EmptyView()
                 }
             }
+            if let message = latest.repliesTo {
+                ReplyQuote(message: message)
+            }
             if !latest.question.isEmpty {
                 Line(dot: working && !model.isOnboarding ? Theme.accent : Theme.muted, pulsing: working && !model.isOnboarding) {
                     Text(latest.question)
@@ -51,6 +60,12 @@ struct ChatCard: View {
                 }
             }
         }
+    }
+
+    // An approval waiting in the latest answer is answered right there; the chat's key line says how.
+    private func approvalPrompt(for exchange: Exchange) -> ApprovalPrompt? {
+        guard confirmations.current != nil, exchange.waitingApproval != nil else { return nil }
+        return ApprovalPrompt(acceptsReturn: confirmations.acceptsReturn, onAnswer: confirmations.answer)
     }
 
     private var input: some View {
@@ -99,6 +114,23 @@ struct ChatCard: View {
                     .foregroundStyle(Theme.faint)
                     .padding(.leading, Theme.dot + 10)
                 }
+            } else if let last = model.exchanges.last, let prompt = approvalPrompt(for: last) {
+                HStack(spacing: 5) {
+                    Kbd("↩")
+                    Text("to allow ·")
+                    Kbd("esc")
+                    Text("to cancel")
+                }
+                .font(Theme.detail)
+                .foregroundStyle(Theme.faint)
+                .opacity(prompt.acceptsReturn ? 1 : 0.6)
+                .padding(.leading, Theme.dot + 10)
+            } else if let hint = model.chatHint {
+                Text(hint.text)
+                    .font(Theme.detail)
+                    .foregroundStyle(hint.isError ? Theme.danger : Theme.muted)
+                    .lineLimit(2)
+                    .padding(.leading, Theme.dot + 10)
             } else if let last = model.exchanges.last {
                 HStack(spacing: 5) {
                     if last.status == .working {
@@ -142,30 +174,30 @@ struct AnswerView: View {
     var exchange: Exchange
     var lookUpFile: (String) -> FileLookup
     var onOpenFile: (URL) -> Void
-    @State private var showsAllFiles = false
-    private let cardLimit = 3
+    var approvalPrompt: ApprovalPrompt?
 
     var body: some View {
-        let mentions = FileMentions(exchange.answer, lookUp: lookUpFile)
         VStack(alignment: .leading, spacing: 8) {
-            if !mentions.text.isEmpty {
-                AnswerText(text: Self.spaced(mentions.text))
-            }
-            let shown = showsAllFiles ? mentions.files : Array(mentions.files.prefix(cardLimit))
-            ForEach(shown, id: \.self) { file in
-                FileCard(file: file, onOpen: onOpenFile)
-            }
-            if mentions.files.count > shown.count {
-                MoreFilesButton(count: mentions.files.count - shown.count) { showsAllFiles = true }
+            ForEach(AnswerPiece.pieces(of: exchange.answer, around: exchange.moments)) { piece in
+                switch piece {
+                case .text(let text, _): AnswerPart(text: text, lookUpFile: lookUpFile, onOpenFile: onOpenFile)
+                case .moment(let moment): MomentView(moment: moment, prompt: Self.prompt(approvalPrompt, for: moment, in: exchange))
+                }
             }
             status
         }
         .animation(.easeOut(duration: 0.25), value: exchange.step)
+        .animation(Theme.motion, value: exchange.moments)
+    }
+
+    // Approvals are answered in the order they were asked, so only the first one waiting has buttons.
+    static func prompt(_ prompt: ApprovalPrompt?, for moment: Exchange.Moment, in exchange: Exchange) -> ApprovalPrompt? {
+        moment.id == exchange.waitingApproval?.id ? prompt : nil
     }
 
     @ViewBuilder private var status: some View {
         switch exchange.status {
-        case .working where exchange.answer.isEmpty || exchange.step != nil:
+        case .working where exchange.waitingApproval == nil && (exchange.answer.isEmpty || exchange.step != nil):
             Text(exchange.step ?? "Thinking…")
                 .lineLimit(1)
                 .font(Theme.detail)
@@ -193,15 +225,40 @@ struct AnswerView: View {
     }
 }
 
+// Part of an answer's text, with the files it names as cards under it.
+private struct AnswerPart: View {
+    var text: String
+    var lookUpFile: (String) -> FileLookup
+    var onOpenFile: (URL) -> Void
+    @State private var showsAllFiles = false
+    private let cardLimit = 3
+
+    var body: some View {
+        let mentions = FileMentions(text, lookUp: lookUpFile)
+        let spaced = AnswerView.spaced(mentions.text)
+        if !spaced.isEmpty {
+            AnswerText(text: spaced)
+        }
+        let shown = showsAllFiles ? mentions.files : Array(mentions.files.prefix(cardLimit))
+        ForEach(shown, id: \.self) { file in
+            FileCard(file: file, onOpen: onOpenFile)
+        }
+        if mentions.files.count > shown.count {
+            MoreFilesButton(count: mentions.files.count - shown.count) { showsAllFiles = true }
+        }
+    }
+}
+
 private struct AnswerScroll: View {
     var exchange: Exchange
     var model: NotchModel
+    var approvalPrompt: ApprovalPrompt?
     var room: CGFloat
     @State private var hidden = EdgeFade.Edges()
 
     var body: some View {
         ScrollView {
-            AnswerView(exchange: exchange, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile)
+            AnswerView(exchange: exchange, lookUpFile: model.lookUpFile, onOpenFile: model.onOpenFile, approvalPrompt: approvalPrompt)
                 .padding(.leading, Theme.dot + 10)
                 .padding(.trailing, 18)
                 .padding(.vertical, hidden.scrolls ? EdgeFade.inset : 0)

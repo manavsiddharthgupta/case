@@ -8,10 +8,11 @@ import Notes
 import Safety
 
 public enum Toolbox {
+    // sent hears about each message Case sends for the user, so the chat can show it.
     public static func tools(notes: NotesStore?, meetings: MeetingStore? = nil, whatsApp: (any WhatsAppAccess)? = nil,
-                             confirm: @escaping Confirm) -> [Tool] {
+                             sent: @escaping ReportSent = { _ in }, confirm: @escaping Confirm) -> [Tool] {
         let tools = AppTools.all + FileTools.all + BrowserTools.all + ControlTools.all(confirm: confirm) + MessageTools.all(confirm: confirm)
-            + (whatsApp.map(WhatsAppTools.all) ?? []) + PageTools.all + CaptureTools.all
+            + (whatsApp.map { WhatsAppTools.all(whatsApp: $0, sent: sent) } ?? []) + PageTools.all + CaptureTools.all
         let memory = (notes.map { NoteTools.all(notes: $0) } ?? []) + ReminderTools.all
             + (meetings.map(MeetingTools.all) ?? [])
         return (tools + memory).map(recorded)
