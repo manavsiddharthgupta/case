@@ -1,3 +1,4 @@
+import CaseCore
 import SwiftUI
 
 struct ChatCard: View {
@@ -27,7 +28,7 @@ struct ChatCard: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 if let message = model.replyingTo, model.mode == .typing || model.mode == .listening {
-                    ReplyQuote(message: message)
+                    ReplyQuote(quote: QuotedMessage(message))
                 }
                 input
             }
@@ -45,8 +46,8 @@ struct ChatCard: View {
                     EmptyView()
                 }
             }
-            if let message = latest.repliesTo {
-                ReplyQuote(message: message)
+            if let quote = latest.repliesTo {
+                ReplyQuote(quote: quote)
             }
             if !latest.question.isEmpty {
                 Line(dot: working && !model.isOnboarding ? Theme.accent : Theme.muted, pulsing: working && !model.isOnboarding) {
@@ -178,21 +179,22 @@ struct AnswerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(AnswerPiece.pieces(of: exchange.answer, around: exchange.moments)) { piece in
-                switch piece {
-                case .text(let text, _): AnswerPart(text: text, lookUpFile: lookUpFile, onOpenFile: onOpenFile)
-                case .moment(let moment): MomentView(moment: moment, prompt: Self.prompt(approvalPrompt, for: moment, in: exchange))
+            // Parts are only ever added at the end or changed in place, so their place is their identity.
+            ForEach(Array(exchange.parts.enumerated()), id: \.offset) { _, part in
+                switch part {
+                case .text(let text): AnswerWords(text: text, lookUpFile: lookUpFile, onOpenFile: onOpenFile)
+                case .step(let step): StepView(step: step, prompt: Self.prompt(approvalPrompt, for: step, in: exchange))
                 }
             }
             status
         }
         .animation(.easeOut(duration: 0.25), value: exchange.step)
-        .animation(Theme.motion, value: exchange.moments)
+        .animation(Theme.motion, value: exchange.parts.steps)
     }
 
     // Approvals are answered in the order they were asked, so only the first one waiting has buttons.
-    static func prompt(_ prompt: ApprovalPrompt?, for moment: Exchange.Moment, in exchange: Exchange) -> ApprovalPrompt? {
-        moment.id == exchange.waitingApproval?.id ? prompt : nil
+    static func prompt(_ prompt: ApprovalPrompt?, for step: Step, in exchange: Exchange) -> ApprovalPrompt? {
+        step.id == exchange.waitingApproval?.id ? prompt : nil
     }
 
     @ViewBuilder private var status: some View {
@@ -225,8 +227,8 @@ struct AnswerView: View {
     }
 }
 
-// Part of an answer's text, with the files it names as cards under it.
-private struct AnswerPart: View {
+// Some of Case's words in an answer, with the files they name as cards under them.
+private struct AnswerWords: View {
     var text: String
     var lookUpFile: (String) -> FileLookup
     var onOpenFile: (URL) -> Void

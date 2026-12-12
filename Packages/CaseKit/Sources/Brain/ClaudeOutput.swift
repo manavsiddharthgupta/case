@@ -28,8 +28,15 @@ struct ClaudeOutput {
         case "assistant":
             let blocks = json["message"]?["content"]?.array ?? []
             return blocks.compactMap { block in
-                guard block["type"]?.string == "tool_use", let name = block["name"]?.string else { return nil }
-                return .event(.tool(name: Self.shortName(name), input: block["input"] ?? [:]))
+                guard block["type"]?.string == "tool_use", let id = block["id"]?.string, let name = block["name"]?.string else { return nil }
+                return .event(.tool(id: id, name: Self.shortName(name), input: block["input"] ?? [:]))
+            }
+
+        case "user":
+            let blocks = json["message"]?["content"]?.array ?? []
+            return blocks.compactMap { block in
+                guard block["type"]?.string == "tool_result", let id = block["tool_use_id"]?.string else { return nil }
+                return .event(.toolFinished(id: id, failed: block["is_error"]?.bool ?? false))
             }
 
         case "result":

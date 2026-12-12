@@ -13,13 +13,30 @@ struct ClaudeOutputTests {
     @Test func webSearchTurn() throws {
         let items = try read("websearch")
         let text = items.compactMap { if case .event(.text(let text)) = $0 { text } else { nil } }.joined()
-        let tools = items.compactMap { if case .event(.tool(let name, let input)) = $0 { (name, input) } else { nil } }
+        let tools = items.compactMap { if case .event(.tool(let id, let name, let input)) = $0 { (id, name, input) } else { nil } }
+        let finished = items.compactMap { if case .event(.toolFinished(let id, _)) = $0 { id } else { nil } }
 
-        #expect(tools.map(\.0) == ["WebSearch", "WebSearch"])
-        #expect(tools[0].1["query"]?.string?.isEmpty == false)
+        #expect(tools.map(\.1) == ["WebSearch", "WebSearch"])
+        #expect(tools[0].2["query"]?.string?.isEmpty == false)
+        #expect(tools.allSatisfy { !$0.0.isEmpty } && Set(tools.map(\.0)).count == 2, "each step has its own id")
+        #expect(finished == tools.map(\.0), "each step finishes, in order")
         #expect(text.contains("F1") || text.contains("Grand Prix"))
         #expect(!text.hasPrefix("\n"))
         #expect(items.last == .finished(error: nil))
+    }
+
+    @Test func aStepAndHowItEndedAreTiedByItsID() {
+        var output = ClaudeOutput()
+        let lines = [
+            #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"mcp__case__send_whatsapp","input":{"to":"Mom"}}]}}"#,
+            #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","is_error":true,"content":"not connected"}]}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_2","name":"WebSearch","input":{}}]}}"#,
+            #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_2","content":"results"}]}}"#,
+            #"{"type":"user","message":{"content":"a plain message"}}"#,
+        ]
+        let events = lines.flatMap { output.read(Data($0.utf8)) }.compactMap { if case .event(let event) = $0 { event } else { nil } }
+        #expect(events == [.tool(id: "toolu_1", name: "send_whatsapp", input: ["to": "Mom"]), .toolFinished(id: "toolu_1", failed: true),
+                           .tool(id: "toolu_2", name: "WebSearch", input: [:]), .toolFinished(id: "toolu_2", failed: false)])
     }
 
     @Test func interruptedTurnEndsWithError() throws {

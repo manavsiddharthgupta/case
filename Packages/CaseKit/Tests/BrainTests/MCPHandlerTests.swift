@@ -15,6 +15,17 @@ struct MCPHandlerTests {
         await handler.reply(to: try message.data())
     }
 
+    // Claude Code says which tool call this is; a tool sees it, so its approval or outcome lands on its own step.
+    @Test func aToolKnowsWhichStepItRunsFor() async throws {
+        let handler = MCPHandler(tools: [Tool(name: "which", description: "Says its step.") { _ in Tool.Result(ToolCallContext.stepID ?? "none") }])
+        let call: JSON = ["jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": ["name": "which", "_meta": ["claudecode/toolUseId": "toolu_9"]]]
+        let tagged = await handler.reply(to: try call.data())
+        #expect(tagged?["result"]?["content"]?.array?.first?["text"] == "toolu_9")
+        let plain: JSON = ["jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": ["name": "which"]]
+        let untagged = await handler.reply(to: try plain.data())
+        #expect(untagged?["result"]?["content"]?.array?.first?["text"] == "none", "and nothing leaks from one call to the next")
+    }
+
     @Test func initialize() async throws {
         let reply = try await call(["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": ["protocolVersion": "2025-06-18"]])
         #expect(reply?["id"] == 1)

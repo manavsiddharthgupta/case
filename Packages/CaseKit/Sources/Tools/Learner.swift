@@ -63,7 +63,7 @@ public enum Learner {
             learned.knows = saved != before
         }
         guard let notes, let found = try? JSONDecoder().decode(Reply.self, from: json) else { return learned }
-        let tools = said.flatMap(\.tools)
+        let tools: [Step] = said.flatMap(\.steps)
         let saved = Set(known.map { Self.folded($0.text) } + tools.filter { $0.name == "add_note" }
             .compactMap { $0.input["text"]?.string }.map(Self.folded))
         let remindedInChat = tools.contains { $0.name == "add_reminder" || ($0.name == "add_note" && $0.input["todo"] != nil) }
@@ -111,7 +111,7 @@ public enum Learner {
             var lines = ["The user [\(turn.asked.formatted(when))]: \(Redaction.hidingSecrets(in: turn.question).text)"]
             let answer = turn.answer.trimmingCharacters(in: .whitespacesAndNewlines)
             if !answer.isEmpty { lines.append("Case: " + String(answer.prefix(longestAnswer)) + (answer.count > longestAnswer ? "…" : "")) }
-            for tool in turn.tools {
+            for tool in turn.steps {
                 if tool.name == "add_note", let text = tool.input["text"]?.string { lines.append("(Case saved a note: \(text))") }
                 if tool.name == "add_reminder", let text = tool.input["text"]?.string { lines.append("(Case set a reminder: \(text))") }
             }

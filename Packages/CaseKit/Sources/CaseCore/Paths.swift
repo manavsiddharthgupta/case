@@ -8,6 +8,7 @@ public enum Paths {
     public static let notes = support.appending(path: "notes", directoryHint: .isDirectory)
     public static let notesIndex = support.appending(path: "notes.sqlite")
     public static let meetings = support.appending(path: "meetings", directoryHint: .isDirectory)
+    public static let chats = support.appending(path: "chats", directoryHint: .isDirectory)
     public static let noteQuestions = support.appending(path: "note-questions.json")
     public static let knows = support.appending(path: "knows", directoryHint: .isDirectory)
     public static let aboutYou = knows.appending(path: "you.md")

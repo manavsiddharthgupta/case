@@ -28,7 +28,8 @@ struct LiveClaudeTests {
         for try await event in agent.send("Call secret_word and tell me the word.") {
             switch event {
             case .text(let piece): text += piece
-            case .tool(let name, _): tools.append(name)
+            case .tool(_, let name, _): tools.append(name)
+            case .toolFinished: break
             }
         }
         #expect(tools == ["secret_word"])

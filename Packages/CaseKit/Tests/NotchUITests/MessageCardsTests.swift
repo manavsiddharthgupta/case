@@ -200,18 +200,22 @@ struct ReplyQuoteTests {
     }
 
     @Test func aPersonIsNamedAndAGroupSaysWhichGroup() {
-        #expect(ReplyQuote.who(message("Reached?")) == "Mom")
-        #expect(ReplyQuote.who(message("hotel?", sender: "Rahul Verma", chat: "Hampi trip", group: true)) == "Rahul Verma in Hampi trip")
-        #expect(ReplyQuote.who(message("hi", sender: nil, chat: "Hampi trip", group: true)) == "Hampi trip", "no sender, just the group")
-        #expect(ReplyQuote.who(message("hi", sender: nil, chat: nil)) == "Someone")
-        #expect(ReplyQuote.who(message("hi", sender: "Rahul", chat: nil, group: true)) == "Rahul", "a group with no name yet")
+        #expect(QuotedMessage(message("Reached?")) == QuotedMessage(app: "WhatsApp", chat: "c", sender: "Mom", text: "Reached?"))
+        let group = QuotedMessage(message("hotel?", sender: "Rahul Verma", chat: "Hampi trip", group: true))
+        #expect(group.sender == "Rahul Verma" && group.group == "Hampi trip")
+        let noSender = QuotedMessage(message("hi", sender: nil, chat: "Hampi trip", group: true))
+        #expect(noSender.sender == "Hampi trip" && noSender.group == nil, "no sender, just the group, said once")
+        #expect(QuotedMessage(message("hi", sender: nil, chat: nil)).sender == "Someone")
+        let unnamedGroup = QuotedMessage(message("hi", sender: "Rahul", chat: nil, group: true))
+        #expect(unnamedGroup.sender == "Rahul" && unnamedGroup.group == nil, "a group with no name yet")
+        #expect(QuotedMessage(message("hi", group: false)).group == nil, "a person's chat name isn't a group")
     }
 
     @Test func theWordsAreOneLineAndSayWhatAPhotoIs() {
-        #expect(ReplyQuote.words(message("Reached?\nWhen will you be home\n\nCall me")) == "Reached? When will you be home Call me")
-        #expect(ReplyQuote.words(message("", kind: .photo)) == "Photo")
-        #expect(ReplyQuote.words(message("Look!", kind: .photo)) == "Photo · Look!")
-        #expect(ReplyQuote.words(message("", kind: .voice)) == "Voice message")
+        #expect(QuotedMessage(message("Reached?\nWhen will you be home\n\nCall me")).text == "Reached? When will you be home Call me")
+        #expect(QuotedMessage(message("", kind: .photo)).text == "Photo")
+        #expect(QuotedMessage(message("Look!", kind: .photo)).text == "Photo · Look!")
+        #expect(QuotedMessage(message("", kind: .voice)).text == "Voice message")
     }
 }
 

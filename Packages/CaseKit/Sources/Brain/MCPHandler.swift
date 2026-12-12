@@ -27,7 +27,9 @@ struct MCPHandler: Sendable {
             guard let name = params["name"]?.string, let tool = tools.first(where: { $0.name == name }) else {
                 return Self.error(id: id, code: -32602, "Unknown tool")
             }
-            let result = await tool.run(params["arguments"] ?? [:])
+            // Claude Code says which of its tool calls this is, so an approval or outcome can land on that step.
+            let step = params["_meta"]?["claudecode/toolUseId"]?.string
+            let result = await ToolCallContext.$stepID.withValue(step) { await tool.run(params["arguments"] ?? [:]) }
             var content: [JSON] = [["type": "text", "text": .string(result.text)]]
             if let image = result.image {
                 content.append(["type": "image", "data": .string(image.data.base64EncodedString()), "mimeType": .string(image.type)])

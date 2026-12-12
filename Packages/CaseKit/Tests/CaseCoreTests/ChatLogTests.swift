@@ -46,15 +46,15 @@ struct ChatLogTests {
             asked("When?", "2026-12-02T09:01:00Z", second, source: "window, spoken"),
             answered("Yesterday at 6 pm.", "2026-12-02T09:01:04Z", second, event: "stopped"),
         ])
-        let chats = ChatLog.load(files: files)
+        let chats = ChatLog.fromDiary(files: files)
         #expect(chats.count == 1)
         let chat = try #require(chats.first)
         #expect(chat.title == "Did I delete the PMS note?")
         #expect(chat.turns.map(\.question) == ["Did I delete the PMS note?", "When?"])
-        #expect(chat.turns[0].tools.map(\.name) == ["search_notes"])
-        #expect(chat.turns[0].tools.first?.reply == "Found 2 notes")
+        #expect(chat.turns[0].steps.map(\.name) == ["search_notes"])
         #expect(chat.turns[0].status == .done)
-        #expect(chat.turns[0].steps == ["Searching your notes"])
+        #expect(chat.turns[0].steps.map(\.label) == ["Searching your notes"], "the tools come before the words they led to")
+        #expect(chat.turns[0].parts.count == 2 && chat.turns[0].answer == "Yes, it's only in Notion now.")
         #expect(chat.turns[1].status == .stopped)
         #expect(chat.turns[1].source == "window, spoken")
         #expect(chat.updated == at("2026-12-02T09:01:04Z"))
@@ -66,7 +66,7 @@ struct ChatLogTests {
             asked("Newer", "2026-12-02T10:00:00Z", .init(chat: "b", turn: "2")),
             asked("Back to the older one", "2026-12-02T11:00:00Z", .init(chat: "a", turn: "3")),
         ])
-        #expect(ChatLog.load(files: files).map(\.id) == ["a", "b"])
+        #expect(ChatLog.fromDiary(files: files).map(\.id) == ["a", "b"])
     }
 
     @Test func entriesFromBeforeChatIDsGroupByQuietGaps() throws {
@@ -79,27 +79,27 @@ struct ChatLogTests {
             asked("Open my resume", "2026-12-01T09:40:00Z", source: nil),
             answered("Opened it.", "2026-12-01T09:40:05Z"),
         ])
-        let chats = ChatLog.load(files: files)
+        let chats = ChatLog.fromDiary(files: files)
         #expect(chats.map { $0.turns.map(\.question) } == [["Open my resume"], ["Weather in Delhi?", "And tomorrow?"]])
-        #expect(chats.last?.turns.first?.tools.map(\.name) == ["WebSearch"])
+        #expect(chats.last?.turns.first?.steps.map(\.name) == ["WebSearch"])
         #expect(chats.last?.turns.last?.answer == "Rain likely.")
     }
 
     @Test func aToolCallOutsideAChatLongAfterAnOldOneLeavesItAlone() throws {
         write([asked("Where's the PAN card?", "2026-11-20T10:00:00Z", source: nil), answered("In Downloads.", "2026-11-20T10:00:20Z"),
                tool("search_notes", "2026-11-21T23:00:00Z"), answered("Summed up the day.", "2026-11-21T23:00:30Z")])
-        let chats = ChatLog.load(files: files)
+        let chats = ChatLog.fromDiary(files: files)
         #expect(chats.count == 1)
         #expect(chats[0].turns[0].answer == "In Downloads.")
-        #expect(chats[0].turns[0].tools.isEmpty)
+        #expect(chats[0].turns[0].steps.isEmpty)
     }
 
     @Test func entriesWithoutIDsAfterNewChatsDontJoinAnOldOne() throws {
         let turn = ActivityLog.Turn(chat: "c1", turn: "t1")
         write([asked("Old question", "2026-11-20T10:00:00Z", source: nil), asked("New question", "2026-11-20T10:01:00Z", turn),
                tool("search_notes", "2026-11-20T10:02:00Z")])
-        let chats = ChatLog.load(files: files)
-        #expect(chats.flatMap(\.turns).allSatisfy { $0.tools.isEmpty })
+        let chats = ChatLog.fromDiary(files: files)
+        #expect(chats.flatMap(\.turns).allSatisfy { $0.steps.isEmpty })
     }
 
     @Test func eventsThatArentPartOfAChatAreLeftOut() throws {
@@ -108,21 +108,21 @@ struct ChatLogTests {
             asked("Hi", "2026-12-01T09:00:00Z", .init(chat: "c", turn: "t")),
             ActivityLog.entry("reminder", ["id": "r1"], turn: nil, at: at("2026-12-01T09:00:01Z")),
         ])
-        let chats = ChatLog.load(files: files)
+        let chats = ChatLog.fromDiary(files: files)
         #expect(chats.count == 1)
         #expect(chats.first?.turns.count == 1)
     }
 
     @Test func aQuestionWithNoAnswerIsUnfinished() throws {
         write([asked("Hi", "2026-12-01T09:00:00Z", .init(chat: "c", turn: "t"))])
-        #expect(ChatLog.load(files: files).first?.turns.first?.status == .unfinished)
+        #expect(ChatLog.fromDiary(files: files).first?.turns.first?.status == .unfinished)
     }
 
     @Test func aFailedAnswerKeepsItsError() throws {
         let turn = ActivityLog.Turn(chat: "c", turn: "t")
         write([asked("Hi", "2026-12-01T09:00:00Z", turn),
                ActivityLog.entry("failed", ["answer": "", "steps": [], "error": "Claude stopped."], turn: turn, at: at("2026-12-01T09:00:02Z"))])
-        #expect(ChatLog.load(files: files).first?.turns.first?.status == .failed("Claude stopped."))
+        #expect(ChatLog.fromDiary(files: files).first?.turns.first?.status == .failed("Claude stopped."))
     }
 
     @Test func deletingAChatRemovesOnlyItsLines() throws {
@@ -135,26 +135,36 @@ struct ChatLogTests {
             answered("Private", "2026-12-02T09:10:05Z", gone),
             answered("Kept answer", "2026-12-02T09:11:00Z", keep),
         ])
-        let target = try #require(ChatLog.load(files: files).first { $0.id == "gone" })
+        let target = try #require(ChatLog.fromDiary(files: files).first { $0.id == "gone" })
         try ChatLog.delete(target, files: files)
-        #expect(ChatLog.load(files: files).map(\.id) == ["keep"])
+        #expect(ChatLog.fromDiary(files: files).map(\.id) == ["keep"])
         let left = ActivityLog.entries(in: files).compactMap { $0["event"]?.string }
         #expect(left == ["asked", "file saved", "answered"])
     }
 
-    @Test func approvalsAreKeptInTheirTurnInOrder() throws {
+    private func approval(_ title: String, allowed: Bool, after: Int? = nil) -> [String: JSON] {
+        var json: [String: JSON] = ["title": .string(title), "allowed": .bool(allowed)]
+        if let after { json["after"] = .number(Double(after)) }
+        return json
+    }
+
+    // Approvals the diary kept come over as steps, each where it was asked in the answer.
+    @Test func approvalsFromTheDiarySitWhereTheyWereAsked() throws {
         let turn = ActivityLog.Turn(chat: "c", turn: "t")
-        let pay = ChatLog.Approval(Confirmation(title: "Pay ₹1,499", detail: "Chrome · Amazon checkout"), allowed: true, after: 42)
-        let delete = ChatLog.Approval(Confirmation(title: "Delete"), allowed: false, after: 90)
         write([
             asked("order it", "2026-12-02T09:00:00Z", turn),
-            ActivityLog.entry("approval", pay.json, turn: turn, at: at("2026-12-02T09:00:05Z")),
-            ActivityLog.entry("approval", delete.json, turn: turn, at: at("2026-12-02T09:00:09Z")),
-            answered("Ordered.", "2026-12-02T09:00:20Z", turn),
+            ActivityLog.entry("approval", approval("Pay ₹1,499", allowed: true, after: 9), turn: turn, at: at("2026-12-02T09:00:05Z")),
+            ActivityLog.entry("approval", approval("Delete", allowed: false, after: 999), turn: turn, at: at("2026-12-02T09:00:09Z")),
+            answered("Checkout.Ordered.", "2026-12-02T09:00:20Z", turn),
         ])
-        let kept = try #require(ChatLog.load(files: files).first?.turns.first)
-        #expect(kept.approvals == [pay, delete])
-        #expect(kept.answer == "Ordered.", "the answer that came after is still the turn's")
+        let kept = try #require(ChatLog.fromDiary(files: files).first?.turns.first)
+        #expect(kept.parts.map { part in
+            switch part {
+            case .text(let text): text
+            case .step(let step): "[\(step.approval?.confirmation.title ?? "") \(step.approval?.decision.rawValue ?? "")]"
+            }
+        } == ["Checkout.", "[Pay ₹1,499 allowed]", "Ordered.", "[Delete cancelled]"])
+        #expect(kept.answer == "Checkout.Ordered.")
     }
 
     @Test func anApprovalThatCantBeReadIsSkipped() throws {
@@ -163,26 +173,26 @@ struct ChatLogTests {
             asked("order it", "2026-12-02T09:00:00Z", turn),
             ActivityLog.entry("approval", ["allowed": true], turn: turn, at: at("2026-12-02T09:00:01Z")),
             ActivityLog.entry("approval", ["title": "Pay"], turn: turn, at: at("2026-12-02T09:00:02Z")),
-            ActivityLog.entry("approval", ["title": "Pay", "allowed": false, "after": -5], turn: turn, at: at("2026-12-02T09:00:03Z")),
-            ActivityLog.entry("approval", ["title": "Pay", "allowed": true], turn: ActivityLog.Turn(chat: "c", turn: "nope"),
+            ActivityLog.entry("approval", approval("Pay", allowed: false, after: -5), turn: turn, at: at("2026-12-02T09:00:03Z")),
+            ActivityLog.entry("approval", approval("Pay", allowed: true), turn: ActivityLog.Turn(chat: "c", turn: "nope"),
                               at: at("2026-12-02T09:00:04Z")),
         ])
-        let kept = try #require(ChatLog.load(files: files).first?.turns.first)
-        #expect(kept.approvals == [ChatLog.Approval(Confirmation(title: "Pay"), allowed: false, after: 0)], "no title or answer, or another turn's")
+        let kept = try #require(ChatLog.fromDiary(files: files).first?.turns.first)
+        #expect(kept.steps.map(\.approval) == [Step.Approval(CaseCore.Confirmation(title: "Pay"), decision: .cancelled)],
+                "no title or answer, or another turn's")
     }
 
     @Test func deletingAChatRemovesItsApprovals() throws {
         let keep = ActivityLog.Turn(chat: "keep", turn: "k"), gone = ActivityLog.Turn(chat: "gone", turn: "g")
-        let pay = ChatLog.Approval(Confirmation(title: "Pay"), allowed: true, after: 0)
         write([
             asked("Keep me", "2026-12-02T09:00:00Z", keep),
-            ActivityLog.entry("approval", pay.json, turn: keep, at: at("2026-12-02T09:00:01Z")),
+            ActivityLog.entry("approval", approval("Pay", allowed: true), turn: keep, at: at("2026-12-02T09:00:01Z")),
             asked("Delete me", "2026-12-02T09:10:00Z", gone),
-            ActivityLog.entry("approval", pay.json, turn: gone, at: at("2026-12-02T09:10:01Z")),
+            ActivityLog.entry("approval", approval("Pay", allowed: true), turn: gone, at: at("2026-12-02T09:10:01Z")),
         ])
-        try ChatLog.delete(try #require(ChatLog.load(files: files).first { $0.id == "gone" }), files: files)
+        try ChatLog.delete(try #require(ChatLog.fromDiary(files: files).first { $0.id == "gone" }), files: files)
         #expect(ActivityLog.entries(in: files).compactMap { $0["event"]?.string } == ["asked", "approval"])
-        #expect(ChatLog.load(files: files).first?.turns.first?.approvals == [pay])
+        #expect(ChatLog.fromDiary(files: files).first?.turns.first?.steps.count == 1)
     }
 
     @Test func deletingAnOldChatWithoutIDsRemovesItsTime() throws {
@@ -193,9 +203,9 @@ struct ChatLogTests {
             asked("Second chat", "2026-12-01T10:00:00Z", source: nil),
             answered("Two", "2026-12-01T10:00:05Z"),
         ])
-        let first = try #require(ChatLog.load(files: files).first { $0.title == "First chat" })
+        let first = try #require(ChatLog.fromDiary(files: files).first { $0.title == "First chat" })
         try ChatLog.delete(first, files: files)
-        #expect(ChatLog.load(files: files).map(\.title) == ["Second chat"])
+        #expect(ChatLog.fromDiary(files: files).map(\.title) == ["Second chat"])
         #expect(ActivityLog.entries(in: files).count == 2)
     }
 
@@ -231,7 +241,7 @@ struct ChatLogTests {
         let file = folder.appending(path: "2026-12.jsonl")
         try Data("not json\n".utf8).write(to: file)
         write([asked("Hi", "2026-12-01T09:00:00Z", .init(chat: "c", turn: "t"))])
-        #expect(ChatLog.load(files: files).count == 1)
+        #expect(ChatLog.fromDiary(files: files).count == 1)
     }
 
     @Test func theOldSingleFileIsReadFirst() throws {
@@ -242,6 +252,6 @@ struct ChatLogTests {
         write([asked("New", "2026-12-01T09:00:00Z", .init(chat: "c", turn: "t"))])
         let all = ActivityLog.files(in: folder.appending(path: "none"), legacy: [old]) + files
         #expect(all.first == old)
-        #expect(ChatLog.load(files: all).map(\.title) == ["New", "From the old file"])
+        #expect(ChatLog.fromDiary(files: all).map(\.title) == ["New", "From the old file"])
     }
 }

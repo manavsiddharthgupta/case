@@ -82,15 +82,15 @@ public final class Confirmations {
 }
 
 extension Confirmations {
-    // Asks inside an answer: the approval shows in it where the answer had got to, and stays as a line once answered,
-    // however it was answered. Also says how much of the answer came before it, while that answer is still there.
-    public func ask(_ confirmation: Confirmation, inAnswer id: UUID, of model: NotchModel) async -> (allowed: Bool, after: Int?) {
-        guard let index = model.exchanges.firstIndex(where: { $0.id == id }) else { return (await ask(confirmation), nil) }
-        let moment = model.exchanges[index].add(.approval(confirmation, .waiting))
+    // Asks inside an answer: the approval shows on its step there, and stays as a line once answered, however it was
+    // answered. Says whether the answer was still there to keep it.
+    public func ask(_ confirmation: Confirmation, inAnswer id: String, step: String?, of model: NotchModel) async -> (allowed: Bool, kept: Bool) {
+        guard let index = model.exchanges.firstIndex(where: { $0.id == id }) else { return (await ask(confirmation), false) }
+        let step = model.exchanges[index].ask(confirmation, on: step)
         let allowed = await ask(confirmation)
-        guard let index = model.exchanges.firstIndex(where: { $0.id == id }) else { return (allowed, nil) }
-        model.exchanges[index].settle(moment, allowed: allowed)
-        return (allowed, model.exchanges[index].moments.first { $0.id == moment }?.after)
+        guard let index = model.exchanges.firstIndex(where: { $0.id == id }) else { return (allowed, false) }
+        model.exchanges[index].decide(step, allowed: allowed)
+        return (allowed, true)
     }
 }
 

@@ -1,4 +1,4 @@
-public struct Confirmation: Sendable, Equatable {
+public struct Confirmation: Sendable, Equatable, Codable {
     public var title: String
     public var detail: String?
 

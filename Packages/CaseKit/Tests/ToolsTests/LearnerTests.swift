@@ -17,12 +17,12 @@ struct LearnerTests {
     private let reminders = FakeReminders()
     private var book: ToDoBook { reminders.book }
 
-    private func chat(_ questions: [String], tools: [ChatLog.ToolCall] = []) -> ChatLog.Chat {
+    private func chat(_ questions: [String], tools: [Step] = []) -> ChatLog.Chat {
         var turns = questions.enumerated().map { index, question in
             ChatLog.Turn(id: "\(index)", question: question, asked: now.addingTimeInterval(Double(index - questions.count) * 60),
                          answer: "Done.", status: .done)
         }
-        if !turns.isEmpty { turns[turns.count - 1].tools = tools }
+        if !turns.isEmpty { turns[turns.count - 1].parts = tools.map(AnswerPart.step) + [.text("Done.")] }
         return ChatLog.Chat(id: "chat", turns: turns)
     }
 
@@ -109,7 +109,7 @@ struct LearnerTests {
     @Test func notesAlreadySavedAreNotSavedAgain() async throws {
         let notes = try notes()
         try await notes.add("Paid the Airtel bill")
-        let saved = ChatLog.ToolCall(name: "add_note", input: ["text": "Booked the Goa flight for 12 Jan"], reply: "Saved", failed: false)
+        let saved = Step(id: "s1", name: "add_note", label: "Saving a note", input: ["text": "Booked the Goa flight for 12 Jan"], state: .done)
         let learned = try await Learner.learn(from: chat(["paid airtel", "booked goa"], tools: [saved]), store: store, notes: notes, todos: book) { text, _ in
             #expect(text.contains("Paid the Airtel bill"))
             #expect(text.contains("(Case saved a note: Booked the Goa flight for 12 Jan)"))
@@ -149,7 +149,7 @@ struct LearnerTests {
 
     @Test func noReminderWhenTheChatAlreadyMadeOne() async throws {
         let notes = try notes()
-        let set = ChatLog.ToolCall(name: "add_reminder", input: ["text": "Call the CA", "at": "2099-01-01 10:00"], reply: "Set", failed: false)
+        let set = Step(id: "s1", name: "add_reminder", label: "Setting a reminder", input: ["text": "Call the CA", "at": "2099-01-01 10:00"], state: .done)
         let learned = try await Learner.learn(from: chat(["remind me to call the CA"], tools: [set]), store: store, notes: notes, todos: book) { text, _ in
             #expect(text.contains("(Case set a reminder: Call the CA)"))
             return #"{"notes": [{"text": "Must call the CA about the audit", "todo": {"title": "Call the CA"}}]}"#
@@ -325,5 +325,21 @@ struct ChatsToLearnTests {
         ]
         #expect(ChatLog.chats(in: entries).first?.turns.first?.used == [ChatLog.Used(kind: .person, title: "Priya", text: "Sister")])
         #expect(ChatLog.learned(in: entries) == ["a": now - 60])
+    }
+
+    // WhatsApp messages are other people's words: the learner never sees what was sent, read or replied to.
+    @Test func theLearnerNeverReadsWhatsApp() {
+        var turn = ChatLog.Turn(id: "t", question: "say I'm on my way", asked: now,
+                                repliesTo: QuotedMessage(app: "WhatsApp", chat: "mom@s.whatsapp.net", sender: "Mom", text: "QUOTED-SECRET"),
+                                status: .done)
+        turn.parts = [
+            .step(Step(id: "s1", name: "read_whatsapp", label: "Reading WhatsApp with Mom", input: ["person": "Mom"], state: .done)),
+            .step(Step(id: "s2", name: "send_whatsapp", label: "Sending on WhatsApp to Mom", input: ["to": "Mom", "text": "SENT-SECRET"],
+                       state: .done, outcome: "sent to Mom")),
+            .text("Done, told her."),
+        ]
+        let text = Learner.text(chat: [turn], knows: Knows(), notes: [], open: [], projects: [], calendar: .current)
+        #expect(text.contains("say I'm on my way") && text.contains("Done, told her."))
+        #expect(!text.contains("QUOTED-SECRET") && !text.contains("SENT-SECRET"))
     }
 }

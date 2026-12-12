@@ -16,7 +16,8 @@ struct ChatPage: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 34) {
                         ForEach(model.exchanges) { exchange in
-                            TurnView(exchange: exchange, model: model, confirmations: confirmations)
+                            TurnView(exchange: exchange, model: model, confirmations: confirmations,
+                                     isLatest: exchange.id == model.exchanges.last?.id)
                         }
                     }
                     .frame(maxWidth: WindowStyle.column, alignment: .leading)
@@ -76,17 +77,19 @@ private struct TurnView: View {
     let exchange: Exchange
     let model: NotchModel
     let confirmations: Confirmations
+    let isLatest: Bool
 
-    // An approval waiting in this answer is answered here too, with a click; Return and Esc typed in the window stay the window's.
+    // An approval waiting in the answer being written is answered here too, with a click; Return and Esc typed in the
+    // window stay the window's.
     private var approvalPrompt: ApprovalPrompt? {
-        guard confirmations.current != nil, exchange.waitingApproval != nil else { return nil }
+        guard isLatest, confirmations.current != nil, exchange.waitingApproval != nil else { return nil }
         return ApprovalPrompt(acceptsReturn: false, onAnswer: confirmations.answer)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let message = exchange.repliesTo {
-                ReplyQuote(message: message)
+            if let quote = exchange.repliesTo {
+                ReplyQuote(quote: quote)
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 StatusDot(color: exchange.status == .working ? Theme.accent : Theme.muted, pulsing: exchange.status == .working)

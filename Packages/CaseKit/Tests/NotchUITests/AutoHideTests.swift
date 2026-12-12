@@ -53,7 +53,7 @@ struct AutoHideTests {
 }
 
 struct QuietCardTests {
-    private func model(_ status: Exchange.Status, mode: NotchModel.Mode, draft: String = "") -> (NotchModel, UUID) {
+    private func model(_ status: Exchange.Status, mode: NotchModel.Mode, draft: String = "") -> (NotchModel, String) {
         let model = NotchModel()
         var exchange = Exchange(question: "find my resume")
         exchange.status = status

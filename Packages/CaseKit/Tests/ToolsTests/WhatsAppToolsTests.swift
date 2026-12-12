@@ -154,9 +154,9 @@ struct WhatsAppRecipientsTests {
     }
 }
 
-private actor SentLog {
-    var messages: [SentMessage] = []
-    func add(_ message: SentMessage) { messages.append(message) }
+private actor Outcomes {
+    var said: [StepOutcome] = []
+    func add(_ outcome: StepOutcome) { said.append(outcome) }
 }
 
 struct WhatsAppToolsTests {
@@ -174,28 +174,33 @@ struct WhatsAppToolsTests {
         await whatsApp.add(message("5", "919800000003@s.whatsapp.net", "", at: 9, from: "Rahul", chatName: "Rahul", kind: .voice))
     }
 
-    @Test func aSentMessageIsShownInTheChatAndClaudeDoesntRepeatIt() async throws {
-        let log = SentLog()
-        let send = try #require(WhatsAppTools.all(whatsApp: whatsApp) { await log.add($0) }.first { $0.name == "send_whatsapp" })
-        let reply = await send.run(["to": "rahul", "text": "  Running late, 10 min  "])
-        #expect(reply.text.contains("don't repeat it"))
-        #expect(await log.messages == [SentMessage(app: "WhatsApp", chat: "919800000003@s.whatsapp.net", to: "Rahul", text: "Running late, 10 min")])
+    @Test func aSendSaysWhatCameOfItAndWhichChatItAnswered() async throws {
+        let outcomes = Outcomes()
+        let send = try #require(WhatsAppTools.all(whatsApp: whatsApp) { await outcomes.add($0) }.first { $0.name == "send_whatsapp" })
+        _ = await send.run(["to": "rahul", "text": "  Running late, 10 min  "])
         _ = await send.run(["to": "120363000000000001@g.us", "text": "Booked!"])
-        #expect(await log.messages.last == SentMessage(app: "WhatsApp", chat: "120363000000000001@g.us", to: "Goa 2027 trip", text: "Booked!"),
-                "sent to a chat id, named as the user knows it")
+        #expect(await outcomes.said == [StepOutcome("sent to Rahul", answeredChat: "919800000003@s.whatsapp.net"),
+                                        StepOutcome("sent to Goa 2027 trip", answeredChat: "120363000000000001@g.us")])
+        await whatsApp.set(failure: CocoaError(.fileWriteUnknown))
+        #expect(await send.run(["to": "Rahul", "text": "hi"]).isError)
+        #expect(await outcomes.said.last == StepOutcome("couldn't send to Rahul", failed: true), "a failed send says so, and answers no card")
     }
 
-    @Test func nothingIsShownAsSentWhenItWasnt() async throws {
-        let log = SentLog()
-        let send = try #require(WhatsAppTools.all(whatsApp: whatsApp) { await log.add($0) }.first { $0.name == "send_whatsapp" })
+    // What was sent stays out of Claude's words, so it never reaches the activity log or the learner through the answer.
+    @Test func claudeIsToldNotToQuoteWhatItSent() async throws {
+        let reply = try await run("send_whatsapp", ["to": "Rahul", "text": "Running late"])
+        #expect(reply.text.hasPrefix("Sent on WhatsApp to Rahul.") && reply.text.contains("without quoting the message"))
+    }
+
+    @Test func nothingIsSaidWhenItNeverGotToSending() async throws {
+        let outcomes = Outcomes()
+        let send = try #require(WhatsAppTools.all(whatsApp: whatsApp) { await outcomes.add($0) }.first { $0.name == "send_whatsapp" })
         _ = await send.run(["to": "Mom", "text": "hi"])
         _ = await send.run(["to": "Deepansh", "text": "hi"])
         _ = await send.run(["to": "Rahul", "text": "  "])
-        await whatsApp.set(failure: CocoaError(.fileWriteUnknown))
-        #expect(await send.run(["to": "Rahul", "text": "hi"]).isError)
         await whatsApp.set(connected: false)
         _ = await send.run(["to": "Rahul", "text": "hi"])
-        #expect(await log.messages.isEmpty, "several matches, nobody, nothing to say, a failed send, not connected")
+        #expect(await outcomes.said.isEmpty, "several matches, nobody, nothing to say, not connected: Claude asks or explains")
     }
 
     @Test func aReplyToACardTellsClaudeWhoAndWhichChat() {
@@ -212,9 +217,20 @@ struct WhatsAppToolsTests {
         #expect(WhatsAppTools.replyContext(for: photo).contains("Someone [919800000003@s.whatsapp.net]: [photo]"), "no name, no text")
     }
 
+    @Test func everyStepSaysWhichAppItWasIn() {
+        #expect(Toolbox.app(for: "send_whatsapp") == "WhatsApp" && Toolbox.app(for: "read_whatsapp") == "WhatsApp")
+        #expect(Toolbox.app(for: "WebSearch") == "Web" && Toolbox.app(for: "add_reminder") == "Reminders")
+        #expect(Toolbox.app(for: "click") == nil, "the app it clicked in isn't known from the name")
+    }
+
+    @Test func aStepKeepsItsInputWithSecretsHidden() {
+        let kept = Toolbox.kept(["to": "Mom", "text": "my otp is 482913, on my way"])
+        #expect(kept["to"] == "Mom" && kept["text"]?.string?.contains("482913") == false && kept["text"]?.string?.contains("on my way") == true)
+    }
+
     @Test func whatWasSentIsStillNeverLogged() {
         let logged = Toolbox.logged("send_whatsapp", input: ["to": "Mom", "text": "Traffic mein phasa hoon"],
-                                    result: Tool.Result("Sent on WhatsApp to Mom. The user sees the message in the chat, so don't repeat it."))
+                                    result: Tool.Result("Sent on WhatsApp to Mom."))
         #expect(logged["input"]?["text"]?.string == "(not kept)" && logged["reply"]?.string == "(WhatsApp, not kept)")
     }
 

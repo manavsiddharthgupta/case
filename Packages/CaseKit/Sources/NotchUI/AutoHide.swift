@@ -31,7 +31,7 @@ public final class AutoHide {
 }
 
 extension NotchModel {
-    public func isQuiet(showing exchange: UUID) -> Bool {
+    public func isQuiet(showing exchange: String) -> Bool {
         guard let last = exchanges.last, last.id == exchange, last.status != .working else { return false }
         return mode == .conversation || (mode == .typing && draft.isEmpty)
     }

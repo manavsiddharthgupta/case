@@ -90,14 +90,15 @@ struct WindowLogicTests {
 
     @Test func aSavedChatComesBackAsItEnded() {
         func turn(_ status: ChatLog.Turn.Status) -> ChatLog.Turn {
-            ChatLog.Turn(id: "t", question: "Q", asked: .now, answer: "A", steps: ["Searching your notes"], status: status)
+            ChatLog.Turn(id: "t", question: "Q", asked: .now, parts: [.step(Step(id: "s", name: "search_notes", label: "Searching your notes",
+                                                                                  state: .done)), .text("A")], status: status)
         }
         #expect(Exchange(turn(.done)).status == .done)
         #expect(Exchange(turn(.stopped)).status == .stopped)
         #expect(Exchange(turn(.unfinished)).status == .stopped, "Case quit mid-answer: it isn't still working")
         #expect(Exchange(turn(.failed("No network"))).status == .failed("No network"))
         #expect(Exchange(turn(.done)).answer == "A")
-        #expect(Exchange(turn(.done)).steps == ["Searching your notes"])
+        #expect(Exchange(turn(.done)).parts.steps.map(\.label) == ["Searching your notes"])
         #expect(Exchange(turn(.done)).step == nil)
     }
 

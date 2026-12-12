@@ -54,15 +54,15 @@ struct RenderExport {
         try save(notch { model, _ in model.mode = .resting }, "resting")
         try save(notch { model, _ in
             var exchange = Exchange(question: "What's the weather in Delhi?")
-            exchange.step = "Searching the web"
-            exchange.answer = "It's **24°C** and clear in Delhi right now, from weather.com."
+            exchange.append("It's **24°C** and clear in Delhi right now, from weather.com.")
+            exchange.running("Searching the web")
             exchange.status = .working
             model.exchanges = [exchange]
             model.mode = .conversation
         }, "working")
         try save(notch { model, _ in
             var exchange = Exchange(question: "What's the weather in Delhi?")
-            exchange.answer = "It's **24°C** and clear in Delhi right now, from weather.com."
+            exchange.append("It's **24°C** and clear in Delhi right now, from weather.com.")
             exchange.status = .done
             model.exchanges = [exchange]
             model.mode = .conversation
@@ -76,7 +76,7 @@ struct RenderExport {
         }, "hidden, still answering")
         try save(notch { model, _ in
             var exchange = Exchange(question: "What's the weather in Delhi?")
-            exchange.answer = "It's 24°C."
+            exchange.append("It's 24°C.")
             exchange.status = .done
             model.exchanges = [exchange]
             model.mode = .conversation
@@ -109,7 +109,7 @@ struct RenderExport {
         try save(notch { model, _ in
             model.recording = .sample
             var exchange = Exchange(question: "What did Saurabh say about the login API?")
-            exchange.answer = "He said the PMS team will send the login API details by **Friday**."
+            exchange.append("He said the PMS team will send the login API details by **Friday**.")
             exchange.status = .done
             model.exchanges = [exchange]
             model.mode = .conversation
@@ -134,9 +134,9 @@ struct RenderExport {
         func asking(_ confirmation: CaseCore.Confirmation, _ answer: String, _ name: String) async throws {
             let confirmations = Confirmations(returnDelay: .zero)
             let model = chat("order the phone case in my Amazon cart") {
-                $0.answer = answer
-                $0.step = "Clicking Place your order"
-                $0.add(.approval(confirmation, .waiting))
+                $0.append(answer)
+                $0.start(Step(id: "t1", name: "click", app: "Chrome", label: "Clicking Place your order"))
+                $0.ask(confirmation, on: "t1")
             }
             let waiting = Task { await confirmations.ask(confirmation) }
             for _ in 0..<5 { await Task.yield() }
@@ -149,27 +149,31 @@ struct RenderExport {
                                                detail: "Google Chrome · Amazon.in Checkout – Secure – Review your order and payment"),
                          before, "1c approval with long names")
         try saveDrawn(notch(chat("order the phone case in my Amazon cart") {
-            $0.answer = before
-            let id = $0.add(.approval(pay, .waiting))
-            $0.settle(id, allowed: true)
-            $0.answer += "Ordered. It arrives Tuesday, and the receipt is in your email."
+            $0.append(before)
+            $0.start(Step(id: "t1", name: "click", app: "Chrome", label: "Clicking Place your order"))
+            $0.ask(pay, on: "t1")
+            $0.decide("t1", allowed: true)
+            $0.finish("t1", failed: false)
+            $0.append("Ordered. It arrives Tuesday, and the receipt is in your email.")
             $0.status = .done
         }), "2 after Allow, the answer carries on")
         try saveDrawn(notch(chat("order the phone case in my Amazon cart") {
-            $0.answer = before
-            let id = $0.add(.approval(pay, .waiting))
-            $0.settle(id, allowed: false)
-            $0.answer += "Okay, I didn't order it. It's still in your cart."
+            $0.append(before)
+            $0.start(Step(id: "t1", name: "click", app: "Chrome", label: "Clicking Place your order"))
+            $0.ask(pay, on: "t1")
+            $0.decide("t1", allowed: false)
+            $0.finish("t1", failed: true)
+            $0.append("Okay, I didn't order it. It's still in your cart.")
             $0.status = .done
         }), "3 after Cancel")
         let errored = chat("what's on my calendar tomorrow?") {
-            $0.answer = "Two things: standup at 10:00 and lunch with Rahul at 1:30."
+            $0.append("Two things: standup at 10:00 and lunch with Rahul at 1:30.")
             $0.status = .done
         }
         errored.chatHint = ChatHint("Didn't catch that. Hold ⌥⌘ while you speak.", isError: true)
         try saveDrawn(notch(errored, height: 220), "4 an error while a chat is open, in the chat")
         let starting = chat("what's on my calendar tomorrow?") {
-            $0.answer = "Two things: standup at 10:00 and lunch with Rahul at 1:30."
+            $0.append("Two things: standup at 10:00 and lunch with Rahul at 1:30.")
             $0.status = .done
         }
         starting.chatHint = ChatHint("Case is still starting. Try again in a moment.", isError: false)
@@ -177,16 +181,24 @@ struct RenderExport {
         let alone = NotchModel()
         alone.mode = .hint("Didn't catch that. Hold ⌥⌘ while you speak.")
         try saveDrawn(notch(alone, height: 140), "5 an error with no chat open")
+        func sent(_ id: String, to name: String, failed: Bool = false) -> (inout Exchange) -> Void {
+            { exchange in
+                exchange.start(Step(id: id, name: "send_whatsapp", app: "WhatsApp", label: "Sending on WhatsApp to \(name)"))
+                exchange.record(StepOutcome(failed ? "couldn't send to \(name)" : "sent to \(name)", failed: failed), on: id)
+                exchange.finish(id, failed: failed)
+            }
+        }
         try saveDrawn(notch(chat("tell mom I'm stuck in traffic, 20 min") {
-            $0.add(.sent(SentMessage(app: "WhatsApp", chat: "mom@s.whatsapp.net", to: "Mom", text: "Traffic mein phasa hoon, 20 min 🙏")))
+            sent("t1", to: "Mom")(&$0)
+            $0.append("Done, told her you're stuck in traffic and will be 20 minutes.")
             $0.status = .done
         }, height: 240), "7 WhatsApp, replied from the chat")
-        try saveDrawn(notch(chat("tell mom I'm stuck in traffic and ask if she needs anything") {
-            $0.add(.sent(SentMessage(app: "WhatsApp", chat: "mom@s.whatsapp.net", to: "Mom",
-                                     text: "Traffic mein phasa hoon, 20 min 🙏 Kuch chahiye toh batao, aate hue le aaunga")))
-            $0.answer = "Sent. I'll tell you when she replies."
+        try saveDrawn(notch(chat("tell Rahul and Priya the train is at 6:40") {
+            sent("t1", to: "Rahul")(&$0)
+            sent("t2", to: "Priya", failed: true)(&$0)
+            $0.append("Told Rahul. Priya's didn't go through: WhatsApp wasn't connected. Want me to try again?")
             $0.status = .done
-        }, height: 280), "7b WhatsApp, a longer reply with words after")
+        }, height: 260), "7b two sends, one failed")
         let mom = WhatsAppMessage(id: "m", chat: "mom@s.whatsapp.net", chatName: "Mom", sender: "mom@s.whatsapp.net", senderName: "Mom",
                                   text: "Reached? When will you be home", time: .now)
         let typing = NotchModel()
@@ -200,8 +212,9 @@ struct RenderExport {
         talking.heard = "tell her I'm stuck in traffic, 20 min"
         try saveDrawn(notch(talking, height: 180), "9b talking a reply, the quote above")
         try saveDrawn(notch(chat("say I'm on my way") {
-            $0.repliesTo = mom
-            $0.add(.sent(SentMessage(app: "WhatsApp", chat: mom.chat, to: "Mom", text: "Bas raaste mein hoon, 15 min 🙏")))
+            $0.repliesTo = QuotedMessage(mom)
+            sent("t1", to: "Mom")(&$0)
+            $0.append("Done, told her you're on your way.")
             $0.status = .done
         }, height: 260), "10 after sending, the quote stays above")
         let hampi = WhatsAppMessage(id: "g", chat: "hampi@g.us", chatName: "Hampi trip", sender: "rahul@s.whatsapp.net", senderName: "Rahul Verma",
@@ -212,6 +225,27 @@ struct RenderExport {
         group.mode = .typing
         group.draft = "check hotel prices in Hampi for Saturday and tell him"
         try saveDrawn(notch(group, height: 180), "11 a long group message, cut to one line")
+        // A chat saved and opened again in the window, through the same file the app writes.
+        let folder = FileManager.default.temporaryDirectory.appending(path: "chats-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let reopened = chat("say I'm on my way") {
+            $0.repliesTo = QuotedMessage(mom)
+            sent("t1", to: "Mom")(&$0)
+            $0.append("Done, told her you're on your way.")
+            $0.status = .done
+        }
+        var order = Exchange(question: "order the phone case in my Amazon cart")
+        order.append(before)
+        order.start(Step(id: "t2", name: "click", app: "Chrome", label: "Clicking Place your order"))
+        order.ask(pay, on: "t2")
+        order.decide("t2", allowed: true)
+        order.finish("t2", failed: false)
+        order.append("Ordered. It arrives Tuesday, and the receipt is in your email.")
+        order.status = .done
+        ChatStore(folder: folder).save(ChatLog.Chat(id: "saved", turns: (reopened.exchanges + [order]).map(ChatLog.Turn.init)))
+        let opened = NotchModel(), window = WindowModel()
+        opened.exchanges = try #require(ChatStore(folder: folder).load().first).turns.map(Exchange.init)
+        window.page = .chat
+        try saveDrawn(CaseWindowView(model: opened, window: window).frame(width: 1180, height: 760), "12 window, a chat reopened from its file")
         let fallback = Confirmations(returnDelay: .zero)
         let waiting = Task { await fallback.ask(pay) }
         for _ in 0..<5 { await Task.yield() }
@@ -225,8 +259,8 @@ struct RenderExport {
             model.notchSize = CGSize(width: 180, height: 32)
             model.lookUpFile = { $0.hasPrefix("~/Downloads/") ? .missing(URL(filePath: $0).lastPathComponent) : .notAFile }
             var exchange = Exchange(question: question)
-            exchange.answer = answer
-            exchange.step = step
+            exchange.append(answer)
+            exchange.running(step)
             exchange.status = step == nil ? .done : .working
             model.exchanges = [exchange]
             model.mode = .conversation
@@ -274,7 +308,7 @@ struct RenderExport {
             model.notchSize = CGSize(width: 180, height: 32)
             model.screenHeight = screen.height
             var exchange = Exchange(question: question)
-            exchange.answer = answer
+            exchange.append(answer)
             exchange.status = .done
             model.exchanges = [exchange]
             model.mode = typing ? .typing : .conversation
@@ -323,7 +357,7 @@ struct RenderExport {
         model.notchSize = CGSize(width: 180, height: 32)
         model.screenHeight = 956
         var exchange = Exchange(question: "Tell me about the temples of Hampi.")
-        exchange.answer = long
+        exchange.append(long)
         exchange.status = .done
         model.exchanges = [exchange]
         model.mode = .conversation
@@ -427,11 +461,11 @@ struct RenderExport {
                                "Chats on WhatsApp, emails in Gmail, plans in Google Calendar."]
             if conversation {
                 var first = Exchange(question: "Tell me about the temples of Hampi.")
-                first.answer = "The **Virupaksha Temple** is the oldest, from the 7th century, and still in use today. The **Vittala Temple** has the "
-                    + "stone chariot and the musical pillars that ring when tapped."
+                first.append("The **Virupaksha Temple** is the oldest, from the 7th century, and still in use today. The **Vittala Temple** has the "
+                    + "stone chariot and the musical pillars that ring when tapped.")
                 first.status = .done
                 var second = Exchange(question: "Where's the itinerary Rahul sent?")
-                second.answer = "It's the PDF he sent on Tuesday: `~/Downloads/Hampi itinerary.pdf`"
+                second.append("It's the PDF he sent on Tuesday: `~/Downloads/Hampi itinerary.pdf`")
                 second.status = .done
                 model.exchanges = [first, second]
                 window.currentChatID = "a"
@@ -724,7 +758,7 @@ struct RenderExport {
         try save(notch { model in
             model.offer = offer
             var exchange = Exchange(question: "What's on my calendar today?")
-            exchange.answer = "Just the **PMS login API sync** at 2:00 PM."
+            exchange.append("Just the **PMS login API sync** at 2:00 PM.")
             exchange.status = .done
             model.exchanges = [exchange]
             model.mode = .conversation
@@ -737,7 +771,7 @@ struct RenderExport {
         try save(notch { model in
             model.recording = .sample
             var exchange = Exchange(question: "What did Saurabh say about the login API?")
-            exchange.answer = "He said the PMS team will send the login API details by **Friday**."
+            exchange.append("He said the PMS team will send the login API details by **Friday**.")
             exchange.status = .done
             model.exchanges = [exchange]
             model.mode = .conversation
@@ -904,10 +938,10 @@ struct RenderExport {
             var failed = Exchange(question: "What's on my calendar?")
             failed.status = .failed("Claude Code couldn't be reached. Check your internet connection.")
             var stopped = Exchange(question: "Write me a long essay about Hampi")
-            stopped.answer = "Hampi was the capital of the Vijayanagara Empire"
+            stopped.append("Hampi was the capital of the Vijayanagara Empire")
             stopped.status = .stopped
             var working = Exchange(question: long)
-            working.step = "Searching your notes"
+            working.running("Searching your notes")
             model.exchanges = [failed, stopped, working]
         }
         try draw("6 long reminders") { _, window in

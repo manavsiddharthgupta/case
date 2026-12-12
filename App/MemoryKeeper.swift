@@ -57,7 +57,7 @@ final class MemoryKeeper {
             let chats = await Task.detached {
                 ActivityLog.flush()
                 let entries = ActivityLog.entries(in: ActivityLog.files())
-                return ChatLog.toLearn(ChatLog.chats(in: entries), learned: ChatLog.learned(in: entries), now: .now, besides: current,
+                return ChatLog.toLearn(ChatStore().load(), learned: ChatLog.learned(in: entries), now: .now, besides: current,
                                        within: 2 * 86400, quietFor: quietFor)
             }.value
             for chat in chats {

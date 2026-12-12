@@ -118,7 +118,7 @@ public final class Onboarding {
                 let session = try await connected()
                 for try await event in session.agent.send(message) {
                     guard turn == self.turn else { return }
-                    if case .text(let piece) = event { update(exchange.id) { $0.answer += piece } }
+                    if case .text(let piece) = event { update(exchange.id) { $0.append(piece) } }
                 }
                 guard turn == self.turn else { return }
                 update(exchange.id) { $0.status = .done }
@@ -182,7 +182,7 @@ public final class Onboarding {
         return "Couldn't reach Claude. Check your internet, then try again."
     }
 
-    private func update(_ id: UUID, _ change: (inout Exchange) -> Void) {
+    private func update(_ id: String, _ change: (inout Exchange) -> Void) {
         guard let index = model.exchanges.firstIndex(where: { $0.id == id }) else { return }
         change(&model.exchanges[index])
     }

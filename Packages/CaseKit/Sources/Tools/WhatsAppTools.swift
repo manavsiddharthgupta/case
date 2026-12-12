@@ -8,8 +8,8 @@ import Foundation
 public enum WhatsAppTools {
     static let names: Set = ["read_whatsapp", "send_whatsapp"]
 
-    static func all(whatsApp: any WhatsAppAccess, sent: @escaping ReportSent = { _ in }) -> [Tool] {
-        [read(whatsApp), send(whatsApp, sent: sent)]
+    static func all(whatsApp: any WhatsAppAccess, outcome: @escaping ReportOutcome = { _ in }) -> [Tool] {
+        [read(whatsApp), send(whatsApp, outcome: outcome)]
     }
 
     // What the chat is told when the user starts talking while a message's card is on screen: what they say next may
@@ -73,7 +73,7 @@ public enum WhatsAppTools {
 
     // MARK: send_whatsapp
 
-    private static func send(_ whatsApp: any WhatsAppAccess, sent: @escaping ReportSent) -> Tool {
+    private static func send(_ whatsApp: any WhatsAppAccess, outcome: @escaping ReportOutcome) -> Tool {
         Tool(
             name: "send_whatsapp",
             description: "Sends a WhatsApp message to a person or group, a name or a number, right away. If several match, it lists "
@@ -92,9 +92,12 @@ public enum WhatsAppTools {
                 WhatsAppNames.remember(target.chat, as: target.name)
                 do {
                     try await whatsApp.send(text, to: target.chat)
-                    await sent(SentMessage(app: "WhatsApp", chat: target.chat, to: target.name, text: text))
-                    return Tool.Result("Sent on WhatsApp to \(target.name). The user sees the message in the chat, so don't repeat it.")
+                    await outcome(StepOutcome("sent to \(target.name)", answeredChat: target.chat))
+                    // The chat shows a line saying it was sent; quoting it would also put the message in the chat's words.
+                    return Tool.Result("Sent on WhatsApp to \(target.name). The user sees a line saying it was sent, so say so in a few "
+                        + "words without quoting the message.")
                 } catch {
+                    await outcome(StepOutcome("couldn't send to \(target.name)", failed: true))
                     return .error(error.localizedDescription)
                 }
             }

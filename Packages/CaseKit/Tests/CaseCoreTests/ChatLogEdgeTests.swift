@@ -35,7 +35,7 @@ struct ChatLogEdgeTests {
 
     @Test func noLogYetIsNoChats() {
         #expect(files.isEmpty)
-        #expect(ChatLog.load(files: files).isEmpty)
+        #expect(ChatLog.fromDiary(files: files).isEmpty)
     }
 
     @Test func theMonthIsTheMacsNotUTCs() {
@@ -49,11 +49,11 @@ struct ChatLogEdgeTests {
                asked("And Badami?", "2026-12-01T00:05:00+05:30", b), ended("answered", "Also.", "2026-12-01T00:06:00+05:30", b),
                asked("Something else", "2026-12-01T09:00:00+05:30", other)])
         #expect(files.count == 2)
-        let chats = ChatLog.load(files: files)
+        let chats = ChatLog.fromDiary(files: files)
         #expect(chats.first { $0.id == "c1" }?.turns.map(\.question) == ["Plan Hampi", "And Badami?"])
 
         try ChatLog.delete(try #require(chats.first { $0.id == "c1" }), files: files)
-        let left = ChatLog.load(files: files)
+        let left = ChatLog.fromDiary(files: files)
         #expect(left.map(\.id) == ["c2"])
         #expect(try lines(files[0]).isEmpty, "November had only the deleted chat")
     }
@@ -63,7 +63,7 @@ struct ChatLogEdgeTests {
         write([asked("Old question", "2026-11-20T10:00:00+05:30", first), ended("answered", "Old answer", "2026-11-20T10:01:00+05:30", first),
                asked("Another chat", "2026-11-25T10:00:00+05:30", middle), ended("answered", "Hi", "2026-11-25T10:01:00+05:30", middle),
                asked("Follow-up", "2026-12-03T10:00:00+05:30", later), ended("answered", "New answer", "2026-12-03T10:01:00+05:30", later)])
-        let chats = ChatLog.load(files: files)
+        let chats = ChatLog.fromDiary(files: files)
         #expect(chats.map(\.id) == ["c1", "c2"])
         #expect(chats[0].turns.map(\.question) == ["Old question", "Follow-up"])
         #expect(chats[0].title == "Old question")
@@ -74,33 +74,33 @@ struct ChatLogEdgeTests {
         write([asked("Question A", "2026-12-03T10:00:00Z", a), asked("Question B", "2026-12-03T10:00:05Z", b),
                ActivityLog.entry("tool", ["name": "search_notes", "input": [:], "reply": "for B", "failed": false], turn: b, at: at("2026-12-03T10:00:06Z")),
                ended("answered", "Answer A", "2026-12-03T10:00:10Z", a), ended("answered", "Answer B", "2026-12-03T10:00:20Z", b)])
-        let chats = ChatLog.load(files: files)
+        let chats = ChatLog.fromDiary(files: files)
         #expect(chats.first { $0.id == "A" }?.turns.first?.answer == "Answer A")
-        #expect(chats.first { $0.id == "A" }?.turns.first?.tools.isEmpty == true)
-        #expect(chats.first { $0.id == "B" }?.turns.first?.tools.map(\.reply) == ["for B"])
+        #expect(chats.first { $0.id == "A" }?.turns.first?.steps.isEmpty == true)
+        #expect(chats.first { $0.id == "B" }?.turns.first?.steps.map(\.name) == ["search_notes"])
     }
 
     @Test func anAnswerWithoutItsQuestionIsLeftOut() {
         write([ended("answered", "Orphan", "2026-12-03T10:00:00Z", turn("ghost", "g1"))])
-        #expect(ChatLog.load(files: files).isEmpty)
+        #expect(ChatLog.fromDiary(files: files).isEmpty)
     }
 
     @Test func anEntryWithAnUnreadableTimeIsSkipped() {
         var broken = asked("When?", "2026-12-03T10:00:00Z", turn("c", "t"))
         broken["at"] = "yesterday-ish"
         write([broken])
-        #expect(ChatLog.load(files: files).isEmpty)
+        #expect(ChatLog.fromDiary(files: files).isEmpty)
     }
 
     @Test func howAChatEndedIsntAChatOfItsOwn() {
         write([ActivityLog.entry("chat ended", ["reason": "esc"], turn: turn("c", ""), at: at("2026-12-03T10:00:00Z"))])
-        #expect(ChatLog.load(files: files).isEmpty)
+        #expect(ChatLog.fromDiary(files: files).isEmpty)
     }
 
     @Test func anAnswerCutShortKeepsWhatWasWritten() throws {
         let id = turn("c", "t")
         write([asked("Write a long essay", "2026-12-03T10:00:00Z", id), ended("stopped", "The first paragraph", "2026-12-03T10:00:09Z", id)])
-        let saved = try #require(ChatLog.load(files: files).first?.turns.first)
+        let saved = try #require(ChatLog.fromDiary(files: files).first?.turns.first)
         #expect(saved.status == .stopped)
         #expect(saved.answer == "The first paragraph")
         #expect(saved.ended == at("2026-12-03T10:00:09Z"))
@@ -110,7 +110,7 @@ struct ChatLogEdgeTests {
         let question = "Kya scene hai? 🙂\n\"Quoted\" and \\ back-slashed\tand tabbed — हिंदी"
         let id = turn("c", "t")
         write([asked(question, "2026-12-03T10:00:00Z", id)])
-        #expect(try #require(ChatLog.load(files: files).first).turns.first?.question == question)
+        #expect(try #require(ChatLog.fromDiary(files: files).first).turns.first?.question == question)
     }
 
     @Test func deletingAChatKeepsEverythingElseInTheFileExactly() throws {
@@ -124,7 +124,7 @@ struct ChatLogEdgeTests {
         try data.write(to: file)
         let before = try lines(file)
 
-        try ChatLog.delete(try #require(ChatLog.load(files: files).first), files: files)
+        try ChatLog.delete(try #require(ChatLog.fromDiary(files: files).first), files: files)
         #expect(try lines(file) == [before[0], "not json at all"], "only the chat's three lines go, the rest stay as they were")
     }
 

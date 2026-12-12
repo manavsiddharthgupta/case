@@ -126,84 +126,134 @@ public struct ChatHint: Equatable {
     }
 }
 
+// A question and Case's answer, live in the notch and the window: the answer is its parts in the order they happened.
 public struct Exchange: Equatable, Identifiable {
     public enum Status: Equatable {
         case working, done, stopped
         case failed(String)
     }
 
-    public let id = UUID()
+    public let id: String
     public var question: String
-    public var steps: [String] = []
-    public var step: String?
-    public var answer = ""
+    public var source: String?
+    public var asked: Date
+    public var ended: Date?
+    // The message this question replied to, shown above it.
+    public var repliesTo: QuotedMessage?
+    public var parts: [AnswerPart] = []
     public var status = Status.working
     public var used: [ChatLog.Used] = []
-    public var moments: [Moment] = []
-    // The WhatsApp message this question replied to, shown above it. Kept in memory only, like all WhatsApp messages.
-    public var repliesTo: WhatsAppMessage?
 
-    public init(question: String) {
+    public init(question: String, id: String = UUID().uuidString, asked: Date = .now) {
+        self.id = id
         self.question = question
+        self.asked = asked
     }
 
-    // Something that happened while Case answered, shown where the answer had got to: an approval it asked for, or a
-    // message it sent.
-    public struct Moment: Equatable, Identifiable {
-        public enum Kind: Equatable {
-            case approval(Confirmation, Decision)
-            case sent(SentMessage)
-        }
+    // Case's words, without its steps.
+    public var answer: String { parts.text }
 
-        public enum Decision: Equatable {
-            case waiting, allowed, cancelled
-        }
+    // What Case is doing now, shown under the answer while it works.
+    public var step: String? {
+        guard case .step(let step)? = parts.last, step.state == .running else { return nil }
+        return step.label
+    }
 
-        public let id: UUID
-        public var after: Int
-        public var kind: Kind
+    public var waitingApproval: Step? { parts.steps.first { $0.approval?.decision == .waiting } }
 
-        public init(after: Int, _ kind: Kind, id: UUID = UUID()) {
-            self.id = id
-            self.after = after
-            self.kind = kind
-        }
-
-        public var isWaiting: Bool {
-            if case .approval(_, .waiting) = kind { true } else { false }
+    public mutating func append(_ text: String) {
+        guard !text.isEmpty else { return }
+        if case .text(let before)? = parts.last {
+            parts[parts.count - 1] = .text(before + text)
+        } else {
+            parts.append(.text(text))
         }
     }
 
-    // A moment where the answer has got to now.
+    // A step starts. It may be there already, when its approval or outcome got here before Claude's word of it.
+    public mutating func start(_ step: Step) {
+        guard change(step.id, { known in
+            known.name = step.name
+            known.app = step.app
+            known.label = step.label
+            known.input = step.input
+        }) else { return parts.append(.step(step)) }
+    }
+
+    public mutating func finish(_ id: String, failed: Bool) {
+        change(id) { step in
+            if step.state == .running { step.state = failed ? .failed : .done }
+        }
+    }
+
+    // Case stopped to ask before a step; the step that's running when there's no id for it, or one made for it.
     @discardableResult
-    public mutating func add(_ kind: Moment.Kind) -> UUID {
-        let moment = Moment(after: answer.count, kind)
-        moments.append(moment)
-        return moment.id
-    }
-
-    public mutating func settle(_ id: UUID, allowed: Bool) {
-        guard let index = moments.firstIndex(where: { $0.id == id }), case .approval(let confirmation, .waiting) = moments[index].kind else {
-            return
+    public mutating func ask(_ confirmation: Confirmation, on id: String?) -> String {
+        let id = id ?? parts.steps.last(where: { $0.state == .running && $0.approval == nil })?.id ?? "approval-" + UUID().uuidString
+        if !change(id, { $0.approval = .init(confirmation) }) {
+            parts.append(.step(Step(id: id, name: "approval", label: confirmation.title, approval: .init(confirmation))))
         }
-        moments[index].kind = .approval(confirmation, allowed ? .allowed : .cancelled)
+        return id
     }
 
-    public var waitingApproval: Moment? { moments.first(where: \.isWaiting) }
+    public mutating func decide(_ id: String, allowed: Bool) {
+        change(id) { step in
+            guard step.approval?.decision == .waiting else { return }
+            step.approval?.decision = allowed ? .allowed : .cancelled
+        }
+    }
+
+    public mutating func record(_ outcome: StepOutcome, on id: String) {
+        if !change(id, { step in
+            step.outcome = outcome.words
+            if outcome.failed { step.state = .failed }
+        }) {
+            parts.append(.step(Step(id: id, name: "", label: outcome.words, state: outcome.failed ? .failed : .done, outcome: outcome.words)))
+        }
+    }
+
+    @discardableResult
+    private mutating func change(_ id: String, _ update: (inout Step) -> Void) -> Bool {
+        guard let index = parts.firstIndex(where: { if case .step(let step) = $0 { step.id == id } else { false } }),
+              case .step(var step) = parts[index] else { return false }
+        update(&step)
+        parts[index] = .step(step)
+        return true
+    }
 }
 
 extension Exchange {
     public init(_ turn: ChatLog.Turn) {
-        self.init(question: turn.question)
-        answer = turn.answer
-        steps = turn.steps
+        self.init(question: turn.question, id: turn.id, asked: turn.asked)
+        source = turn.source
+        ended = turn.ended
+        repliesTo = turn.repliesTo
+        // A saved turn is never live: nothing in it is still running or waiting for an answer.
+        parts = turn.parts.map { part in
+            guard case .step(var step) = part else { return part }
+            if step.state == .running { step.state = .failed }
+            if step.approval?.decision == .waiting { step.approval?.decision = .cancelled }
+            return .step(step)
+        }
         used = turn.used
-        moments = turn.approvals.map { Moment(after: $0.after, .approval($0.confirmation, $0.allowed ? .allowed : .cancelled)) }
         status = switch turn.status {
         case .done: .done
         case .stopped, .unfinished: .stopped
         case .failed(let message): .failed(message)
         }
+    }
+}
+
+extension ChatLog.Turn {
+    public init(_ exchange: Exchange) {
+        let status: Status = switch exchange.status {
+        case .working: .unfinished
+        case .done: .done
+        case .stopped: .stopped
+        case .failed(let message): .failed(message)
+        }
+        self.init(id: exchange.id, question: exchange.question, source: exchange.source, asked: exchange.asked, repliesTo: exchange.repliesTo,
+                  parts: exchange.parts, used: exchange.used, status: status, ended: exchange.ended)
     }
 }
 

@@ -8,11 +8,11 @@ import Notes
 import Safety
 
 public enum Toolbox {
-    // sent hears about each message Case sends for the user, so the chat can show it.
+    // outcome hears what came of a step that has something to say, like a WhatsApp message sent, for the chat to show.
     public static func tools(notes: NotesStore?, meetings: MeetingStore? = nil, whatsApp: (any WhatsAppAccess)? = nil,
-                             sent: @escaping ReportSent = { _ in }, confirm: @escaping Confirm) -> [Tool] {
+                             outcome: @escaping ReportOutcome = { _ in }, confirm: @escaping Confirm) -> [Tool] {
         let tools = AppTools.all + FileTools.all + BrowserTools.all + ControlTools.all(confirm: confirm) + MessageTools.all(confirm: confirm)
-            + (whatsApp.map { WhatsAppTools.all(whatsApp: $0, sent: sent) } ?? []) + PageTools.all + CaptureTools.all
+            + (whatsApp.map { WhatsAppTools.all(whatsApp: $0, outcome: outcome) } ?? []) + PageTools.all + CaptureTools.all
         let memory = (notes.map { NoteTools.all(notes: $0) } ?? []) + ReminderTools.all
             + (meetings.map(MeetingTools.all) ?? [])
         return (tools + memory).map(recorded)
@@ -47,6 +47,9 @@ public enum Toolbox {
         return hidingSecrets(in: .object(fields))
     }
 
+    // A tool call's input as the chat keeps it, with passwords, codes and ID numbers hidden.
+    public static func kept(_ input: JSON) -> JSON { hidingSecrets(in: input) }
+
     static func hidingSecrets(in value: JSON) -> JSON {
         switch value {
         case .string(let text): .string(Redaction.hidingAll(in: text))
@@ -58,6 +61,21 @@ public enum Toolbox {
 
     // Disconnecting WhatsApp forgets the chat names its tools learned.
     public static func forgetWhatsAppNames() { WhatsAppNames.forget() }
+
+    // The app a tool works in, for its step's line, like "WhatsApp · sent to Mom".
+    public static func app(for name: String) -> String? {
+        switch name {
+        case "WebSearch": "Web"
+        case "read_whatsapp", "send_whatsapp": "WhatsApp"
+        case "read_messages", "send_message": "Messages"
+        case "browser_tabs", "open_url": "Chrome"
+        case "search_notes", "add_note", "remove_note", "move_notes", "day", "create_project", "rename_project", "delete_project": "Notes"
+        case "add_reminder", "list_reminders", "finish_reminder": "Reminders"
+        case "find_meetings", "read_meeting": "Meetings"
+        case "find_files", "open_file", "read_file": "Files"
+        default: nil
+        }
+    }
 
     public static func label(for name: String, input: JSON) -> String {
         let app = input["name"]?.string ?? "the app"

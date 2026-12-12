@@ -57,7 +57,7 @@ struct SetupPictures {
     @Test func onboardingScreens() throws {
         func turn(_ question: String, _ answer: String, _ status: Exchange.Status = .done) -> Exchange {
             var exchange = Exchange(question: question)
-            exchange.answer = answer
+            exchange.append(answer)
             exchange.status = status
             return exchange
         }

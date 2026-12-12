@@ -65,29 +65,31 @@ struct MessageCard: View {
 
 // Which message the user is replying to, above what they say, like a quoted reply in WhatsApp.
 struct ReplyQuote: View {
-    var message: WhatsAppMessage
+    var quote: QuotedMessage
+
+    private var who: String { quote.group.map { "\(quote.sender) in \($0)" } ?? quote.sender }
 
     var body: some View {
         HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: 1).fill(Theme.accent).frame(width: 2, height: 16)
             Image(systemName: "arrowshape.turn.up.left.fill").font(.system(size: 9)).foregroundStyle(Theme.accent)
-            (Text(Self.who(message)).foregroundStyle(Theme.ink) + Text("  " + Self.words(message)).foregroundStyle(Theme.muted))
+            (Text(who).foregroundStyle(Theme.ink) + Text("  " + quote.text).foregroundStyle(Theme.muted))
                 .font(.system(size: 12))
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
         .padding(.leading, Theme.dot + 10)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Replying to \(Self.who(message)): \(Self.words(message))")
+        .accessibilityLabel("Replying to \(who): \(quote.text)")
     }
+}
 
-    static func who(_ message: WhatsAppMessage) -> String {
+extension QuotedMessage {
+    // A WhatsApp message as a quote: who sent it, the group if it was in one, and its words on one line.
+    public init(_ message: WhatsAppMessage) {
         let sender = message.senderName ?? message.chatName ?? "Someone"
-        guard message.isGroup, let group = message.chatName, group != sender else { return sender }
-        return "\(sender) in \(group)"
-    }
-
-    static func words(_ message: WhatsAppMessage) -> String {
-        IncomingMessage.text(of: message).split(whereSeparator: \.isNewline).joined(separator: " ")
+        let group = message.isGroup ? message.chatName.flatMap { $0 == sender ? nil : $0 } : nil
+        self.init(app: "WhatsApp", chat: message.chat, sender: sender, group: group,
+                  text: IncomingMessage.text(of: message).split(whereSeparator: \.isNewline).joined(separator: " "))
     }
 }

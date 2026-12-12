@@ -26,8 +26,9 @@ final class Assistant {
     var notchModel: NotchModel { model }
     private var chatID = UUID().uuidString
     private var continuing: ChatLog.Chat?
-    // The answer being written now, so approvals and sent messages show in it and are logged in its turn.
-    private var beingAnswered: (exchange: UUID, turn: ActivityLog.Turn)?
+    // The answer being written now, so approvals and what came of its steps show in it and are logged in its turn.
+    private var beingAnswered: (exchange: String, turn: ActivityLog.Turn)?
+    private let chats = ChatStore()
     private var memoryChanged = false
     private var installingParakeet = false
     private var holds: Task<Void, Never>?
@@ -292,23 +293,24 @@ final class Assistant {
         }
     }
 
-    // The approval shows in the answer being written, in the notch or in the window, and is logged in its turn; with no
-    // answer to show it in, it shows on its own in the notch.
+    // The approval shows on its step in the answer being written, in the notch or in the window, and stays there once
+    // answered; with no answer to show it in, it shows on its own in the notch.
     func confirm(_ confirmation: Confirmation) async -> Bool {
         guard let answer = beingAnswered, model.exchanges.contains(where: { $0.id == answer.exchange }) else {
             return await withNotchKeyboard { await confirmations.ask(confirmation) }
         }
-        let asking = { await self.confirmations.ask(confirmation, inAnswer: answer.exchange, of: self.model) }
-        let allowed: Bool, after: Int?
+        let step = ToolCallContext.stepID
+        let asking = { await self.confirmations.ask(confirmation, inAnswer: answer.exchange, step: step, of: self.model) }
+        let allowed: Bool, kept: Bool
         if model.windowShowsChat {
-            (allowed, after) = await asking()
+            (allowed, kept) = await asking()
         } else {
             if model.hidden != nil { _ = model.bringBack() }
-            (allowed, after) = await withNotchKeyboard(asking)
+            (allowed, kept) = await withNotchKeyboard(asking)
         }
-        if let after {
-            let kept = Confirmation(title: Redaction.hidingAll(in: confirmation.title), detail: confirmation.detail.map(Redaction.hidingAll))
-            ActivityLog.record("approval", ChatLog.Approval(kept, allowed: allowed, after: after).json, in: answer.turn)
+        if kept {
+            ActivityLog.record("approval", ["title": .string(Redaction.hidingAll(in: confirmation.title)), "allowed": .bool(allowed)], in: answer.turn)
+            saveChat()
         }
         return allowed
     }
@@ -321,14 +323,19 @@ final class Assistant {
         return await asking()
     }
 
-    // A message Case sent shows in the answer being written; WhatsApp text never goes in the activity log. It answers
-    // that chat's card.
-    private func showSent(_ message: SentMessage) {
-        whatsAppCards.replied(in: message.chat)
+    // What came of a step shows on it, like "WhatsApp · sent to Mom". A reply sent answers that chat's card.
+    private func show(_ outcome: StepOutcome, on step: String?) {
+        if let chat = outcome.answeredChat { whatsAppCards.replied(in: chat) }
         guard let answer = beingAnswered else { return }
-        update(answer.exchange) { $0.add(.sent(message)) }
+        update(answer.exchange) { $0.record(outcome, on: step ?? "outcome-" + UUID().uuidString) }
+        saveChat()
     }
 
+    // The chat on screen, as it is now, in its own file.
+    private func saveChat() {
+        guard !model.isOnboarding else { return }
+        chats.save(ChatLog.Chat(id: chatID, turns: model.exchanges.map(ChatLog.Turn.init)))
+    }
 
     // MARK: Window
 
@@ -383,10 +390,13 @@ final class Assistant {
     }
 
     private func refreshChats() {
-        Task.detached { [window] in
-            ActivityLog.flush()
-            let chats = ChatLog.load()
-            await MainActor.run { window.chats = chats }
+        Task.detached { [window, chats] in
+            chats.bringOverFromDiary {
+                ActivityLog.flush()
+                return ChatLog.fromDiary()
+            }
+            let saved = chats.load()
+            await MainActor.run { window.chats = saved }
         }
     }
 
@@ -412,7 +422,8 @@ final class Assistant {
             if model.mode == .conversation { model.mode = .resting }
         }
         window.chats.removeAll { $0.id == chat.id }
-        Task.detached { [weak self] in
+        Task.detached { [weak self, chats] in
+            chats.delete(chat.id)
             ActivityLog.flush()
             do {
                 try ChatLog.delete(chat)
@@ -518,8 +529,9 @@ final class Assistant {
     }
 
     private func startAgent() async {
-        let tools = Toolbox.tools(notes: notes, meetings: meetings.store, whatsApp: connect.whatsApp) { [weak self] sent in
-            await self?.showSent(sent)
+        let tools = Toolbox.tools(notes: notes, meetings: meetings.store, whatsApp: connect.whatsApp) { [weak self] outcome in
+            let step = ToolCallContext.stepID
+            await self?.show(outcome, on: step)
         } confirm: { [weak self] confirmation in
             await self?.confirm(confirmation) ?? false
         }
@@ -780,17 +792,20 @@ final class Assistant {
         forgetIfQuiet()
         lastActive = .now
         Control.resume()
-        var asked = Exchange(question: question)
-        asked.repliesTo = inNotch ? model.replyingTo : nil
+        let replyingTo = inNotch ? model.replyingTo : nil
         model.replyingTo = nil
+        var asked = Exchange(question: question)
+        asked.source = source
+        asked.repliesTo = replyingTo.map(QuotedMessage.init)
         let exchange = asked
-        let turn = ActivityLog.Turn(chat: chatID, turn: exchange.id.uuidString)
+        let turn = ActivityLog.Turn(chat: chatID, turn: exchange.id)
         let earlierQuestion = model.exchanges.last?.question
-        let reply = exchange.repliesTo.map(WhatsAppTools.replyContext)
+        let reply = replyingTo.map(WhatsAppTools.replyContext)
         model.chatHint = nil
         model.exchanges.append(exchange)
         beingAnswered = (exchange.id, turn)
         if inNotch { model.mode = .conversation }
+        saveChat()
         window.currentChatID = chatID
         ActivityLog.record("asked", ["question": .string(Redaction.hidingAll(in: question)), "source": .string(source)], in: turn)
         ActivityLog.beginTurn(turn)
@@ -803,7 +818,6 @@ final class Assistant {
         refreshChats()
 
         answering = Task {
-            var answer = "", steps: [String] = []
             defer {
                 if beingAnswered?.exchange == exchange.id { beingAnswered = nil }
                 if ActivityLog.currentTurn == turn { ActivityLog.endTurn() }
@@ -824,32 +838,26 @@ final class Assistant {
                 for try await event in agent.send(message) {
                     switch event {
                     case .text(let piece):
-                        answer += piece
-                        update(exchange.id) {
-                            $0.answer += piece
-                            $0.step = nil
-                        }
-                    case .tool(let name, let input):
-                        let label = Toolbox.label(for: name, input: input)
-                        steps.append(label)
-                        update(exchange.id) {
-                            $0.steps.append(label)
-                            $0.step = label
-                        }
+                        update(exchange.id) { $0.append(piece) }
+                    case .tool(let id, let name, let input):
+                        let step = Step(id: id, name: name, app: Toolbox.app(for: name), label: Toolbox.label(for: name, input: input),
+                                        input: Toolbox.kept(input))
+                        update(exchange.id) { $0.start(step) }
+                        saveChat()
+                    case .toolFinished(let id, let failed):
+                        update(exchange.id) { $0.finish(id, failed: failed) }
+                        saveChat()
                     }
                 }
-                update(exchange.id) { $0.status = .done }
-                record(turn, "answered", answer: answer, steps: steps)
+                end(exchange.id, .done, turn, "answered")
                 refreshNotesPages()
                 if panel.isKeyWindow, model.mode == .conversation { beginInput(.typing) }
                 hideLater(exchange.id)
             } catch AgentError.cancelled {
-                update(exchange.id) { $0.status = .stopped }
-                record(turn, "stopped", answer: answer, steps: steps)
+                end(exchange.id, .stopped, turn, "stopped")
                 hideLater(exchange.id)
             } catch {
-                update(exchange.id) { $0.status = .failed(error.localizedDescription) }
-                record(turn, "failed", answer: answer, steps: steps, error: error.localizedDescription)
+                end(exchange.id, .failed(error.localizedDescription), turn, "failed", error: error.localizedDescription)
                 hideLater(exchange.id)
                 await checkClaude()
             }
@@ -906,13 +914,21 @@ final class Assistant {
         Task { try? await Files.open(url) }
     }
 
-    private func record(_ turn: ActivityLog.Turn, _ event: String, answer: String, steps: [String], error: String? = nil) {
-        var details: [String: JSON] = ["answer": .string(Redaction.hidingAll(in: answer)), "steps": .array(steps.map(JSON.string))]
+    // The answer is done, one way or another: it's saved with the chat, and the diary notes how it went.
+    private func end(_ id: String, _ status: Exchange.Status, _ turn: ActivityLog.Turn, _ event: String, error: String? = nil) {
+        update(id) {
+            $0.status = status
+            $0.ended = .now
+        }
+        saveChat()
+        guard let exchange = model.exchanges.first(where: { $0.id == id }) else { return }
+        var details: [String: JSON] = ["answer": .string(Redaction.hidingAll(in: exchange.answer)),
+                                       "steps": .array(exchange.parts.steps.map { .string($0.label) })]
         if let error { details["error"] = .string(error) }
         ActivityLog.record(event, details, in: turn)
     }
 
-    private func update(_ id: UUID, _ change: (inout Exchange) -> Void) {
+    private func update(_ id: String, _ change: (inout Exchange) -> Void) {
         guard let index = model.exchanges.firstIndex(where: { $0.id == id }) else { return }
         change(&model.exchanges[index])
     }
@@ -974,6 +990,7 @@ final class Assistant {
             ActivityLog.record("chat ended", ["reason": .string(reason)], in: ActivityLog.Turn(chat: chatID, turn: ""))
         }
         defer { if reason != nil, hadChat { memory.learn(besides: chatID, quietFor: 0) } }
+        saveChat()
         model.exchanges = []
         model.chatHint = nil
         continuing = nil
@@ -1006,7 +1023,7 @@ final class Assistant {
 
     private static var instructions: String { Instructions.main + Instructions.knowing(KnowsStore().load()) }
 
-    private func hideLater(_ id: UUID) {
+    private func hideLater(_ id: String) {
         autoHide.start { [weak self] in
             guard let self else { return false }
             return model.isQuiet(showing: id) && !panel.frame.contains(NSEvent.mouseLocation)

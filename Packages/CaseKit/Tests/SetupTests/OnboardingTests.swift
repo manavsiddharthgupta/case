@@ -41,7 +41,7 @@ final class FakeClaude: Agent {
             case .say(let words):
                 continuation.yield(.text(words))
             case .call(let name, let input):
-                continuation.yield(.tool(name: "mcp__case__\(name)", input: input))
+                continuation.yield(.tool(id: UUID().uuidString, name: "mcp__case__\(name)", input: input))
                 toolResults[name] = await tools.first { $0.name == name }?.run(input)
             case .fail(let error):
                 continuation.finish(throwing: error)

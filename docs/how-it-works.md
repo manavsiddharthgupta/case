@@ -147,8 +147,8 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   in 2 minutes, a new question, or stopping the answer cancels. ↑ doesn't hide the chat while it waits, and a chat
   hidden before comes back to show it.
 - Once answered, the card becomes one line in the answer ("✓ Allowed · Pay ₹1,499 · Chrome · Amazon checkout", or
-  "Cancelled"), and the answer carries on under it. The line is kept in the chat's history (an `approval` entry in
-  the activity log, with secrets hidden, and where in the answer it was), so the Chats window shows it too.
+  "Cancelled"), and the answer carries on under it. The approval is kept on its step in the chat's file, so a chat
+  opened again shows it too.
 - A question asked in the Case window shows its approval in the window's chat (click to answer; Return and Esc typed
   there stay the window's), and the notch stays shut. With no chat on screen to show it in (the window behind other
   windows, or nothing being answered), the card shows on its own in the notch (`ConfirmView`), with the keys on it.
@@ -188,7 +188,7 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   instructions, so Claude is asked again only when either changes or a day passes. Until then, or when Claude can't
   be reached, they're built from the notes themselves. With no
   notes yet, they show what Case can do.
-- **Opening a past chat** shows it as it was. Claude doesn't remember it, so the next question carries the chat
+- **Opening a past chat** shows it as it was, from its file. Claude doesn't remember it, so the next question carries the chat
   so far (`ChatLog.context`, newest 16,000 characters).
 - **Notes** shows the last 90 days of notes by day (Today, Yesterday, then dates), with search and a chip per project
   to filter by ("All" first; the picked one is amber). Every project has a chip, even one with no notes yet.
@@ -247,10 +247,11 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   chat (`NotchModel.replyingTo`, then `WhatsAppTools.replyContext` with the chat's id), once, so Claude knows what
   "tell her I'm stuck in traffic" is a reply to and sends it with `send_whatsapp`, and only if what the user said is
   clearly a message for that person. A quote with an amber bar ("↩ Mom  Reached? When will you be home", one line)
-  shows above what the user types or says, and stays above their question once asked (`ReplyQuote`, in memory only).
-  A card hidden with ↑ or still waiting isn't handed over; Esc, saying nothing, or closing the chat drops it. What Case sends shows in the answer as an amber bubble on the right with "✓ Sent to Mom on
-  WhatsApp" (`SentBubble`), and Claude is told not to repeat it; the bubble is never written down. A reply sent
-  from the chat, or from the phone, closes that chat's card; the card's "now" turns into minutes while it shows.
+  shows above what the user types or says, and stays above their question once asked (`ReplyQuote`, kept with the
+  chat). A card hidden with ↑ or still waiting isn't handed over; Esc, saying nothing, or closing the chat drops it.
+  What came of a send shows as a quiet step line, "✓ WhatsApp · sent to Mom", or a red "× WhatsApp · couldn't send
+  to Priya" (`StepLine`), with Claude's own words under it. A reply sent from the chat, or from the phone, closes
+  that chat's card; the card's "now" turns into minutes while it shows.
   Nothing on a card is logged or learned from, and unlinking clears them all. Memory → Apps has a WhatsApp note once
   it's connected.
 - **Hints in the chat:** a short line like "Didn't catch that. Hold ⌥⌘ while you speak." shows in place of the chat's
@@ -271,10 +272,20 @@ Claude finds files with `find_files` (Spotlight, names only, at most 10), then o
   each question and where it came from (notch or window, typed or spoken), every tool call with all it sent and
   got back, each answer with its steps, and why each chat ended (Esc, ✕, 20 quiet minutes, a new chat). Secrets
   are hidden first (`Redaction`). Pictures are noted by type and size, never kept.
-- What's part of a chat carries the chat's id and its question's id, so the log is also the chat history
-  (`ChatLog`). An answer cut short by a new chat is still saved, as stopped. The single `activity.jsonl` from
-  before is still read; its chats are grouped by 20-minute gaps.
-- Deleting a chat rewrites the month's file without that chat's lines.
+- **Chat history is its own files**, one per chat in `chats/<id>.json` (`ChatStore`), written as the answer goes:
+  when the question is asked, at each step and approval, and when it ends. Each question keeps its answer as its
+  parts in the order they happened (`AnswerPart`): Case's words, and the steps it took between them (`Step`: the
+  tool, the app, what went in with secrets hidden, running/done/failed, the approval it waited on and what the user
+  said, and a few words on what came of it, like "sent to Mom"). The question also keeps the message it replied to
+  (`QuotedMessage`) and the notes and people Case used. The notch and the window draw these same parts, live or
+  reopened, so they look alike. Approvals and outcomes find their step by the id Claude Code sends with each tool
+  call (`ToolCallContext`), never by guessing. An answer cut short by a new chat is still saved, as stopped.
+- WhatsApp text (what was sent, and the quote) is kept only in the chat file, never in the activity log, and the
+  memory learner reads only the user's questions and Case's words, never steps or quotes.
+- Chats from before this, kept only in the activity log, were brought over once (`ChatLog.fromDiary`, marked by
+  `chats/.brought-over`); the activity log is now only for working out what went wrong. Its chats from the single
+  old `activity.jsonl` are grouped by 20-minute gaps.
+- Deleting a chat removes its file and rewrites the month's activity file without that chat's lines.
 
 ## Onboarding
 
